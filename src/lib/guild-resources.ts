@@ -134,7 +134,6 @@ export function createGuildResourceValidator(fetcher: GuildResourceFetcher = dis
   const cache = ttlCacheAsync<string, GuildResourceSnapshot>(
     guildId => loadGuildResourceSnapshot(guildId, fetcher),
     CACHE_TTL,
-    true,
   );
 
   return {

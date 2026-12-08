@@ -8,13 +8,8 @@ const langCache = ttlCacheSync<string, Locale>((guildId) => {
   return row?.lang === "en" ? "en" : "ru";
 }, 10_000);
 
-export function guildLang(guildId: string): Locale {
-  return langCache.get(guildId);
-}
-
-export function invalidateGuildLang(guildId: string): void {
-  langCache.delete(guildId);
-}
+export const guildLang = langCache.get;
+export const invalidateGuildLang = langCache.delete;
 
 const commonMessages = {
   genericError: { ru: "❌ Произошла ошибка. Попробуйте ещё раз.", en: "❌ An error occurred. Please try again." },

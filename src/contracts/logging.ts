@@ -13,7 +13,3 @@ export const loggingDefaults: LoggingDto = {
 export function fromDto(dto: Partial<LoggingDto>): LoggingDto {
   return { channelId: dto.channelId ?? null, categories: { ...loggingDefaults.categories, ...dto.categories } };
 }
-
-export function toDto(dto: LoggingDto): LoggingDto {
-  return { channelId: dto.channelId, categories: { ...dto.categories } };
-}

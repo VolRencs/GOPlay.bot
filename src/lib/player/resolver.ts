@@ -223,23 +223,39 @@ function trackFromFullMeta(meta: VideoResult, fallbackQuery: string, requestedBy
 const RESOLVE_CONCURRENCY = 3;
 const withResolveSlot = createLimiter(RESOLVE_CONCURRENCY);
 
-function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<T>(resolve => {
-    timer = setTimeout(() => resolve(fallback), ms);
+const TIMED_OUT = Symbol("timed-out");
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(TIMED_OUT), ms);
     timer.unref();
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); },
+    );
   });
-  return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+let orphanedResolves = 0;
+const MAX_ORPHANED_RESOLVES = 2;
+async function holdResolveSlot<T>(work: Promise<T>): Promise<void> {
+  if (orphanedResolves >= MAX_ORPHANED_RESOLVES) return;
+  orphanedResolves++;
+  try { await work.catch(() => undefined); } finally { orphanedResolves--; }
 }
 
 type ResolveRun = { meta: ResolveResult | null; error: BackendFailure | null };
+const RESOLVE_TIMEOUT: ResolveRun = { meta: null, error: { ok: false, code: "TIMEOUT", message: "resolve timed out" } };
 
 function runResolve(query: string, playlistLimit = MAX_PLAYLIST): Promise<ResolveRun> {
-  return withResolveSlot(() => withTimeout(
-    runResolveOnce(query, playlistLimit),
-    RESOLVE_TIMEOUT_MS,
-    { meta: null, error: { ok: false, code: "TIMEOUT", message: "resolve timed out" } },
-  ));
+  return withResolveSlot(async () => {
+    const work = runResolveOnce(query, playlistLimit);
+    const result = await withTimeout(work, RESOLVE_TIMEOUT_MS);
+    if (result !== TIMED_OUT) return result;
+    // Keep the limiter slot occupied until the native resolve settles, but cap
+    // how many timed-out workers we are willing to keep in the background.
+    await holdResolveSlot(work);
+    return RESOLVE_TIMEOUT;
+  });
 }
 
 async function runResolveOnce(query: string, playlistLimit: number): Promise<ResolveRun> {
@@ -410,11 +426,13 @@ async function refreshMedia(track: Track, key: string): Promise<MediaSourceResul
   }
   count("music.media_resolve");
   const started = performance.now();
-  const result = await withResolveSlot(() => withTimeout(
-    resolveAudioMedia(target),
-    MEDIA_RESOLVE_TIMEOUT_MS,
-    { ok: false, code: "TIMEOUT", message: "media resolve timed out" } as const,
-  ));
+  const result = await withResolveSlot(async () => {
+    const work = resolveAudioMedia(target);
+    const value = await withTimeout(work, MEDIA_RESOLVE_TIMEOUT_MS);
+    if (value !== TIMED_OUT) return value;
+    await holdResolveSlot(work);
+    return { ok: false, code: "TIMEOUT", message: "media resolve timed out" } as const;
+  });
   time("music.media_resolve", performance.now() - started);
   if (!result.ok) {
     logger.warn("[MUSIC] Не удалось получить медиа-URL", normalizeTrackKey(track.query).slice(0, 100), result.code, redactMediaUrl(result.message).slice(0, 200));

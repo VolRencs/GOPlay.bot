@@ -1,4 +1,5 @@
-import { readFile, readdir, rm, stat, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
 export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
@@ -9,8 +10,23 @@ export const welcomeUploadsDir = () => join(process.cwd(), "data", "uploads", "w
 export const WELCOME_UPLOAD_PREFIX = "/uploads/welcome/";
 
 export const UPLOAD_CONTENT_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
-export const WELCOME_CONTENT_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
-export const WELCOME_IMAGE_EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+export const WELCOME_CONTENT_TYPES: Record<string, string> = Object.fromEntries(
+  Object.entries(UPLOAD_CONTENT_TYPES).filter(([ext]) => ext === "png" || ext === "jpg" || ext === "webp"),
+);
+export const WELCOME_IMAGE_EXTENSIONS: Record<string, string> = Object.fromEntries(
+  Object.entries(WELCOME_CONTENT_TYPES).map(([ext, mime]) => [mime, ext]),
+);
+
+export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, data);
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => null);
+    throw error;
+  }
+}
 
 export function filenameFromUrl(prefix: string, url: string | null | undefined): string | null {
   if (!url?.startsWith(prefix)) return null;

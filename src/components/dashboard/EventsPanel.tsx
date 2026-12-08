@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { userRef } from "#lib/format.ts";
-import type { EventButtonStyle, EventStatus, RecurrenceFrequency } from "#lib/events.ts";
+import { DEFAULT_EVENT_BUTTONS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
 import { CardHeader, channelOptions, confirmAction, EmojiPicker, EmbedComposer, formatTime, NumberField, SaveButton, SectionError, Select, TemplateLibrary, TemplateRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
@@ -16,7 +16,7 @@ import { stableJson } from "../../lib/json.ts";
 const EVENT_TONE: Record<string, string> = { scheduled: "pill-info", live: "pill-ok", completed: "pill-accent", cancelled: "pill-err" };
 type EventDraft = { channelId: string; scheduledAt: string; maxParticipants: number; registrationEnabled: boolean; waitlistEnabled: boolean; status: EventStatus; eventRoleId: string; reminders: string; recurrenceFreq: RecurrenceFrequency; recurrenceInterval: number; title: string; description: string; color: string; footer: string; timestamp: boolean; thumbnail: string; image: string; fields: EmbedField[]; joinLabel: string; joinEmoji: string; joinStyle: EventButtonStyle; joinEnabled: boolean; leaveLabel: string; leaveEmoji: string; leaveStyle: EventButtonStyle; leaveEnabled: boolean };
 const toLocalInput = (ts: number) => new Date(ts - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-const defaultEventDraft = (): EventDraft => ({ channelId: "", scheduledAt: toLocalInput(Date.now() + 3_600_000), maxParticipants: 0, registrationEnabled: true, waitlistEnabled: true, status: "scheduled", eventRoleId: "", reminders: "", recurrenceFreq: "none", recurrenceInterval: 7, title: "", description: "", color: DEFAULT_ACCENT, footer: "", timestamp: true, thumbnail: "", image: "", fields: [], joinLabel: "Участвовать", joinEmoji: "✅", joinStyle: "primary", joinEnabled: true, leaveLabel: "Отказаться", leaveEmoji: "❌", leaveStyle: "danger", leaveEnabled: true });
+const defaultEventDraft = (): EventDraft => ({ channelId: "", scheduledAt: toLocalInput(Date.now() + 3_600_000), maxParticipants: 0, registrationEnabled: true, waitlistEnabled: true, status: "scheduled", eventRoleId: "", reminders: "", recurrenceFreq: "none", recurrenceInterval: 7, title: "", description: "", color: DEFAULT_ACCENT, footer: "", timestamp: true, thumbnail: "", image: "", fields: [], joinLabel: DEFAULT_EVENT_BUTTONS[0].label, joinEmoji: DEFAULT_EVENT_BUTTONS[0].emoji, joinStyle: DEFAULT_EVENT_BUTTONS[0].style, joinEnabled: DEFAULT_EVENT_BUTTONS[0].enabled, leaveLabel: DEFAULT_EVENT_BUTTONS[1].label, leaveEmoji: DEFAULT_EVENT_BUTTONS[1].emoji, leaveStyle: DEFAULT_EVENT_BUTTONS[1].style, leaveEnabled: DEFAULT_EVENT_BUTTONS[1].enabled });
 const eventSnapshot = (id: string | null, draft: EventDraft) => stableJson({ id, draft });
 
 function ButtonEditor({ title, label, emoji, style, enabled, emojis, onChange }: { title: string; label: string; emoji: string; style: string; enabled: boolean; emojis: ServerEmoji[]; onChange: (change: { label?: string; emoji?: string; style?: string; enabled?: boolean }) => void }) {
@@ -46,7 +46,7 @@ export function EventsPanel() {
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const emojis = resources?.emojis ?? [];
-  const { data: events, reload, error } = useApiResource<EventListItemDto[]>(
+  const { data: events, reload, error, loading } = useApiResource<EventListItemDto[]>(
     signal => apiGet<EventListDto>(`/api/guilds/${guildId}/events`, signal).then(result => result.ok
       ? { ok: true as const, data: result.data.events }
       : { ok: false as const, error: result.error }),
@@ -55,6 +55,10 @@ export function EventsPanel() {
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EventDraft>(defaultEventDraft);
+  const editingIdRef = useRef(editingId);
+  editingIdRef.current = editingId;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [savedSnapshot, setSavedSnapshot] = useState(() => eventSnapshot(null, draft));
   const dirty = eventSnapshot(editingId, draft) !== savedSnapshot;
   const { busy, run } = usePanelAction({ onDone, onError });
@@ -108,8 +112,8 @@ export function EventsPanel() {
       title: e.embed.title ?? "", description: e.embed.description ?? "", color: colorNumberToHex(e.embed.color), footer: e.embed.footer?.text ?? "", timestamp: Boolean(e.embed.timestamp),
       thumbnail: e.embed.thumbnail?.url ?? "", image: e.embed.image?.url ?? "",
       fields: (e.embed.fields ?? []).map(f => ({ name: f.name, value: f.value, inline: Boolean(f.inline) })),
-      joinLabel: join?.label ?? "Участвовать", joinEmoji: join?.emoji ?? "✅", joinStyle: join?.style ?? "primary", joinEnabled: join?.enabled ?? true,
-      leaveLabel: leave?.label ?? "Отказаться", leaveEmoji: leave?.emoji ?? "❌", leaveStyle: leave?.style ?? "danger", leaveEnabled: leave?.enabled ?? true,
+      joinLabel: join?.label ?? DEFAULT_EVENT_BUTTONS[0].label, joinEmoji: join?.emoji ?? DEFAULT_EVENT_BUTTONS[0].emoji, joinStyle: join?.style ?? DEFAULT_EVENT_BUTTONS[0].style, joinEnabled: join?.enabled ?? true,
+      leaveLabel: leave?.label ?? DEFAULT_EVENT_BUTTONS[1].label, leaveEmoji: leave?.emoji ?? DEFAULT_EVENT_BUTTONS[1].emoji, leaveStyle: leave?.style ?? DEFAULT_EVENT_BUTTONS[1].style, leaveEnabled: leave?.enabled ?? true,
     };
     setDraft(next);
     setEditingId(e.id);
@@ -126,11 +130,23 @@ export function EventsPanel() {
     try { sessionStorage.removeItem(draftKey); } catch {  }
   };
 
+  const restoreSaved = () => {
+    try {
+      const saved = JSON.parse(savedSnapshot) as { id: string | null; draft: EventDraft };
+      setEditingId(saved.id);
+      setDraft(saved.draft);
+    } catch { reset(); return; }
+    image.clear(); thumbnail.clear();
+    try { sessionStorage.removeItem(draftKey); } catch {  }
+  };
+
   async function save(statusOverride?: EventStatus, report = true): Promise<boolean> {
+    if (busy) return false;
     const scheduledMs = new Date(draft.scheduledAt).getTime();
     if (!Number.isFinite(scheduledMs)) { onError("Укажите дату и время события."); return false; }
     if (!draft.channelId) { onError("Выберите канал события."); return false; }
     const requestDraft = draft, requestEditingId = editingId;
+    const requestFiles = { image: image.file, thumbnail: thumbnail.file };
     const payload = {
       id: editingId ?? undefined, channelId: draft.channelId, scheduledAt: scheduledMs, maxParticipants: draft.maxParticipants,
       registrationEnabled: draft.registrationEnabled, waitlistEnabled: draft.waitlistEnabled, status: statusOverride ?? draft.status, eventRoleId: draft.eventRoleId || null,
@@ -149,6 +165,8 @@ export function EventsPanel() {
     const ok = await run(
       () => apiSend<{ warning?: string; id?: string }>(`/api/guilds/${guildId}/events`, { method: "POST", body: form }, "Не удалось сохранить событие."),
       data => {
+        if (requestEditingId !== editingIdRef.current || stableJson(requestDraft) !== stableJson(draftRef.current)
+          || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail) return undefined;
         const nextId = requestEditingId ?? data.id ?? null;
         if (!requestEditingId && data.id) setEditingId(data.id);
         setDraft(d => ({ ...d, status: statusOverride ?? d.status }));
@@ -162,7 +180,7 @@ export function EventsPanel() {
     return ok === true;
   }
 
-  useRegisterChanges("events", { dirty, save: report => save(undefined, report), discard: reset });
+  useRegisterChanges("events", { dirty, save: report => save(undefined, report), discard: restoreSaved });
 
   async function remove(e: EventListItemDto) {
     if (!(await confirmAction(`Удалить событие «${e.embed.title ?? "без названия"}»? Сообщение в Discord тоже будет удалено.`, "Удалить"))) return;
@@ -194,6 +212,7 @@ export function EventsPanel() {
   };
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
+  if (loading && !events.length) return <p className="muted">Загрузка событий…</p>;
 
   return (
     <section className="panel-stack">
@@ -202,7 +221,7 @@ export function EventsPanel() {
         listClassName="event-list"
         title="События сервера"
         description="События публикуются сообщением с кнопками «Участвовать» и «Отказаться». Участники, очередь, статус и напоминания обновляются автоматически."
-        action={<button type="button" className="btn" onClick={reset}>Новое событие</button>}
+        action={<button type="button" className="btn" disabled={busy} onClick={reset}>Новое событие</button>}
         empty="Событий пока нет — создайте первое."
       >
         {e => {

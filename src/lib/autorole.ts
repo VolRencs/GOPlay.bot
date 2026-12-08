@@ -2,17 +2,16 @@ import { stmt } from "../db/statements.ts";
 import { ttlCacheSync } from "./cache.ts";
 import { toAutoroleDto, type AutoroleDto } from "../contracts/roles.ts";
 
-function loadAutorole(guildId: string): AutoroleDto {
+export function autoroleState(guildId: string): { state: AutoroleDto; exists: boolean } {
   const row = stmt.autoroleSettings.get(guildId);
-  return toAutoroleDto({ enabled: row?.enabled ?? 0, role_id: row?.role_id ?? null });
+  return { state: toAutoroleDto({ enabled: row?.enabled ?? 0, role_id: row?.role_id ?? null }), exists: Boolean(row) };
+}
+
+function loadAutorole(guildId: string): AutoroleDto {
+  return autoroleState(guildId).state;
 }
 
 const cache = ttlCacheSync<string, AutoroleDto>(loadAutorole, 10_000);
 
-export function autoroleSettingsFor(guildId: string): AutoroleDto {
-  return cache.get(guildId);
-}
-
-export function invalidateAutoroleSettings(guildId: string): void {
-  cache.delete(guildId);
-}
+export const autoroleSettingsFor = cache.get;
+export const invalidateAutoroleSettings = cache.delete;

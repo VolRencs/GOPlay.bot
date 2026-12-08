@@ -1,4 +1,5 @@
 import type { ButtonStyleName } from "../../lib/constants.ts";
+import type { RoleMode, RoleStyle } from "../../contracts/roles.ts";
 
 export {
   BRAND_ACCENT as DEFAULT_ACCENT,
@@ -17,7 +18,7 @@ export type {
   StatsGet,
 } from "../../contracts/dashboard.ts";
 export type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "../../contracts/embeds.ts";
-export type { RolePanelRowDto } from "../../contracts/roles.ts";
+export type { RoleMode, RolePanelRowDto, RoleStyle } from "../../contracts/roles.ts";
 
 export type PanelNotify = (message: string, tone?: "ok" | "warn") => void;
 export type PanelFail = (message: string) => void;
@@ -26,9 +27,9 @@ export type SavedRolePanel = {
   channelId: string;
   messageId: string;
   title: string;
-  style: "buttons" | "select" | "reaction";
+  style: RoleStyle;
   roleLimit: number;
-  roleMode: string;
+  roleMode: RoleMode;
   notifyEnabled: boolean;
   notifyTemplate: string;
   options: { roleId: string; label: string | null; emoji: string | null; buttonColor: string }[];

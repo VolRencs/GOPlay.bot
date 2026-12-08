@@ -78,13 +78,13 @@ function syncCaches(): void {
   }
 }
 
-export function cachedRules(guildId: string): CachedRules {
+export function cachedRules(guildId: string): CachedRules | null {
   syncCaches();
   try {
     return snapshots.get(guildId);
   } catch (error) {
-    logger.warn("[CONFIG] Не удалось обновить конфигурацию автомода", guildId, error);
-    return { rules: [], ignoredRoles: [], protectedChannelId: null };
+    logger.warn("[CONFIG] Не удалось загрузить конфигурацию автомода", guildId, error);
+    return null;
   }
 }
 

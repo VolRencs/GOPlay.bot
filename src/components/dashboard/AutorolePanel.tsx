@@ -17,7 +17,7 @@ export function AutoroleSettings() {
     settingsKey: "autorole",
   });
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return null;
+  if (saved === null) return <p className="muted">Загрузка…</p>;
   const roles = resources?.roles ?? [];
   return (
     <section className="card settings-card">

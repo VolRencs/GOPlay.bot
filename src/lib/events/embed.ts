@@ -1,13 +1,34 @@
 import { safeJson } from "../json.ts";
+import { buttonStyleId } from "../constants.ts";
 import { fitEmbed, normalizeEmbedContent, toDiscordEmbed } from "../../contracts/embeds.ts";
 import { eventStatusMetaM } from "../labels.ts";
 import type { Locale } from "../i18n/core.ts";
 import { eventsTr, trFor } from "../i18n/bot.ts";
 import {
-  MAX_REMINDER_MINUTES, eventButtonStyles, recurrenceFrequencies,
+  DEFAULT_EVENT_BUTTONS, MAX_REMINDER_MINUTES, eventButtonStyles, recurrenceFrequencies,
   type EventButton, type EventCounts, type EventEmbed, type EventEmbedPayload,
   type EventRecurrence, type EventRow, type RenderableEvent, type RenderedEventButton,
 } from "./types.ts";
+
+function eventEmoji(value: string) {
+  const custom = value.match(/^<(a?):(\w+):(\d+)>$/);
+  if (custom) return { animated: custom[1] === "a", name: custom[2], id: custom[3] };
+  return value ? { name: value } : undefined;
+}
+
+export function eventButtonPayloads(eventId: string, buttons: readonly RenderedEventButton[]) {
+  return buttons.map(button => {
+    const emoji = eventEmoji(button.emoji);
+    return {
+      type: 2 as const,
+      style: buttonStyleId(button.style),
+      label: button.label,
+      custom_id: `event:${button.key}:${eventId}`,
+      disabled: Boolean(button.disabled),
+      ...(emoji ? { emoji } : {}),
+    };
+  });
+}
 
 export function parseEventEmbed(raw: string | null | undefined): EventEmbed {
   return cleanEmbed(safeJson<unknown>(raw, {}));
@@ -81,8 +102,8 @@ export function cleanEmbed(value: unknown): EventEmbed {
 export function cleanButtons(value: unknown): EventButton[] {
   const raw = Array.isArray(value) ? value : [];
   const defaults: Record<"join" | "leave", EventButton> = {
-    join: { key: "join", label: "Участвовать", emoji: "✅", style: "primary", enabled: true, order: 1 },
-    leave: { key: "leave", label: "Отказаться", emoji: "❌", style: "danger", enabled: true, order: 2 },
+    join: { ...DEFAULT_EVENT_BUTTONS[0] },
+    leave: { ...DEFAULT_EVENT_BUTTONS[1] },
   };
   const result = new Map<string, EventButton>();
   for (const entry of raw.slice(0, 10)) {

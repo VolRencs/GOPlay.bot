@@ -60,6 +60,7 @@ export const embedsQueries = {
   publishInsert: write("INSERT INTO embeds(guild_id,name,payload_json,channel_id,message_id,mode,updated_at) VALUES(?,?,?,?,?,?,?)"),
   sendingInsert: write("INSERT INTO embed_sendings(guild_id,embed_id,channel_id,message_id,sent_at) VALUES(?,?,?,?,?)"),
   sendingById: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE id=? AND guild_id=?"),
+  sendingsByEmbed: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE guild_id=? AND embed_id=?"),
   sendingByMessage: read<{ id: number }>("SELECT id FROM embed_sendings WHERE guild_id=? AND channel_id=? AND message_id=? LIMIT 1"),
   sendingDelete: write("DELETE FROM embed_sendings WHERE id=? AND guild_id=?"),
   delete: write("DELETE FROM embeds WHERE id=? AND guild_id=?"),

@@ -82,6 +82,7 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
         hadDirty = true;
         ok = await entry.save(false) && ok;
       }
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
       const clean = [...changes.current.values()].every(ref => !ref.current.dirty);
       bumpChanges();
       if (ok && hadDirty && clean) notify("Все изменения сохранены.");

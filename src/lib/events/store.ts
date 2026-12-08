@@ -3,7 +3,7 @@ import { DAY_MS, clampNumber } from "../constants.ts";
 import { discordFetch, sendDiscordDM } from "../discord-api.ts";
 import { isSnowflake } from "../ids.ts";
 import { stmt } from "../../db/statements.ts";
-import { safeJson } from "../json.ts";
+import { parseFlag, safeJson } from "../json.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang } from "../i18n/bot.ts";
 import {
@@ -139,6 +139,10 @@ export function dueReminders(at: number): { id: number; event_id: string }[] {
 
 export function eventsMissingMessage(): EventRow[] {
   return stmt.eventsMissingMessage.all();
+}
+
+export function eventsWithMessage(): EventRow[] {
+  return stmt.eventsWithMessage.all();
 }
 
 export function transitionDueEvents(now: number, guildAllowed?: (guildId: string) => boolean): { changed: EventRow[]; created: EventRow[] } {
@@ -312,9 +316,13 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   if (!isSnowflake(channelId)) return { error: "Выберите канал для события." };
   const scheduledAt = Number(input.scheduledAt);
   if (!Number.isInteger(scheduledAt) || scheduledAt <= 0) return { error: "Укажите дату и время события." };
-  const status: EventStatus = eventStatuses.find(value => value === input.status) ?? "scheduled";
+  const status: EventStatus | undefined = input.status === undefined ? "scheduled" : eventStatuses.find(value => value === input.status);
+  if (!status) return { error: "Некорректный статус события." };
   const maxParticipants = clampNumber(input.maxParticipants, 0, 0, MAX_PARTICIPANTS_LIMIT, "integer");
-  const eventRoleId = typeof input.eventRoleId === "string" && isSnowflake(input.eventRoleId) ? input.eventRoleId : null;
+  const eventRoleId = input.eventRoleId === undefined || input.eventRoleId === null || input.eventRoleId === ""
+    ? null
+    : typeof input.eventRoleId === "string" && isSnowflake(input.eventRoleId) ? input.eventRoleId : undefined;
+  if (eventRoleId === undefined) return { error: "Некорректная роль события." };
   const reminders = sanitizeReminders(input.reminders);
   const recurrence: EventRecurrence = parseEventRecurrence(typeof input.recurrence === "object" && input.recurrence !== null ? JSON.stringify(input.recurrence) : null);
   const embed = cleanEmbed(input.payload);
@@ -322,7 +330,8 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   if (!embed.title && !embed.description && !embed.fields?.length) return { error: "Заполните сообщение события: заголовок, описание или хотя бы одно поле." };
   return {
     channelId, messageId: null, embed, buttons, scheduledAt, maxParticipants,
-    registrationEnabled: input.registrationEnabled !== false, waitlistEnabled: input.waitlistEnabled !== false,
+    registrationEnabled: parseFlag(input.registrationEnabled, true),
+    waitlistEnabled: parseFlag(input.waitlistEnabled, true),
     status, eventRoleId, reminders, recurrence,
   };
 }

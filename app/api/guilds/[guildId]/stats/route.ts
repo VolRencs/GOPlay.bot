@@ -17,7 +17,9 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
   const windowDays = ({"24h":1,"7d":7,"30d":30} as const)[period];
   const nowMs = Date.now();
   // Day buckets include today; 7d must mean today + the previous six days, not eight.
-  const cutoff = iso(nowMs - (period === "24h" ? 1 : windowDays - 1) * DAY_MS);
+  const cutoff = iso(nowMs - (windowDays - 1) * DAY_MS);
+  // Daily aggregates cannot express a rolling 24h window exactly; include today and yesterday for tops.
+  const topCutoff = period === "24h" ? iso(nowMs - DAY_MS) : cutoff;
   const snapshotPromise = guildResourceSnapshot(guildId).catch(() => null);
 
   const days = period === "24h" ? [] : Array.from({ length: windowDays }, (_, i) => iso(nowMs - (windowDays - 1 - i) * DAY_MS));
@@ -56,10 +58,10 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
     totals.moderation = moderation.reduce((sum, row) => sum + row.count, 0);
   }
 
-  const topUserRows = statsQueries.topUsers.all(guildId, cutoff);
+  const topUserRows = statsQueries.topUsers.all(guildId, topCutoff);
   const namesPromise = guildMemberNamesFor(guildId, topUserRows.map(row => row.id)).catch(() => new Map<string, string>());
-  const topChannelRows = statsQueries.topChannels.all(guildId, cutoff);
-  const peakHour = peakInWindow ?? statsQueries.peakHour.get(guildId, cutoff) ?? null;
+  const topChannelRows = statsQueries.topChannels.all(guildId, topCutoff);
+  const peakHour = peakInWindow ?? statsQueries.peakHour.get(guildId, topCutoff) ?? null;
   const [snapshot, memberNames] = await Promise.all([snapshotPromise, namesPromise]);
   const channelNames = new Map(snapshot?.channels.map(channel => [channel.id, channel.name]) ?? []);
   return {
@@ -75,7 +77,7 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
 const statsCache = ttlCacheAsync<string, StatsGet>((key) => {
   const [guildId, period] = key.split(":") as [string, StatsPeriod];
   return loadStats(guildId, period);
-}, 15_000, true);
+}, 15_000);
 
 export const GET = guildRoute(async (request, { guildId }) => {
   const requested = new URL(request.url).searchParams.get("period");

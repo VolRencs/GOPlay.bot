@@ -26,17 +26,17 @@ export type WelcomeDto = {
 
 type WelcomeInput = Omit<WelcomeDto, "backgroundPath">;
 
-export const welcomeDefaults: WelcomeDto = {
+export const welcomeDefaults: WelcomeDto = Object.freeze({
   enabled: false,
   channelId: null,
   message: "Добро пожаловать, {user}!",
   imageEnabled: false,
   backgroundPath: null,
-  imageConfig: parseImageConfig("{}"),
+  imageConfig: Object.freeze(parseImageConfig("{}")),
   goodbyeEnabled: false,
   goodbyeChannelId: null,
   goodbyeMessage: "До встречи, {username}!",
-};
+});
 
 export function toDto(domain: WelcomeDomain): WelcomeDto {
   return {

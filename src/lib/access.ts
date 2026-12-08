@@ -34,5 +34,9 @@ export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSess
 }
 
 export async function accountAccess(): Promise<AccountAccess> {
-  return accessFrom(await resolveSession().catch(() => null));
+  try { return accessFrom(await resolveSession()); }
+  catch (error) {
+    logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
+    return { authenticated: false, allowed: false, canManage: false, isAdmin: false };
+  }
 }

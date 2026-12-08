@@ -25,6 +25,7 @@ type FetchError = { key: string; message: string };
 
 function useAsyncFetch<T>(options: AsyncFetchOptions<T>, deps: readonly unknown[]) {
   const [errorState, setErrorState] = useState<FetchError | null>(null);
+  const [loading, setLoading] = useState(true);
   const [generation, setGeneration] = useState(0);
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -34,20 +35,22 @@ function useAsyncFetch<T>(options: AsyncFetchOptions<T>, deps: readonly unknown[
     const controller = new AbortController();
     const options = optionsRef.current;
     setErrorState(null);
+    setLoading(true);
     void options.request(controller.signal).then(
       result => {
         if (!active) return;
+        setLoading(false);
         if (result.ok) options.onData(result.data);
         else setErrorState({ key: depsKey, message: result.error });
       },
       () => {
-        if (active) setErrorState({ key: depsKey, message: "Не удалось загрузить данные." });
+        if (active) { setLoading(false); setErrorState({ key: depsKey, message: "Не удалось загрузить данные." }); }
       },
     );
     return () => { active = false; controller.abort(); };
   }, [depsKey, generation]);
   const error = errorState?.key === depsKey ? errorState.message : null;
-  return { error, reload: useCallback(() => setGeneration(value => value + 1), []) };
+  return { error, loading, reload: useCallback(() => setGeneration(value => value + 1), []) };
 }
 
 export function useApiResource<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>>, deps: readonly unknown[], initial: T) {
@@ -62,8 +65,8 @@ export function useApiResource<T>(load: (signal: AbortSignal) => Promise<ApiResu
       return { key: depsKey, data: typeof value === "function" ? (value as (current: T) => T)(base) : value };
     });
   }, [depsKey]);
-  const { error, reload } = useAsyncFetch<T>({ request: load, onData: setData }, deps);
-  return { data, setData, error, reload };
+  const { error, loading, reload } = useAsyncFetch<T>({ request: load, onData: setData }, deps);
+  return { data, setData, error, loading, reload };
 }
 
 export { useAsyncFetch as useApiLoad };

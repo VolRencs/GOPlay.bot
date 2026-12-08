@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
+import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
 import { CardHeader, SectionError, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, useObjectUrl } from "./ui.tsx";
 import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
@@ -13,7 +14,6 @@ import type { Channel } from "./types.ts";
 type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 const welcomeVariables: [string, string][] = [["{user}", "упоминание"], ["{username}", "имя пользователя"], ["{displayName}", "имя на сервере"], ["{server}", "сервер"], ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"]];
 const ALLOWED_BACKGROUND_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
 
 export function WelcomeSettings() {
@@ -34,7 +34,7 @@ export function WelcomeSettings() {
   const [localFile, setLocalFile] = useState<File | null>(null);
   const localPreview = useObjectUrl(localFile);
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return null;
+  if (saved === null) return <p className="muted">Загрузка…</p>;
   const channels = resources?.channels ?? [];
   const endpoint = `/api/guilds/${guildId}/welcome`;
 

@@ -1,8 +1,5 @@
-import NextLink from "next/link.js";
-import type { ComponentProps, ComponentType } from "react";
 import { Bot } from "lucide-react";
-
-const Link = NextLink as unknown as ComponentType<ComponentProps<"a">>;
+import { AppLink } from "#components/brand.tsx";
 
 export default function NotFound() {
   return <main className="container page">
@@ -10,7 +7,7 @@ export default function NotFound() {
       <span className="tile"><Bot size={20}/></span>
       <h1>Страница не найдена</h1>
       <p>Возможно, ссылка устарела или у вас нет доступа к этому разделу.</p>
-      <Link className="btn" href="/dashboard">Вернуться в панель</Link>
+      <AppLink className="btn" href="/dashboard">Вернуться в панель</AppLink>
     </article>
   </main>;
 }

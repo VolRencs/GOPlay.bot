@@ -1,4 +1,5 @@
-export type AppealStatus = "pending" | "reviewing" | "approved" | "rejected" | "closed" | "declined";
+export const appealStatuses = ["pending", "reviewing", "approved", "rejected", "closed", "declined"] as const;
+export type AppealStatus = (typeof appealStatuses)[number];
 
 export type AppealDto = {
   id: number;
@@ -20,7 +21,7 @@ export type AppealDto = {
 
 export type AppealsListDto = { appeals: AppealDto[] };
 
-export type AppealSource = {
+export type AppealFields = {
   id: number;
   number: number;
   guild_id: string;
@@ -34,6 +35,9 @@ export type AppealSource = {
   updated_at: number;
   reviewed_by: string | null;
   reviewed_at: number | null;
+};
+
+export type AppealSource = AppealFields & {
   punishment_reason: string | null;
   punishment_created_at: number;
 };

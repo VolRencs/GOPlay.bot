@@ -11,7 +11,7 @@ import { autoroleSettingsFor } from "../lib/autorole.ts";
 import { parseActions } from "../lib/json.ts";
 import { rememberMessage } from "../db/message-cache.ts";
 import { addMessage, addMetric } from "./metrics.ts";
-import { initLogging, logAction, markBotAction, messageLoggingEnabled } from "./logging/index.ts";
+import { clearBotAction, initLogging, logAction, markBotAction, messageLoggingEnabled } from "./logging/index.ts";
 import { cachedRules, purgeConfigCaches } from "./config-cache.ts";
 import { registerTempChannels, cleanupTempChannels } from "./tempchannels/index.ts";
 import { registerAppeals } from "./appeals/index.ts";
@@ -28,17 +28,20 @@ import { onboardGuild } from "./onboarding.ts";
 import { registerLoggingEvents } from "./logging/events.ts";
 import { registerInteractions } from "./interactions.ts";
 import { shutdown } from "./shutdown.ts";
-import { on, once } from "./events.ts";
+import { on } from "./events.ts";
 
 const token = process.env.DISCORD_TOKEN; if (!token) throw new Error("DISCORD_TOKEN is required");
 process.on("unhandledRejection", (reason) => { logger.error("[PROCESS] Unhandled rejection:", reason); });
 process.on("uncaughtException", (error) => { logger.error("[PROCESS] Uncaught exception:", error); process.exit(1); });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent], partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.User, Partials.GuildMember], rest: { timeout: 10_000 } });
+client.on(Events.Error, error => logger.error("[BOT] Ошибка клиента Discord", error));
+client.on(Events.ShardError, (error, shardId) => logger.error("[BOT] Ошибка shard", shardId, error));
+client.on(Events.Warn, message => logger.warn("[BOT] Предупреждение Discord:", message));
 initLogging(client);
 registerInteractions(client);
 registerLoggingEvents(client);
 
-once(client, Events.ClientReady, "CLIENT_READY", async c => {
+on(client, Events.ClientReady, "CLIENT_READY", async c => {
   startHeartbeat();
   logger.info("Бот готов:", c.user.username);
   // Register guilds before any awaited startup work so early messages have a valid FK row.
@@ -85,6 +88,7 @@ on(client, Events.MessageCreate, "MESSAGE_CREATE", async message => {
   if (messageLoggingEnabled(message.guild.id)) rememberMessage(message.id, message.guild.id, message.content);
   addMessage(message.guild.id, message.channel.id, message.author.id);
   const cache = cachedRules(message.guild.id);
+  if (!cache) return;
   if (!cache.protectedChannelId && cache.rules.length === 0) return;
   const member = message.member;
   if (cache.protectedChannelId === message.channel.id
@@ -97,10 +101,13 @@ on(client, Events.MessageCreate, "MESSAGE_CREATE", async message => {
     if (member?.bannable) {
       markBotAction(message.guild.id, "member_ban", message.author.id);
       banned = await member.ban({ reason: t("protectedAdminOnly") }).then(() => true, () => false);
-      if (!banned) logger.warn("[AUTOMOD] Бан в защищённом канале не применён", message.guild.id, message.author.id);
-      else recordPunishmentAndOffer(client, { guildId: message.guild.id, guildName: message.guild.name, userId: message.author.id, type: "ban", reason: t("protectedAdminOnly"), moderatorId: "automod" });
+      if (!banned) {
+        clearBotAction(message.guild.id, "member_ban", message.author.id);
+        logger.warn("[AUTOMOD] Бан в защищённом канале не применён", message.guild.id, message.author.id);
+      } else {
+        recordPunishmentAndOffer(client, { guildId: message.guild.id, guildName: message.guild.name, userId: message.author.id, type: "ban", reason: t("protectedAdminOnly"), moderatorId: "automod" });
+      }
     }
-    addMetric(message.guild.id, "moderation");
     logAction({ guildId: message.guild.id, type: "automod", targetId: message.author.id, moderatorId: "automod", details: t(banned ? "protectedWiped" : "protectedWipedFailed") });
     return;
   }
@@ -124,7 +131,6 @@ on(client, Events.MessageCreate, "MESSAGE_CREATE", async message => {
 
 on(client, Events.MessageReactionAdd, "REACTION_ADD", (reaction, user) => handleReaction(reaction, user, false));
 on(client, Events.MessageReactionRemove, "REACTION_REMOVE", (reaction, user) => handleReaction(reaction, user, true));
-
 setInterval(pruneDetectors, 10 * 60_000).unref();
 registerTempChannels(client);
 registerMusic(client);

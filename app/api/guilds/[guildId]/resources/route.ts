@@ -9,7 +9,7 @@ type DiscordEmoji = { id: string | null; name: string | null; animated: boolean 
 
 const ttl = 60_000;
 
-const resourceCache = ttlCacheAsync<string, ResourcesGet>(loadResources, ttl, true);
+const resourceCache = ttlCacheAsync<string, ResourcesGet>(loadResources, ttl);
 
 async function loadResources(guildId: string): Promise<ResourcesGet> {
   const [snapshot, emojisResponse, guildResponse] = await Promise.all([

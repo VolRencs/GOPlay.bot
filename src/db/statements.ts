@@ -82,7 +82,7 @@ export const stmt = {
   ),
   messageGet: read<MessageContentRow>("SELECT content FROM message_cache WHERE message_id=?"),
   messageDelete: write("DELETE FROM message_cache WHERE message_id=?"),
-  messagePrune: write("DELETE FROM message_cache WHERE guild_id=? AND created_at < (SELECT created_at FROM message_cache WHERE guild_id=? ORDER BY created_at DESC LIMIT 1 OFFSET ?)"),
+  messagePrune: write("DELETE FROM message_cache WHERE guild_id=? AND message_id NOT IN (SELECT message_id FROM message_cache WHERE guild_id=? ORDER BY created_at DESC, message_id DESC LIMIT ?)"),
   musicSettings: read<MusicSettingsRow>("SELECT * FROM music_settings WHERE guild_id=?"),
   autoroleSettings: read<AutoroleSettingsRow>("SELECT guild_id, enabled, role_id, updated_at FROM autorole_settings WHERE guild_id=?"),
   musicSessionUpsert: upsert<MusicSessionRow>(
@@ -134,6 +134,7 @@ export const stmt = {
   eventList: read<EventRow>("SELECT * FROM events WHERE guild_id=? ORDER BY scheduled_at DESC"),
   eventsDueLive: read<EventRow>("SELECT * FROM events WHERE status='scheduled' AND scheduled_at<=?"),
   eventsMissingMessage: read<EventRow>("SELECT * FROM events WHERE message_id IS NULL AND status IN ('scheduled','live') ORDER BY scheduled_at LIMIT 50"),
+  eventsWithMessage: read<EventRow>("SELECT * FROM events WHERE message_id IS NOT NULL AND status IN ('scheduled','live') ORDER BY scheduled_at LIMIT 500"),
   eventsOfUserInGuild: read<{ event_id: string }>("SELECT p.event_id FROM event_participants p JOIN events e ON e.id=p.event_id WHERE e.guild_id=? AND p.user_id=?"),
   eventNextInSeries: read<EventNextSeriesRow>("SELECT id FROM events WHERE series_id=? AND status='scheduled' LIMIT 1"),
   eventFlipLive: write("UPDATE events SET status='live',started_at=COALESCE(started_at,?),updated_at=? WHERE id=? AND status='scheduled'"),
@@ -169,7 +170,6 @@ export function isForeignKeyError(error: unknown): boolean {
   return Error.isError(error) && /FOREIGN KEY/i.test(error.message);
 }
 
-export function aliveGuildIds(): Set<string> | null {
-  try { return new Set(stmt.guildIds.all().map(row => row.id)); }
-  catch { return null; }
+export function aliveGuildIds(): Set<string> {
+  return new Set(stmt.guildIds.all().map(row => row.id));
 }

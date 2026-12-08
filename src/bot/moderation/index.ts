@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { addMetric } from "../metrics.ts";
 import { time } from "../../lib/perf.ts";
-import { logAction, markBotAction } from "../logging/index.ts";
+import { clearBotAction, logAction, markBotAction } from "../logging/index.ts";
 import { offerAppeal } from "../appeals/index.ts";
 import { appealPunishmentTypes } from "../../lib/appeals.ts";
 import { clearWarns } from "../../lib/warns.ts";
@@ -13,16 +13,20 @@ import { guildTr } from "../../lib/i18n/bot.ts";
 import { trModeration } from "../../lib/i18n/bot/moderation.ts";
 import { logTr } from "../../lib/i18n/bot/logs.ts";
 function canTarget(actor: GuildMember, target: GuildMember) { return actor.id !== target.id && actor.roles.highest.position > target.roles.highest.position && target.manageable; }
-export function recordPunishmentAndOffer(client: Client, input: { guildId: string; guildName: string; userId: string; type: string; reason: string; moderatorId: string | null }) {
-  let punishmentId: number;
+type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string; moderatorId: string | null };
+export function recordPunishment(input: PunishmentInput): number | null {
   try {
     const result = stmt.moderationInsert.run(input.guildId, input.userId, input.moderatorId, input.type, input.reason, Date.now());
-    punishmentId = Number(result.lastInsertRowid);
+    addMetric(input.guildId, "moderation");
+    return Number(result.lastInsertRowid);
   } catch (error) {
     logger.warn("[MOD] Не удалось записать наказание", input.guildId, input.userId, input.type, error);
-    return;
+    return null;
   }
-  addMetric(input.guildId, "moderation");
+}
+export function recordPunishmentAndOffer(client: Client, input: PunishmentInput) {
+  const punishmentId = recordPunishment(input);
+  if (punishmentId === null) return;
   const appealType = appealPunishmentTypes.find(type => type === input.type);
   if (!appealType) return;
   void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
@@ -44,23 +48,42 @@ export async function moderate(i: ChatInputCommandInteraction) {
     if (command === "clearwarn") return clearWarnsCommand(i);
     if (["purge", "slowmode", "lock", "unlock"].includes(command)) return channelAction(i);
     const user = i.options.getUser("user", true);
-    const target = await i.guild.members.fetch(user.id);
-    if (!canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
     const reason = i.options.getString("reason") ?? t("noReason");
-    const logType = logTypes[command];
-    if (logType) markBotAction(i.guildId!, logType, user.id);
-    if (command === "ban") await target.ban({ reason });
-    if (command === "kick") await target.kick(reason);
-    if (command === "timeout") await target.timeout((i.options.getInteger("minutes") ?? 10) * 60_000, reason);
-    if (command === "untimeout") await target.timeout(null, reason);
+    if (command === "warnings") {
+      const rows = stmt.warns.all(i.guildId, user.id);
+      const lines = rows.slice(0, 20).map((x, n) => `${n + 1}. ${x.reason.slice(0, 180)} — <t:${Math.floor(x.created_at / 1000)}:d>`);
+      const content = rows.length
+        ? `${lines.join("\n")}${rows.length > lines.length ? `\n… +${rows.length - lines.length}` : ""}`
+        : t("warnListEmpty");
+      return i.editReply({ content: content.slice(0, 2000) });
+    }
     if (command === "warn") {
       recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason, moderatorId: i.user.id });
       logAction({ guildId: i.guildId!, type: "member_warn", targetId: user.id, moderatorId: i.user.id, details: reason });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }
-    if (command === "warnings") {
-      const rows = stmt.warns.all(i.guildId, user.id);
-      return i.editReply({ content: rows.length ? rows.map((x, n) => `${n + 1}. ${x.reason} — <t:${Math.floor(x.created_at / 1000)}:d>`).join("\n") : t("warnListEmpty") });
+    const logType = logTypes[command];
+    try {
+      const target = await i.guild.members.fetch(user.id).catch(() => null);
+      if (command === "ban") {
+        if (target) {
+          if (!canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
+          if (logType) markBotAction(i.guildId!, logType, user.id);
+          await target.ban({ reason });
+        } else {
+          if (logType) markBotAction(i.guildId!, logType, user.id);
+          await i.guild.bans.create(user.id, { reason });
+        }
+      } else {
+        if (!target || !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
+        if (logType) markBotAction(i.guildId!, logType, user.id);
+        if (command === "kick") await target.kick(reason);
+        if (command === "timeout") await target.timeout((i.options.getInteger("minutes") ?? 10) * 60_000, reason);
+        if (command === "untimeout") await target.timeout(null, reason);
+      }
+    } catch (error) {
+      if (logType) clearBotAction(i.guildId!, logType, user.id);
+      throw error;
     }
     recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason, moderatorId: i.user.id });
     if (logType) logAction({ guildId: i.guildId!, type: logType, targetId: user.id, moderatorId: i.user.id, details: command === "timeout" ? t("logTimeout", { min: String(i.options.getInteger("minutes") ?? 10), reason }) : tLog("reason", { reason }) });
@@ -77,8 +100,8 @@ async function clearWarnsCommand(i: ChatInputCommandInteraction) {
   if (!user && !all) return i.editReply({ content: t("clearwarnNeedTarget") });
   if (user && all) return i.editReply({ content: t("clearwarnExclusive") });
   if (user) {
-    const target = await i.guild!.members.fetch(user.id);
-    if (!canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
+    const target = await i.guild!.members.fetch(user.id).catch(() => null);
+    if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
   }
   const removed = clearWarns(i.guildId!, user?.id ?? null);
   if (!removed) return i.editReply({ content: user ? t("clearwarnNoneUser",{user:user.username}) : t("warnListEmpty") });
@@ -153,7 +176,7 @@ async function purgeMessages(guild: Guild, userId: string, cutoff: number): Prom
       chunk.map(async channel => {
         let deletedInChannel = 0;
         let before: string | undefined;
-        for (let page = 0; page < 5; page++) {
+        for (let page = 0; page < 20; page++) {
           const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
           if (!batch || batch.size === 0) break;
           const oldest = batch.last()!;

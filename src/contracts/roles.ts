@@ -1,3 +1,8 @@
+export const ROLE_STYLES = ["buttons", "select", "reaction"] as const;
+export type RoleStyle = (typeof ROLE_STYLES)[number];
+export const ROLE_MODES = ["toggle", "add", "remove"] as const;
+export type RoleMode = (typeof ROLE_MODES)[number];
+
 export type RolePanelRowDto = {
   id: number;
   channelId: string | null;
@@ -26,9 +31,9 @@ export type RolePanelInput = {
   embedId: number;
   channelId?: string;
   messageId?: string;
-  style?: "buttons" | "select" | "reaction";
+  style?: RoleStyle;
   roleLimit?: number;
-  roleMode?: "toggle" | "add" | "remove";
+  roleMode?: RoleMode;
   notifyEnabled?: boolean;
   notifyTemplate?: string;
   options?: RolePanelOptionInput[];

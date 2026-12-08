@@ -31,12 +31,18 @@ function thresholdDisplay(threshold: Record<string, unknown>): Record<string, un
 }
 
 const kinds = Object.keys(automodRulesM);
+const thresholdKeys = new Set([...Object.keys(automodThresholdRanges), "mode", "media", "domains", "channels", "durationSeconds"]);
+const thresholdModes = new Set(["block_all", "allowlist", "blocklist", "block", "allow"]);
+const mediaModes = new Set(["any", "image", "video"]);
 function isValidThreshold(threshold: Record<string, unknown>): boolean {
+  for (const key of Object.keys(threshold)) if (!thresholdKeys.has(key)) return false;
   for (const [key, range] of Object.entries(automodThresholdRanges)) {
     const value = threshold[key];
     if (value === undefined) continue;
     if (typeof value !== "number" || !Number.isInteger(value) || value < range.min || value > range.max) return false;
   }
+  if (threshold.mode !== undefined && (typeof threshold.mode !== "string" || !thresholdModes.has(threshold.mode))) return false;
+  if (threshold.media !== undefined && (typeof threshold.media !== "string" || !mediaModes.has(threshold.media))) return false;
   return true;
 }
 

@@ -1,5 +1,4 @@
 import { isSnowflake, isSnowflakeArray, isSnowflakeOrNull, jsonError } from "#lib/guild-access.ts";
-import { withTransaction } from "#db/database.ts";
 import { stmt } from "#db/statements.ts";
 import { MAX_LEVEL, MAX_REWARDS, notifyModes } from "#lib/levels.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
@@ -84,25 +83,23 @@ export const PUT = settingsPutRoute<LevelsDto>({
   view: levelsView,
   save: (guildId, state) => {
     const domain = fromLevelsDto(state);
-    withTransaction(() => {
-      stmt.levelSettingsUpsert.run({
-        guild_id: guildId,
-        enabled: +domain.settings.enabled,
-        xp_per_message: domain.settings.xp_per_message,
-        message_cooldown_seconds: domain.settings.message_cooldown_seconds,
-        min_message_length: domain.settings.min_message_length,
-        xp_per_voice_minute: domain.settings.xp_per_voice_minute,
-        base_xp: domain.settings.base_xp,
-        growth_percent: domain.settings.growth_percent,
-        ignored_channel_ids_json: JSON.stringify(domain.settings.ignored_channel_ids),
-        ignored_role_ids_json: JSON.stringify(domain.settings.ignored_role_ids),
-        notify_mode: domain.settings.notify_mode,
-        notify_channel_id: domain.settings.notify_channel_id,
-        updated_at: Date.now(),
-      });
-      stmt.levelRewardsDelete.run(guildId);
-      for (const reward of domain.rewards) stmt.levelRewardsInsert.run(guildId, reward.level, reward.role_id);
+    stmt.levelSettingsUpsert.run({
+      guild_id: guildId,
+      enabled: +domain.settings.enabled,
+      xp_per_message: domain.settings.xp_per_message,
+      message_cooldown_seconds: domain.settings.message_cooldown_seconds,
+      min_message_length: domain.settings.min_message_length,
+      xp_per_voice_minute: domain.settings.xp_per_voice_minute,
+      base_xp: domain.settings.base_xp,
+      growth_percent: domain.settings.growth_percent,
+      ignored_channel_ids_json: JSON.stringify(domain.settings.ignored_channel_ids),
+      ignored_role_ids_json: JSON.stringify(domain.settings.ignored_role_ids),
+      notify_mode: domain.settings.notify_mode,
+      notify_channel_id: domain.settings.notify_channel_id,
+      updated_at: Date.now(),
     });
+    stmt.levelRewardsDelete.run(guildId);
+    for (const reward of domain.rewards) stmt.levelRewardsInsert.run(guildId, reward.level, reward.role_id);
   },
   section: AUDIT_SECTION.levels,
   prefix: "Система уровней: ",

@@ -1,17 +1,15 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Events, MessageFlags, type Client, type Interaction } from "discord.js";
-import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsMissingMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, parseEventButtons, parseEventEmbed, removeParticipantFromGuild, renderEventButtons, renderEventEmbed, renderableOf, sendReminderDm, transitionDueEvents, updateEventMessage, type EventButton, type EventEmbedPayload, type EventRow } from "../../lib/events.ts";
+import { Events, MessageFlags, type Client, type Interaction } from "discord.js";
+import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventButtonPayloads, eventCounts, eventParticipants, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, parseEventButtons, parseEventEmbed, removeParticipantFromGuild, renderEventButtons, renderEventEmbed, renderableOf, sendReminderDm, transitionDueEvents, updateEventMessage, type EventEmbedPayload, type EventRow } from "../../lib/events.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
-import { guard, isMissingDiscordResource } from "../../lib/errors.ts";
+import { failInteraction, guard, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
-import { buttonStyleId } from "../../lib/constants.ts";
 import { eventUploadPrefix, eventUploadsDir } from "../../lib/uploads.ts";
 import { reattachStoredAssets } from "../../lib/assets.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { onInteraction } from "../events.ts";
 import { eventsTr, guildLang, guildTr } from "../../lib/i18n/bot.ts";
 
-const toDiscordButtonStyle = (name: EventButton["style"]): ButtonStyle => buttonStyleId(name) as ButtonStyle;
 let registered = false;
 let eventsTimer: ReturnType<typeof setInterval> | null = null;
 const withEventRoleLock = createKeyedLock();
@@ -44,34 +42,58 @@ export function registerEvents(client: Client) {
       void refreshMessage(member.guild.id, result.eventId);
     }
   }));
+  client.once(Events.ClientReady, () => guard("EVENTS:RECOVER", () => recoverMessages(client)));
   eventsTimer = setInterval(() => void tick(client), 30_000).unref();
+}
+
+let recovering = false;
+async function recoverMessages(client: Client): Promise<void> {
+  recovering = true;
+  try {
+    for (const event of eventsMissingMessage()) {
+      if (client.guilds.cache.has(event.guild_id)) await publishEventMessage(event);
+    }
+    for (const event of eventsWithMessage()) {
+      if (!event.message_id || !client.guilds.cache.has(event.guild_id)) continue;
+      const channel = await resolveChannel(event.channel_id);
+      if (!channel) continue;
+      try { await channel.messages.fetch(event.message_id); }
+      catch (error) {
+        if (isMissingDiscordResource(error, "message")) detachEventMessage(event.message_id);
+      }
+    }
+  } finally { recovering = false; }
 }
 
 export function stopEvents(): void {
   if (eventsTimer) { clearInterval(eventsTimer); eventsTimer = null; }
 }
 
-async function handleInteraction(i: Interaction) {
+async function handleInteraction(i: Interaction): Promise<void> {
   if (!i.isButton()) return;
   const [, key, eventId] = i.customId.split(":");
   if ((key !== "join" && key !== "leave") || !eventId) return;
-  count(`events.${key}`);
-  const event = getEventInGuild(i.guildId ?? "", eventId);
-  const tr = guildTr(eventsTr, event?.guild_id ?? i.guildId ?? "");
-  if (!event) return i.reply({ content: tr("notFound"), flags: MessageFlags.Ephemeral }).catch(() => null);
-  if (key === "join") {
-    const result = joinEvent(eventId, i.user.id, event.guild_id);
-    if (!result.ok) return i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null);
-    await i.reply({ content: result.action === "waitlisted" ? tr("waitlisted") : result.action === "already_joined" ? tr("alreadyJoined") : tr("joined"), flags: MessageFlags.Ephemeral }).catch(() => null);
-    if (result.state === "joined") await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, true));
-  } else {
-    const result = leaveEvent(eventId, i.user.id, event.guild_id);
-    if (!result.ok) return i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null);
-    await i.reply({ content: result.action === "not_registered" ? tr("notRegistered") : result.action === "left_waitlist" ? tr("leftWaitlist") : result.promotedUserId ? tr("leftPromoted") : tr("left"), flags: MessageFlags.Ephemeral }).catch(() => null);
-    await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, false));
-    if (result.promotedUserId) await withEventRoleLock(`${event.guild_id}:${result.promotedUserId}`, () => applyEventRole(event.guild_id, result.promotedUserId!, event.event_role_id, true));
+  const tr = guildTr(eventsTr, i.guildId ?? "");
+  try {
+    count(`events.${key}`);
+    const event = getEventInGuild(i.guildId ?? "", eventId);
+    if (!event) { await i.reply({ content: tr("notFound"), flags: MessageFlags.Ephemeral }).catch(() => null); return; }
+    if (key === "join") {
+      const result = joinEvent(eventId, i.user.id, event.guild_id);
+      if (!result.ok) { await i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null); return; }
+      await i.reply({ content: result.action === "waitlisted" ? tr("waitlisted") : result.action === "already_joined" ? tr("alreadyJoined") : tr("joined"), flags: MessageFlags.Ephemeral }).catch(() => null);
+      if (result.state === "joined") await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, true));
+    } else {
+      const result = leaveEvent(eventId, i.user.id, event.guild_id);
+      if (!result.ok) { await i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null); return; }
+      await i.reply({ content: result.action === "not_registered" ? tr("notRegistered") : result.action === "left_waitlist" ? tr("leftWaitlist") : result.promotedUserId ? tr("leftPromoted") : tr("left"), flags: MessageFlags.Ephemeral }).catch(() => null);
+      await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, false));
+      if (result.promotedUserId) await withEventRoleLock(`${event.guild_id}:${result.promotedUserId}`, () => applyEventRole(event.guild_id, result.promotedUserId!, event.event_role_id, true));
+    }
+    void refreshMessage(event.guild_id, event.id);
+  } catch (error) {
+    failInteraction("[EVENTS] Не удалось обработать кнопку события", i, error, tr("genericError"), i.guildId ?? "dm");
   }
-  void refreshMessage(event.guild_id, event.id);
   return;
 }
 
@@ -90,17 +112,13 @@ function refreshMessage(guildId: string, eventId: string): Promise<void> {
   return run;
 }
 
-async function buildEventMessage(event: EventRow): Promise<{ embed: EventEmbedPayload; components: ActionRowBuilder<ButtonBuilder>[]; files: { attachment: Buffer; name: string }[] }> {
+async function buildEventMessage(event: EventRow): Promise<{ embed: EventEmbedPayload; components: { type: 1; components: ReturnType<typeof eventButtonPayloads> }[]; files: { attachment: Buffer; name: string }[] }> {
   const counts = eventCounts(event.id);
   const renderable = renderableOf(event);
   const embed = renderEventEmbed(guildLang(event.guild_id), renderable, parseEventEmbed(event.embed_json), counts);
   const files = await attachLocalImages(event.guild_id, embed);
   const buttons = renderEventButtons(renderable, parseEventButtons(event.buttons_json), counts);
-  const components = buttons.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.map(b => {
-    const built = new ButtonBuilder().setCustomId(`event:${b.key}:${event.id}`).setLabel(b.label).setStyle(toDiscordButtonStyle(b.style)).setDisabled(b.disabled);
-    if (b.emoji) built.setEmoji(b.emoji);
-    return built;
-  }))] : [];
+  const components = buttons.length ? [{ type: 1 as const, components: eventButtonPayloads(event.id, buttons) }] : [];
   return { embed, components, files };
 }
 
@@ -115,7 +133,7 @@ async function refreshMessageNow(guildId: string, eventId: string) {
   if (!channel) return;
   const { embed, components, files } = await buildEventMessage(event);
   try {
-    await channel.messages.edit(event.message_id, { embeds: [embed], components, files });
+    await channel.messages.edit(event.message_id, { embeds: [embed], components, files, allowedMentions: { parse: [] } });
   } catch (error) {
     if (isMissingDiscordResource(error)) detachEventMessage(event.message_id);
     else throw error;
@@ -133,7 +151,7 @@ async function sendReminders(event: EventRow): Promise<void> {
 
 let ticking = false;
 async function tick(client: Client) {
-  if (ticking) return;
+  if (ticking || recovering) return;
   ticking = true;
   try {
     const now = Date.now();
@@ -142,12 +160,10 @@ async function tick(client: Client) {
     const { changed, created } = transitionDueEvents(now, inGuild);
     for (const reminder of dueReminders(now)) {
       const event = getEvent(reminder.event_id);
-      if (!event || event.status !== "scheduled" || event.scheduled_at <= now) {
-        claimReminder(reminder.id, now);
-        continue;
-      }
+      if (!event) { claimReminder(reminder.id, now); continue; }
       // Do not consume reminders while the guild is unavailable: they should be retried after reconnect.
       if (!inGuild(event.guild_id)) continue;
+      if (event.status !== "scheduled" || event.scheduled_at <= now) { claimReminder(reminder.id, now); continue; }
       if (!claimReminder(reminder.id, now)) continue;
       guard("EVENTS:REMIND", () => sendReminders(event));
     }
@@ -176,7 +192,7 @@ async function publishEventMessage(event: EventRow) {
   if (!channel) { logger.warn("[EVENTS] Канал недоступен, сообщение следующего повторения не опубликовано:", event.channel_id); return; }
   const { embed, components, files } = await buildEventMessage(event);
   try {
-    const message = await channel.send({ embeds: [embed], components, files });
+    const message = await channel.send({ embeds: [embed], components, files, allowedMentions: { parse: [] } });
     updateEventMessage(event.id, message.id);
   } catch (error) {
     logger.warn("[EVENTS] Не удалось опубликовать сообщение следующего повторения:", error);

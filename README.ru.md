@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.21.0-orange)
-![License](https://img.shields.io/badge/license-GPL--3.0-blue)
+![pnpm](https://img.shields.io/badge/pnpm-12.27.0-orange)
+![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (Next.js + бот) с одной SQLite-базой. Стек
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.21.0**, Next.js **16.4.6**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.27.0**, Next.js **16.5.0**, React **19.3.1**, TypeScript **7.0.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
 > Полная английская версия: [README.md](README.md).
@@ -50,7 +50,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.21.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.27.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.5.1` устанавливается через `pnpm`.
 
 ```bash
@@ -93,7 +93,6 @@ pnpm test    # node --test test/*.test.ts
 | `DISCORD_CLIENT_ID` | обязательна | OAuth + invite-ссылка на лендинге |
 | `DISCORD_CLIENT_SECRET` | обязательна | OAuth через Discord |
 | `DATABASE_PATH` | опционально | Путь к SQLite, по умолчанию `data/bot.sqlite` |
-| `NEXT_PUBLIC_APP_URL` | опционально | Публичный URL (fallback для better-auth) |
 | `BETTER_AUTH_URL` | обязательна в проде | Канонический URL (`https://…` в проде) |
 | `BETTER_AUTH_SECRET` | обязательна | Секрет сессий; генерация: `openssl rand -base64 32` |
 | `DEBUG` | опционально | `1` включает info-логи, по умолчанию `0` |
@@ -117,7 +116,7 @@ pnpm test    # node --test test/*.test.ts
 | `pnpm build` | `next build` |
 | `pnpm start` | `migrate:auth` + `next start` и бот через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
 | `pnpm migrate:auth` | Синхронизация таблиц better-auth в той же SQLite |
-| `pnpm logs:rotate` | Переносит `data/logs/bot.log` в `.1` при превышении 5 МБ |
+| `pnpm logs:rotate` | Переносит `data/logs/bot.log` в архив с меткой времени при превышении 5 МБ и хранит 7 дней |
 | `pnpm test` | `node --test test/*.test.ts` |
 | `pnpm check` | `next typegen` + `tsc --noEmit` |
 
@@ -151,7 +150,6 @@ pnpm build
 pnpm start
 ```
 
-- `BETTER_AUTH_URL` и `NEXT_PUBLIC_APP_URL` → `https://ВАШ_ДОМЕН`.
 - В Discord Portal добавьте прод-redirect `https://ВАШ_ДОМЕН/api/auth/callback/discord`.
 - Next держите только на `127.0.0.1:3000`, наружу — nginx
   (пример: [`deploy/nginx-ip-https.conf`](deploy/nginx-ip-https.conf),
@@ -182,7 +180,7 @@ pnpm start
 
 ## Лицензия и атрибуция
 
-Проект под лицензией **GPL-3.0** — см. [`LICENSE`](LICENSE).
+Проект под лицензией **GPL-3.0-only** — см. [`LICENSE`](LICENSE).
 Copyright (C) 2026 VolRen.
 
 - Шрифты в `public/fonts/` — Onest 2.001 и Geist Mono под SIL Open Font License.

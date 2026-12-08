@@ -8,7 +8,7 @@ useTempDb("goplay-pure-");
 
 const { isMissingDiscordResource } = await import("../src/lib/errors.ts");
 const { isSnowflake } = await import("../src/lib/ids.ts");
-const { parseActions, safeJson } = await import("../src/lib/json.ts");
+const { parseActions, safeJson, stableJson } = await import("../src/lib/json.ts");
 const { automodDefaultActions } = await import("../src/lib/automod.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
@@ -100,6 +100,11 @@ test("schema: создаёт прикладные таблицы и не сод�
 test("очистка данных сервера не удаляет настройки музыки", () => {
   const keys: string[] = cleanupTargets.map(target => target.key);
   assert.equal(keys.includes("music"), false);
+});
+
+test("stableJson сохраняет порядок массивов, но сортирует ключи объектов", () => {
+  assert.notEqual(stableJson(["a", "b"]), stableJson(["b", "a"]));
+  assert.equal(stableJson({ b: 1, a: [2, 1] }), stableJson({ a: [2, 1], b: 1 }));
 });
 
 test("clampNumber: кламп, fallback и режимы округления/целочисленности", () => {

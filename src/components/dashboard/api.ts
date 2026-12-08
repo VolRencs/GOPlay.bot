@@ -13,25 +13,7 @@ function redirectOnUnauthorized(status: number): void {
   if (status === 401 && typeof window !== "undefined") window.location.assign("/login");
 }
 
-export async function apiGet<T>(url: string, signal?: AbortSignal): Promise<ApiResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(url, { cache: "no-store", ...(signal ? { signal } : {}) });
-  } catch {
-    return { ok: false, error: "Нет соединения с сервером." };
-  }
-  if (!response.ok) {
-    redirectOnUnauthorized(response.status);
-    return { ok: false, error: await apiErrorMessage(response, "Не удалось загрузить данные.") };
-  }
-  try {
-    return { ok: true, data: await response.json() as T };
-  } catch {
-    return { ok: false, error: "Сервер вернул некорректный ответ." };
-  }
-}
-
-export async function apiSend<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {
+async function request<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {
   let response: Response;
   try {
     response = await fetch(url, init);
@@ -42,7 +24,19 @@ export async function apiSend<T>(url: string, init: RequestInit, failMessage: st
     redirectOnUnauthorized(response.status);
     return { ok: false, error: await apiErrorMessage(response, failMessage) };
   }
-  return { ok: true, data: await response.json().catch(() => ({})) as T };
+  try {
+    return { ok: true, data: await response.json() as T };
+  } catch {
+    return { ok: false, error: "Сервер вернул некорректный ответ." };
+  }
+}
+
+export function apiGet<T>(url: string, signal?: AbortSignal): Promise<ApiResult<T>> {
+  return request<T>(url, { cache: "no-store", ...(signal ? { signal } : {}) }, "Не удалось загрузить данные.");
+}
+
+export function apiSend<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {
+  return request<T>(url, init, failMessage);
 }
 
 export function apiUpload<T>(url: string, body: FormData, failMessage: string, onProgress?: (progress: UploadProgress) => void): Promise<ApiResult<T>> {

@@ -10,42 +10,39 @@ import { safeJson, stableJson } from "./json.ts";
 import { channelRef, formatLeaveAfter, roleRef } from "./format.ts";
 import { toDto as toMusicDto, type MusicDto } from "../contracts/music.ts";
 import { musicSettingsFromRow } from "./music-settings.ts";
-import { toAutoroleDto, type AutoroleDto } from "../contracts/roles.ts";
-
-export function autoroleState(guildId: string): { state: AutoroleDto; exists: boolean } {
-  const row = stmt.autoroleSettings.get(guildId);
-  return { state: toAutoroleDto({ enabled: row?.enabled ?? 0, role_id: row?.role_id ?? null }), exists: Boolean(row) };
-}
+import type { AutoroleDto } from "../contracts/roles.ts";
+export { autoroleState } from "./autorole.ts";
 
 export const autoroleView = (state: AutoroleDto) => ({
   "Включено": state.enabled,
   "Роль": state.roleId ? roleRef(state.roleId) : null,
 });
 
-export function langState(guildId: string): { state: string; exists: boolean } {
-  const row = langQueries.get.get(guildId);
-  return { state: row?.lang ?? "ru", exists: Boolean(row) };
+function loaded<Row, State>(load: (guildId: string) => Row | undefined, map: (row: Row) => State, fallback: () => State) {
+  return (guildId: string) => {
+    const row = load(guildId);
+    return { state: row ? map(row) : fallback(), exists: Boolean(row) };
+  };
 }
+
+export const langState = loaded(guildId => langQueries.get.get(guildId), row => row.lang, () => "ru");
 
 export const langView = (lang: string) => ({
   "Язык": lang === "en" ? "английский" : lang === "ru" ? "русский" : lang,
 });
 
-export function loggingState(guildId: string): { state: LoggingDto; exists: boolean } {
-  const row = stmt.loggingSettings.get(guildId);
-  if (!row) return { state: fromLoggingDto({}), exists: false };
-  return { state: fromLoggingDto({ channelId: row.channel_id, categories: safeJson<Record<string, boolean>>(row.categories_json, {}) }), exists: true };
-}
+export const loggingState = loaded(
+  guildId => stmt.loggingSettings.get(guildId),
+  row => fromLoggingDto({ channelId: row.channel_id, categories: safeJson<Record<string, boolean>>(row.categories_json, {}) }),
+  () => fromLoggingDto({}),
+);
 
 export const loggingView = (state: LoggingDto) => ({
   "Канал": state.channelId ? channelRef(state.channelId) : null,
   "Включённые категории": logKeys.filter(key => Boolean(state.categories[key])).map(key => logTitleFor("ru", key)),
 });
 
-export function musicState(guildId: string): { state: MusicDto; exists: boolean } {
-  const row = stmt.musicSettings.get(guildId);
-  return { state: toMusicDto(musicSettingsFromRow(row)), exists: Boolean(row) };
-}
+export const musicState = loaded(guildId => stmt.musicSettings.get(guildId), row => toMusicDto(musicSettingsFromRow(row)), () => toMusicDto(musicSettingsFromRow(undefined)));
 
 export const musicView = (state: MusicDto) => ({
   "Канал команд": state.commandChannelId ? channelRef(state.commandChannelId) : null,
@@ -81,11 +78,7 @@ export const levelsView = (state: LevelsDto) => ({
   "Награды": state.rewards.map(reward => `ур. ${reward.level} → ${roleRef(reward.roleId)}`),
 });
 
-export function welcomeState(guildId: string): { state: WelcomeDto; exists: boolean } {
-  const row = stmt.welcomeSettings.get(guildId);
-  if (!row) return { state: { ...welcomeDefaults }, exists: false };
-  return { state: toDto(row), exists: true };
-}
+export const welcomeState = loaded(guildId => stmt.welcomeSettings.get(guildId), toDto, () => ({ ...welcomeDefaults }));
 
 export const welcomeView = (state: WelcomeDto) => ({
   "Режим приветствия": state.enabled,

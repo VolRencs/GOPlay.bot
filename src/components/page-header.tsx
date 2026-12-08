@@ -1,7 +1,5 @@
-import type { ComponentProps, ComponentType, ReactNode } from "react";
-import NextLink from "next/link.js";
-
-const Link = NextLink as unknown as ComponentType<ComponentProps<"a">>;
+import type { ReactNode } from "react";
+import { AppLink } from "./brand.tsx";
 
 type PageHeaderProps = {
   eyebrow?: string;
@@ -14,7 +12,7 @@ type PageHeaderProps = {
 
 export function PageHeader({ eyebrow, title, description, icon, back, actions }: PageHeaderProps) {
   return <header className="page-header">
-    {back && <Link className="back-link" href={back.href}>← {back.label}</Link>}
+    {back && <AppLink className="back-link" href={back.href}>← {back.label}</AppLink>}
     <div className="page-header-row">
       {icon && <div className="page-icon">{icon}</div>}
       <div className="page-header-copy">

@@ -6,10 +6,10 @@ import { embedsQueries, rolesQueries } from "#db/queries.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { logger } from "#lib/logger.ts";
-import { BUTTON_STYLE_IDS, buttonStyleId, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT, type ButtonStyleName } from "#lib/constants.ts";
+import { BUTTON_STYLE_IDS, buttonStyleId, DEFAULT_NOTIFY_TEMPLATE, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT, type ButtonStyleName } from "#lib/constants.ts";
 import { roleModeLabels, roleStyleLabels } from "#lib/labels.ts";
 import { roleRef } from "#lib/format.ts";
-import { toDto as toRolePanelDto, type RolePanelInput, type RolePanelRowDto } from "#contracts/roles.ts";
+import { ROLE_MODES, ROLE_STYLES, toDto as toRolePanelDto, type RolePanelInput, type RolePanelRowDto } from "#contracts/roles.ts";
 import { stripVariationSelectors, toDiscordEmoji, toDiscordReaction } from "goemoji/discord";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 
@@ -63,7 +63,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   });
   if (!resources.ok) return resourceError(resources);
   const style = value.style === undefined ? "buttons" : value.style;
-  if (!["buttons", "select", "reaction"].includes(style)) return jsonError("Некорректный тип панели.");
+  if (!ROLE_STYLES.includes(style)) return jsonError("Некорректный тип панели.");
   if (style === "reaction") {
     if (options.length > REACTION_OPTION_LIMIT) return jsonError(`Для реакций доступно не более ${REACTION_OPTION_LIMIT} ролей.`);
     const reactionEmojis = options.map(o => toDiscordReaction(o.emoji || "✅"));
@@ -73,8 +73,8 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   if (value.notifyTemplate !== undefined && value.notifyTemplate !== null && typeof value.notifyTemplate !== "string") return jsonError("Некорректный шаблон уведомления.");
   const roleLimit = Math.max(0, Math.min(SELECT_OPTION_LIMIT, Number(value.roleLimit) || 0));
   const roleMode = value.roleMode === undefined ? "toggle" : value.roleMode;
-  if (!["toggle", "add", "remove"].includes(roleMode)) return jsonError("Некорректный режим выдачи ролей.");
-  const template = (typeof value.notifyTemplate === "string" ? value.notifyTemplate.slice(0, 500) : "") || "✅ Выдана роль **{role}**";
+  if (!ROLE_MODES.includes(roleMode)) return jsonError("Некорректный режим выдачи ролей.");
+  const template = (typeof value.notifyTemplate === "string" ? value.notifyTemplate.slice(0, 500) : "") || DEFAULT_NOTIFY_TEMPLATE;
   let panelId: number;
   let created = false;
   let beforePanel: { channel_id: string | null; message_id: string | null; title: string; style: string; role_limit: number; role_mode: string; notify_enabled: number; notify_template: string | null } | undefined;

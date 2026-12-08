@@ -1,5 +1,5 @@
 import type { RuleKind } from "../lib/automod.ts";
-import type { AppealStatus } from "../lib/appeals.ts";
+import type { AppealFields, AppealStatus } from "../contracts/appeals.ts";
 import type { AutoroleDomain } from "../contracts/roles.ts";
 import type { AutomodRuleDomain } from "../contracts/automod.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
@@ -81,21 +81,7 @@ export type AppealPunishmentRow = {
   created_at: number;
 };
 
-export type AppealRow = {
-  id: number;
-  number: number;
-  guild_id: string;
-  user_id: string;
-  punishment_id: number;
-  type: string;
-  reason: string;
-  moderator_comment: string | null;
-  status: AppealStatus;
-  created_at: number;
-  updated_at: number;
-  reviewed_by: string | null;
-  reviewed_at: number | null;
-};
+export type AppealRow = AppealFields;
 
 export type AppealExistingRow = { id: number; number: number; status: AppealStatus };
 export type AppealCounterRow = { appeal_counter: number };

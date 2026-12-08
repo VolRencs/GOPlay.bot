@@ -118,13 +118,13 @@ async function drainChannel(channelId: string) {
           break;
         }
         try {
-          await channel.send({ embeds: batch });
+          await channel.send({ embeds: batch, allowedMentions: { parse: [] } });
           sent = true;
           break;
         } catch (error) {
-          if (isMissingDiscordResource(error, "channel")) {
+          if (isMissingDiscordResource(error, "channel") || isPermanentSendError(error)) {
             permanent = true;
-            logger.error("[LOG] Канал логов удалён, пакет отброшен.", channelId, batch.length, error);
+            logger.error("[LOG] Канал логов недоступен или нет прав, пакет отброшен.", channelId, batch.length, error);
             break;
           }
           if (isEmbedLimitError(error)) {
@@ -193,6 +193,7 @@ setInterval(() => {
   for (const [key, at] of botActions) if (now - at > BOT_ACTION_TTL) botActions.delete(key);
 }, 60_000).unref();
 export function markBotAction(guildId: string, type: string, targetId: string) { botActions.set(`${guildId}:${type}:${targetId}`, Date.now()); }
+export function clearBotAction(guildId: string, type: string, targetId: string) { botActions.delete(`${guildId}:${type}:${targetId}`); }
 export function isBotAction(guildId: string, type: string, targetId: string) {
   const key = `${guildId}:${type}:${targetId}`;
   const at = botActions.get(key);
@@ -322,6 +323,22 @@ export function queueEditLog(guildId: string, authorId: string, channelId: strin
     guard("EDIT_LOG", () => fireEditLog({ guildId, authorId, channelId, before: beforeText, after }));
   }, EDIT_LOG_DELAY).unref();
   editLogs.set(key, { guildId, authorId, channelId, before: beforeText, after, timer });
+}
+
+function isPermanentSendError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { status?: unknown; code?: unknown; rawError?: { code?: unknown } };
+  const status = Number(e.status);
+  const codes = [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);
+  return status === 403 || codes.includes(50013) || codes.includes(50001);
+}
+
+export function cancelEditLog(guildId: string, channelId: string, messageId: string): void {
+  const key = `${guildId}:${channelId}:${messageId}`;
+  const pending = editLogs.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  editLogs.delete(key);
 }
 
 function flushEditLogs(): void {

@@ -3,7 +3,7 @@ import { withTransaction } from "../../db/database.ts";
 import { aliveGuildIds, isForeignKeyError, stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
-import { ttlCacheSync } from "../../lib/cache.ts";
+import { createKeyedLock, ttlCacheSync } from "../../lib/cache.ts";
 import { levelFromXp, levelProgress, rewardForLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
 import { levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
 import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
@@ -12,6 +12,7 @@ import { BRAND_COLOR } from "../../lib/colors.ts";
 import { progressBar, userRef } from "../../lib/format.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { fetchMember } from "../utils/members.ts";
+import { createCleanupGate } from "../../lib/server-cleanup.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
 type LevelUp = { guildId: string; userId: string; level: number };
@@ -24,10 +25,11 @@ const BAR_SIZE = 12;
 const settingsCache = ttlCacheSync<string, LevelSettings>((guildId) => levelSettingsFor(guildId), 10_000);
 const settingsFor = (guildId: string) => settingsCache.get(guildId);
 const pending = new Map<string, PendingXp>();
-const lastCleanup = new Map<string, number>();
-const startedAt = Date.now();
+const cleanupGate = createCleanupGate(new Set(["levels"]));
 const messageCooldowns = new Map<string, number>();
 const voiceSessions = new Map<string, { guildId: string; userId: string; channelId: string }>();
+const rewardLocks = createKeyedLock();
+const pendingRewards = new Set<Promise<void>>();
 let levelFlushFailures = 0;
 let levelTimer: ReturnType<typeof setInterval> | null = null;
 let voiceTimer: ReturnType<typeof setInterval> | null = null;
@@ -47,18 +49,11 @@ export function flushLevels(): LevelUp[] {
   pending.clear();
   const levelUps: LevelUp[] = [];
   const cleaned = new Set<string>();
-  const markers = new Map<string, { at: number; target: string }>();
+  cleanupGate.begin();
   try {
     withTransaction(() => {
       for (const [guildId, guildEntries] of Map.groupBy(entries, entry => entry.guildId)) {
-        if (!markers.has(guildId)) {
-          const row = stmt.cleanupMarker.get(guildId);
-          markers.set(guildId, { at: Number(row?.updated_at ?? 0), target: row?.target ?? "" });
-        }
-        const marker = markers.get(guildId)!;
-        const previous = lastCleanup.get(guildId);
-        const changed = (previous !== undefined && marker.at > previous) || (previous === undefined && marker.at >= startedAt);
-        if (changed && marker.target === "levels") {
+        if (cleanupGate.check(guildId)) {
           cleaned.add(guildId);
           continue;
         }
@@ -82,25 +77,29 @@ export function flushLevels(): LevelUp[] {
     levelFlushFailures = logger.warnEvery(levelFlushFailures, 12, "[LEVELS] Не удалось слить XP — повторю позже", error);
     return [];
   } finally {
-    for (const [guildId, marker] of markers) lastCleanup.set(guildId, marker.at);
+    cleanupGate.commit();
   }
   levelFlushFailures = 0;
   return levelUps;
 }
 
 function missingGuilds(entries: PendingXp[]): Set<string> | null {
-  const alive = aliveGuildIds();
-  if (!alive) return null;
-  return new Set(entries.map(entry => entry.guildId).filter(id => !alive.has(id)));
+  try {
+    const alive = aliveGuildIds();
+    return new Set(entries.map(entry => entry.guildId).filter(id => !alive.has(id)));
+  } catch {
+    // Unknown guild state: keep all pending XP and retry later.
+    return null;
+  }
 }
 
 function handleMessage(message: Message): void {
-  if (!message.guild || message.author.bot) return;
+  if (!message.guild || message.author.bot || message.system) return;
   const settings = settingsFor(message.guild.id);
   if (!settings.enabled || settings.xp_per_message <= 0) return;
   if (settings.ignored_channel_ids.includes(message.channelId)) return;
   if (settings.ignored_role_ids.length && message.member?.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) return;
-  if (message.content.trim().length < settings.min_message_length) return;
+  if (!message.content.trim() || message.content.trim().length < settings.min_message_length) return;
   const key = keyFor(message.guild.id, message.author.id);
   const now = Date.now();
   if (now - (messageCooldowns.get(key) ?? 0) < settings.message_cooldown_seconds * 1000) return;
@@ -143,13 +142,18 @@ async function applyRewards(guild: Guild, userId: string, level: number, rewards
   // must not strip the previous reward role.
   const role = guild.roles.cache.get(target.role_id);
   if (!role || !role.editable) { logger.warn("[LEVELS] Роль награды недоступна или выше роли бота", guild.id, target.role_id); return; }
+  if (!member.roles.cache.has(target.role_id)) {
+    const added = await member.roles.add(role).then(() => true, error => {
+      logger.warn("[LEVELS] Не удалось выдать роль за уровень", guild.id, error);
+      return false;
+    });
+    if (!added) return;
+  }
   for (const reward of rewards) {
     if (reward.role_id === target.role_id || reward.level >= target.level || !member.roles.cache.has(reward.role_id)) continue;
     const oldRole = guild.roles.cache.get(reward.role_id);
     if (oldRole?.editable) await member.roles.remove(oldRole).catch(error => logger.warn("[LEVELS] Не удалось снять роль награды", guild.id, error));
   }
-  if (member.roles.cache.has(target.role_id)) return;
-  await member.roles.add(role).catch(error => logger.warn("[LEVELS] Не удалось выдать роль за уровень", guild.id, error));
 }
 
 async function notifyLevelUp(client: Client, guild: Guild, settings: LevelSettings, up: LevelUp): Promise<void> {
@@ -172,7 +176,12 @@ export async function applyLevelUps(client: Client, levelUps: LevelUp[]): Promis
     if (!guild) continue;
     const settings = settingsFor(guild.id);
     const rewards = rewardsByGuild.getOrInsertComputed(guild.id, () => levelRewardsFor(guild.id));
-    if (rewards.length) guard("LEVELS:ROLES", () => applyRewards(guild, up.userId, up.level, rewards));
+    if (rewards.length) {
+      const task = rewardLocks(`${guild.id}:${up.userId}`, () => applyRewards(guild, up.userId, up.level, rewards))
+        .catch(error => logger.warn("[LEVELS] Не удалось применить награды за уровень", guild.id, up.userId, error));
+      pendingRewards.add(task);
+      void task.finally(() => pendingRewards.delete(task));
+    }
     await notifyLevelUp(client, guild, settings, up);
   }
 }
@@ -212,6 +221,10 @@ export function registerLevels(client: Client): void {
 export function stopLevels(): void {
   if (levelTimer) { clearInterval(levelTimer); levelTimer = null; }
   if (voiceTimer) { clearInterval(voiceTimer); voiceTimer = null; }
+}
+
+export async function flushRewards(): Promise<void> {
+  while (pendingRewards.size) await Promise.allSettled([...pendingRewards]);
 }
 
 export async function handleLevelCommand(i: Interaction): Promise<boolean> {

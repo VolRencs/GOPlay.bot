@@ -4,7 +4,7 @@ import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { appealStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
-import { applyAppealReversal, notifyAppealStatus, reopenAppeal, reviewActions, reviewAppeal } from "#lib/appeals.ts";
+import { applyAppealReversal, claimAppeal, getAppeal, notifyAppealStatus, reviewActions, reviewAppeal, reversalFor } from "#lib/appeals.ts";
 
 export const POST = guildRoute<{ guildId: string; appealId: string }>(async (request, { guildId, user, params }) => {
   const appealId = Number(params.appealId);
@@ -17,15 +17,28 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
   const discordAccount = discordAccountOf(user.id);
   const reviewerId = discordAccount?.accountId ?? user.id;
 
+  const existing = getAppeal(guildId, appealId);
+  if (!existing) return jsonError("Апелляция не найдена.", 404);
+  if (existing.status !== "pending" && existing.status !== "reviewing") {
+    return jsonError("Апелляция уже закрыта.", 409);
+  }
+  const previousStatus = existing.status;
+  const reversal = action === "approved" ? reversalFor(existing.type) : null;
+  let reversalResult = null;
+  if (reversal) {
+    const claimed = claimAppeal(guildId, appealId, reviewerId, comment);
+    if (!claimed) return jsonError("Апелляция уже закрыта.", 409);
+    reversalResult = await applyAppealReversal(guildLang(guildId), guildId, existing.user_id, reversal);
+    if (!reversalResult.ok) {
+      return jsonError("Не удалось снять наказание в Discord. Апелляция осталась на рассмотрении, попробуйте ещё раз.", 502);
+    }
+  }
+
   const result = reviewAppeal({ guildId, appealId, action, reviewerId, comment });
   if (!result.ok) return jsonError(result.error, result.status);
-  const { appeal, reversal, previousStatus } = result.value;
-
-  const reversalResult = reversal ? await applyAppealReversal(guildLang(guildId), guildId, appeal.user_id, reversal) : null;
-  const finalAppeal = reversalResult && !reversalResult.ok && reopenAppeal(guildId, appeal.id, reviewerId)
-    ? { ...appeal, status: "reviewing" as const }
-    : appeal;
-  const notified = await notifyAppealStatus(appeal, reversalResult);
+  const { appeal } = result.value;
+  const finalAppeal = appeal;
+  const notified = await notifyAppealStatus(finalAppeal, reversalResult);
   const statusLabel = (status: string) => appealStatusMeta[status]?.label ?? status;
   recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(finalAppeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
 

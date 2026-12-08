@@ -15,7 +15,7 @@ export function BotLanguageCard() {
     settingsKey: "lang",
   });
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return null;
+  if (saved === null) return <p className="muted">Загрузка…</p>;
   return (
     <article className="card settings-card">
       <CardHeader title="Язык сообщений бота" muted="Служебные ответы бота на этом сервере."

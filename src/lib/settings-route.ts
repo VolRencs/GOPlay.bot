@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server.js";
+import { createKeyedLock } from "./cache.ts";
+import { withTransaction } from "../db/database.ts";
 import { guildRoute, readJson } from "./guild-access.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
 import { stableJson } from "./json.ts";
@@ -19,24 +21,29 @@ type SettingsPutConfig<T> = {
 };
 
 export function settingsGetRoute<T>(load: (guildId: string) => T) {
-  return guildRoute((_, { guildId }) => NextResponse.json(load(guildId), { headers: { "cache-control": "no-store" } }));
+  return guildRoute((_, { guildId }) => NextResponse.json(load(guildId)));
 }
 
+const settingsLocks = createKeyedLock();
 export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
-  return guildRoute(async (request, { guildId, user }) => {
-    const current = config.load(guildId);
-    const parsed = config.parse(await readJson<unknown>(request), guildId, current.state);
-    if (!parsed.ok) return parsed.response;
-    const next = parsed.value;
-    const before = config.view(current.state);
-    const after = config.view(next);
-    if ((current.exists || !config.saveMissing) && stableJson(before) === stableJson(after)) {
-      return NextResponse.json({ ok: true, unchanged: true });
-    }
-    const invalid = config.validate ? await config.validate(guildId, next) : null;
-    if (invalid) return invalid;
-    config.save(guildId, next);
-    recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
-    return NextResponse.json({ ok: true });
-  });
+  return guildRoute(async (request, { guildId, user }) =>
+    settingsLocks(`${guildId}:${config.section}`, async () => {
+      const current = config.load(guildId);
+      const parsed = config.parse(await readJson<unknown>(request), guildId, current.state);
+      if (!parsed.ok) return parsed.response;
+      const next = parsed.value;
+      const before = config.view(current.state);
+      const after = config.view(next);
+      if ((current.exists || !config.saveMissing) && stableJson(before) === stableJson(after)) {
+        return NextResponse.json({ ok: true, unchanged: true });
+      }
+      const invalid = config.validate ? await config.validate(guildId, next) : null;
+      if (invalid) return invalid;
+      return withTransaction(() => {
+        config.save(guildId, next);
+        recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
+        return NextResponse.json({ ok: true });
+      });
+    }),
+  );
 }

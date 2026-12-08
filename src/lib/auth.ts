@@ -1,19 +1,25 @@
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { db } from "../db/database.ts";
+import { authDb } from "../db/database.ts";
 
-const baseURL = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+const baseURL = process.env.BETTER_AUTH_URL;
+const secret = process.env.BETTER_AUTH_SECRET;
+const clientId = process.env.DISCORD_CLIENT_ID;
+const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+if (!baseURL) throw new Error("BETTER_AUTH_URL is required");
+if (!secret) throw new Error("BETTER_AUTH_SECRET is required");
+if (!clientId || !clientSecret) throw new Error("DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are required");
 
 export const auth = betterAuth({
-  database: db,
-  secret: process.env.BETTER_AUTH_SECRET,
+  database: authDb,
+  secret,
   baseURL,
   account: { storeAccountCookie: false },
   plugins: [nextCookies()],
   socialProviders: {
     discord: {
-      clientId: process.env.DISCORD_CLIENT_ID ?? "",
-      clientSecret: process.env.DISCORD_CLIENT_SECRET ?? "",
+      clientId,
+      clientSecret,
       scope: ["identify", "guilds"],
       prompt: "consent",
     },

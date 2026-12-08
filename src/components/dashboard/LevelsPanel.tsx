@@ -32,7 +32,7 @@ export function LevelsPanel() {
     settingsKey: "levels",
   });
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return null;
+  if (saved === null) return <p className="muted">Загрузка…</p>;
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const value = levels.settings;

@@ -33,7 +33,7 @@ const emptyEmbedForm = (): EmbedForm => ({ published: false, name: "", mode: "em
 export function EmbedsPanel() {
   const { guildId, resources, notify: onDone, fail: onError } = useDashboard();
   const channels = resources?.channels ?? [];
-  const { data, setData, reload, error } = useApiResource<EmbedsGetDto>(
+  const { data, setData, reload, error, loading } = useApiResource<EmbedsGetDto>(
     signal => apiGet<EmbedsGetDto>(`/api/guilds/${guildId}/embeds`, signal),
     [guildId],
     { embeds: [], sendings: [] },
@@ -41,6 +41,8 @@ export function EmbedsPanel() {
   const { embeds: items, sendings } = data;
   const [channel, setChannel] = useState("");
   const [form, setFormState] = useState<EmbedForm>(emptyEmbedForm);
+  const formRef = useRef(form);
+  formRef.current = form;
   const [savedForm, setSavedForm] = useState(() => stableJson(emptyEmbedForm()));
   const dirty = stableJson(form) !== savedForm;
   const setForm = (patch: Partial<EmbedForm>) => setFormState(current => ({ ...current, ...patch }));
@@ -113,13 +115,22 @@ export function EmbedsPanel() {
     try { sessionStorage.removeItem(draftKey); } catch {}
   }
 
+  function restoreSaved() {
+    try { setFormState(JSON.parse(savedForm) as EmbedForm); }
+    catch { setFormState(emptyEmbedForm()); }
+    image.clear(); thumbnail.clear(); authorIcon.clear();
+    try { sessionStorage.removeItem(draftKey); } catch {}
+  }
+
   const clearImage = () => { setForm({ image: "" }); image.clear(); };
   const clearThumbnail = () => { setForm({ thumbnail: "" }); thumbnail.clear(); };
   const clearAuthor = () => { setForm({ authorIcon: "" }); authorIcon.clear(); };
 
   async function submit(action: "save" | "update", report = true): Promise<boolean> {
+    if (busy) return false;
     if (!form.name.trim()) { onError("Укажите название шаблона."); return false; }
     const requestForm = form;
+    const requestFiles = { image: image.file, thumbnail: thumbnail.file, author: authorIcon.file };
     const upload = new FormData();
     upload.set("data", JSON.stringify({ id: form.id, name: form.name, mode: form.mode, saveOnly: action === "save", updateMessage: action === "update", payload }));
     if (image.file) upload.set("imageFile", image.file);
@@ -128,6 +139,8 @@ export function EmbedsPanel() {
     const ok = await run(
       () => apiSend<{ id?: number }>(`/api/guilds/${guildId}/embeds`, { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
       data => {
+        if (stableJson(formRef.current) !== stableJson(requestForm)
+          || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail || authorIcon.file !== requestFiles.author) return undefined;
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
         setFormState(current => savedId ? { ...current, id: savedId } : current);
         setSavedForm(stableJson({ ...requestForm, ...(savedId ? { id: savedId } : {}) }));
@@ -139,7 +152,7 @@ export function EmbedsPanel() {
     return ok === true;
   }
 
-  useRegisterChanges("embeds", { dirty, save: report => submit("save", report), discard: reset });
+  useRegisterChanges("embeds", { dirty, save: report => submit("save", report), discard: restoreSaved });
 
   async function resend(item: EmbedDto) {
     const targetChannel = channel || item.channelId;
@@ -173,6 +186,7 @@ export function EmbedsPanel() {
   }
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
+  if (loading && !items.length) return <p className="muted">Загрузка сообщений…</p>;
 
   return (
     <section className="panel-stack">
@@ -198,7 +212,7 @@ export function EmbedsPanel() {
           const itemSendings = sendings.filter(s => s.embedId === item.id);
           return (
             <TemplateRow key={item.id} actions={<>
-              <button className="btn secondary" type="button" onClick={() => editTemplate(item)}>Изменить</button>
+              <button className="btn secondary" type="button" disabled={busy} onClick={() => editTemplate(item)}>Изменить</button>
               <button className="btn success" type="button" disabled={busy} onClick={() => void resend(item)}>{item.messageId ? "Отправить ещё раз" : "Отправить"}</button>
               <button className="btn danger" type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={16}/>Удалить</button>
             </>}>
@@ -225,7 +239,7 @@ export function EmbedsPanel() {
         <section className="card settings-card">
           <CardHeader title={form.id ? "Редактирование сообщения" : "Новое сообщение"}
             muted="Сохранение не публикует сообщение. Канал выбирается в списке сохранённых шаблонов."
-            action={form.id && <button type="button" className="btn secondary" onClick={reset}>Новый</button>}/>
+            action={form.id && <button type="button" className="btn secondary" disabled={busy} onClick={reset}>Новый</button>}/>
           <div className="compact-form-grid">
             <label>Название<input value={form.name} maxLength={100} onChange={e => setForm({ name: e.target.value })}/></label>
             <label>Тип

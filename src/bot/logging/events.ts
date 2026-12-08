@@ -5,7 +5,7 @@ import { detachEventMessage } from "../../lib/events.ts";
 import { forgetMessage, messageContent, rememberMessage } from "../../db/message-cache.ts";
 import { guard } from "../../lib/errors.ts";
 import { recordPunishmentAndOffer } from "../moderation/index.ts";
-import { auditActor, auditFind, isBotAction, logAction, loggingCategoryEnabled, queueEditLog } from "./index.ts";
+import { auditActor, auditFind, cancelEditLog, isBotAction, logAction, loggingCategoryEnabled, queueEditLog } from "./index.ts";
 import { guildLang, guildTr, trFor } from "../../lib/i18n/bot.ts";
 import { logTr } from "../../lib/i18n/bot/logs.ts";
 import { channelRef } from "../../lib/format.ts";
@@ -94,6 +94,7 @@ export function registerLoggingEvents(client: Client) {
     count("events.message_delete");
     if (!message.guild) return;
     const guildId = message.guild.id;
+    cancelEditLog(guildId, message.channelId, message.id);
     const logDelete = loggingCategoryEnabled(guildId, "message_delete");
     const { deleted, content: cachedContent } = withTransaction(() => {
       const deleted = stmt.panelDelete.run(guildId, message.channelId, message.id);

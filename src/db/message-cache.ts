@@ -41,7 +41,7 @@ export function flushMessageCache(): void {
       const alive = aliveGuildIds();
       for (const [messageId, entry] of entries) {
         // message_cache has no guild FK; a wipe in the other process must not be undone here.
-        if (alive && !alive.has(entry.guildId)) continue;
+        if (!alive.has(entry.guildId)) continue;
         stmt.messageUpsert.run({ message_id: messageId, guild_id: entry.guildId, content: entry.content, created_at: entry.createdAt });
         touchedGuilds.set(entry.guildId, (touchedGuilds.get(entry.guildId) ?? 0) + 1);
       }
@@ -77,7 +77,7 @@ export function rememberMessage(messageId: string, guildId: string, content: str
 }
 
 export function enforceMessageCap(guildId: string): void {
-  stmt.messagePrune.run(guildId, guildId, MESSAGE_CACHE_PER_GUILD - 1);
+  stmt.messagePrune.run(guildId, guildId, MESSAGE_CACHE_PER_GUILD);
 }
 
 export function messageContent(messageId: string): string | null {

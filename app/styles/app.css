@@ -1676,7 +1676,7 @@
 
 .select-trigger .chevron {
   flex: none;
-  color: #c9a8ff;
+  color: var(--glass-line-hover);
   transition: transform var(--t);
 }
 
@@ -2049,8 +2049,8 @@
     right: .95rem;
     width: .45rem;
     height: .45rem;
-    border-right: 1.5px solid #c9a8ff;
-    border-bottom: 1.5px solid #c9a8ff;
+    border-right: 1.5px solid var(--glass-line-hover);
+    border-bottom: 1.5px solid var(--glass-line-hover);
     transform: translateY(-70%) rotate(45deg);
     pointer-events: none;
   }

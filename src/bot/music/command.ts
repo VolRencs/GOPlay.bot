@@ -112,7 +112,8 @@ export async function handleMusicCommand(i: Interaction): Promise<boolean> {
     if (added === 0) { await i.editReply(t("queueFull", { max: String(MAX_QUEUE) })); leaveIfIdle(i.guildId); return true; }
 
     if (!hasCurrent(i.guildId!)) {
-      const started = playNext(i.guildId!)!;
+      const started = playNext(i.guildId!);
+      if (!started) { await i.editReply(t("genericError")); return true; }
       if (fastPath) hydrateTrackMeta(started, i.guildId!);
       await i.editReply(fastPath
         ? t("launching")

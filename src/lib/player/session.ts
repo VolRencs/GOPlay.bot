@@ -92,22 +92,23 @@ export function playbackStateOf(guildId: string) {
   };
 }
 
-function refreshActivityTimer(s: Session): void {
+function refreshActivityTimer(s: Session): boolean {
   disarmActivityTimer(s);
   const seconds = musicSettingsFor(s.guildId).leave_after_seconds;
   const ms = seconds > 0 ? seconds * 1000 : 0;
-  if (!ms) { s.idleSince = null; return; }
+  if (!ms) { s.idleSince = null; return true; }
   const humans = playerEnvironment?.humansInBotChannel(s.guildId) ?? 1;
   const paused = s.player.state.status === AudioPlayerStatus.Paused;
   const drained = s.current === null && s.queue.length === 0;
-  if (humans > 0 && !paused && !drained) { s.idleSince = null; return; }
+  if (humans > 0 && !paused && !drained) { s.idleSince = null; return true; }
   if (s.idleSince === null) s.idleSince = Date.now();
   const remain = s.idleSince + ms - Date.now();
-  if (remain <= 0) { destroySession(s.guildId); return; }
+  if (remain <= 0) { destroySession(s.guildId); return false; }
   s.activityTimer = setTimeout(() => {
     logger.info("[MUSIC] Бездействие (нет слушателей / тишина / пауза) — покидаю канал", s.guildId);
     destroySession(s.guildId);
   }, remain).unref();
+  return true;
 }
 function disarmActivityTimer(s: Session): void {
   if (s.activityTimer) { clearTimeout(s.activityTimer); s.activityTimer = null; }
@@ -123,7 +124,14 @@ export function connectToVoice(guild: Guild, voiceChannelId: string, textChannel
   const existing = sessions.get(guildId);
   if (existing && existing.connection.state.status !== VoiceConnectionStatus.Destroyed) {
     existing.textChannelId = textChannelId;
-    return;
+    if (existing.connection.joinConfig.channelId === voiceChannelId) return;
+    try {
+      if (!existing.connection.rejoin({ channelId: voiceChannelId, selfDeaf: true, selfMute: false })) throw new Error("rejoin rejected");
+      return;
+    } catch (error) {
+      logger.warn("[MUSIC] Не удалось переподключиться к голосовому каналу", guildId, error);
+      destroySession(guildId);
+    }
   }
   if (existing) destroySession(guildId);
   const connection = joinVoiceChannel({ channelId: voiceChannelId, guildId, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true });
@@ -163,7 +171,8 @@ export function connectToVoice(guild: Guild, voiceChannelId: string, textChannel
 
   player.on(AudioPlayerStatus.Playing, () => {
     if (sessions.get(guildId) !== session) return;
-    refreshActivityTimer(session);
+    try { refreshActivityTimer(session); }
+    catch (error) { logger.warn("[MUSIC] Не удалось обновить таймер активности", guildId, error); }
     session.failedStarts = 0;
   });
   player.on("error", error => {
@@ -174,7 +183,10 @@ export function connectToVoice(guild: Guild, voiceChannelId: string, textChannel
     const playedMs = oldState.status === AudioPlayerStatus.Playing || oldState.status === AudioPlayerStatus.Paused || oldState.status === AudioPlayerStatus.AutoPaused
       ? oldState.playbackDuration
       : 0;
-    if (session.handle) void handleIdle(session, playedMs, session.generation, session.handle);
+    if (session.handle) {
+      void handleIdle(session, playedMs, session.generation, session.handle)
+        .catch(error => logger.warn("[MUSIC] Ошибка обработки завершения трека", guildId, error));
+    }
   });
   refreshActivityTimer(session);
 }
@@ -265,7 +277,7 @@ export function playNext(guildId: string): Track | null {
   s.lastResumeSec = 0;
   s.recovery = "none";
   s.streamWaitSince = null;
-  refreshActivityTimer(s);
+  if (!refreshActivityTimer(s)) return null;
   notify(guildId);
   if (!next) return null;
   launch(s, next, 0, false, true);

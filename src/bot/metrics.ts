@@ -2,14 +2,13 @@ import { aliveGuildIds, isForeignKeyError, stmt } from "../db/statements.ts";
 import { logger } from "../lib/logger.ts";
 import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
-import { pruneOldEvents } from "../lib/server-cleanup.ts";
+import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
 type Counts = Record<MetricKey, number>;
 
 const pending = new Map<string, Map<string, Counts>>();
-const lastCleanup = new Map<string, number>();
-const startedAt = Date.now();
+const cleanupGate = createCleanupGate(new Set(["stats", "warns"]));
 const channelCounts = new Map<string, Map<string, number>>();
 const userCounts = new Map<string, Map<string, number>>();
 type HourlyCounts = { messages: number; joins: number; leaves: number };
@@ -20,6 +19,15 @@ let cleanupTimer: ReturnType<typeof setInterval> | null = null;
 const FLUSH_INTERVAL = 5_000;
 const RETENTION_DAYS = 31;
 const CLEANUP_INTERVAL = 10 * 60_000;
+const MAP_CAP = 5_000;
+
+function capMap<K, V>(map: Map<K, V>): void {
+  while (map.size > MAP_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 function countsFor(guildId: string, day: string): Counts {
   return pending.getOrInsertComputed(guildId, () => new Map()).getOrInsertComputed(day, () => ({ joins: 0, leaves: 0, messages: 0, moderation: 0 }));
@@ -48,10 +56,13 @@ export function addMessage(guildId: string, channelId: string, userId: string, a
   countsFor(guildId, day).messages += 1;
   const channels = channelCounts.getOrInsertComputed(key, () => new Map<string, number>());
   channels.set(channelId, (channels.get(channelId) ?? 0) + 1);
+  capMap(channels);
   const byUser = userCounts.getOrInsertComputed(key, () => new Map<string, number>());
   byUser.set(userId, (byUser.get(userId) ?? 0) + 1);
+  capMap(byUser);
   const hours = hourlyCounts.getOrInsertComputed(key, () => new Map<number, HourlyCounts>());
   hours.getOrInsertComputed(hour, () => ({ messages: 0, joins: 0, leaves: 0 })).messages += 1;
+  capMap(hours);
   ensureTimer();
 }
 
@@ -76,8 +87,9 @@ export function flushMetrics() {
   } catch (error) {
     if (!isForeignKeyError(error)) { noteFlushFailure(error, started); return; }
     logger.warn("Метрики содержали данные стёртой гильдии — ключи выкинуты, повторяю флеш");
-    const alive = evictDeadGuildKeys();
-    if (!alive) { noteFlushFailure(error, started); return; }
+    let alive: Set<string>;
+    try { alive = evictDeadGuildKeys(); }
+    catch (lookupError) { noteFlushFailure(lookupError, started); return; }
     for (let i = rows.length - 1; i >= 0; i--) if (!alive.has(rows[i]!.guildId)) rows.splice(i, 1);
     try { commitWindow(rows); } catch (retryError) { noteFlushFailure(retryError, started); return; }
   }
@@ -89,21 +101,11 @@ export function flushMetrics() {
   time("db.metrics_flush", performance.now() - started);
 }
 
-const CLEANUP_METRICS_TARGETS = new Set(["stats", "warns"]);
-function cleanupMarker(guildId: string): { at: number; target: string } {
-  const row = stmt.cleanupMarker.get(guildId);
-  return { at: Number(row?.updated_at ?? 0), target: row?.target ?? "" };
-}
-
 function commitWindow(rows: FlushRow[]): void {
-  const markers = new Map<string, { at: number; target: string }>();
+  cleanupGate.begin();
   withTransaction(() => {
     for (const row of rows) {
-      if (!markers.has(row.guildId)) markers.set(row.guildId, cleanupMarker(row.guildId));
-      const marker = markers.get(row.guildId)!;
-      const previous = lastCleanup.get(row.guildId);
-      const changed = (previous !== undefined && marker.at > previous) || (previous === undefined && marker.at >= startedAt);
-      if (changed && CLEANUP_METRICS_TARGETS.has(marker.target)) continue;
+      if (cleanupGate.check(row.guildId)) continue;
       stmt.metric.run({ guild_id: row.guildId, day: row.day, joins: row.counts.joins, leaves: row.counts.leaves, messages: row.counts.messages, moderation: row.counts.moderation });
       const channels = channelCounts.get(row.key);
       if (channels) for (const [channelId, messages] of channels) stmt.channelMetric.run({ guild_id: row.guildId, day: row.day, channel_id: channelId, messages });
@@ -113,14 +115,13 @@ function commitWindow(rows: FlushRow[]): void {
       if (hours) for (const [hour, hourly] of hours) stmt.hourlyMetric.run({ guild_id: row.guildId, day: row.day, hour, messages: hourly.messages, joins: hourly.joins, leaves: hourly.leaves });
     }
   });
-  for (const [guildId, marker] of markers) lastCleanup.set(guildId, marker.at);
+  cleanupGate.commit();
 }
 
 const guildIdOfKey = (key: string): string => key.slice(0, key.indexOf(":"));
 
-function evictDeadGuildKeys(): Set<string> | null {
+function evictDeadGuildKeys(): Set<string> {
   const alive = aliveGuildIds();
-  if (!alive) return null;
   for (const guildId of [...pending.keys()]) if (!alive.has(guildId)) pending.delete(guildId);
   for (const map of [channelCounts, userCounts, hourlyCounts]) {
     for (const key of [...map.keys()]) if (!alive.has(guildIdOfKey(key))) map.delete(key);

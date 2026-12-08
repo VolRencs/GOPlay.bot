@@ -23,10 +23,5 @@ function loadMusicSettings(guildId: string): MusicDomain {
 
 const settingsCache = ttlCacheSync<string, MusicDomain>(loadMusicSettings, 10_000);
 
-export function musicSettingsFor(guildId: string): MusicDomain {
-  return settingsCache.get(guildId);
-}
-
-export function invalidateMusicSettings(guildId: string): void {
-  settingsCache.delete(guildId);
-}
+export const musicSettingsFor = settingsCache.get;
+export const invalidateMusicSettings = settingsCache.delete;

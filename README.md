@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.21.0-orange)
-![License](https://img.shields.io/badge/license-GPL--3.0-blue)
+![pnpm](https://img.shields.io/badge/pnpm-12.27.0-orange)
+![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (Next.js + bot) sharing one SQLite database. Stack
 (versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.21.0**, Next.js **16.4.6**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.27.0**, Next.js **16.5.0**, React **19.3.1**, TypeScript **7.0.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
 
@@ -49,7 +49,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.21.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.27.0**,
 **ffmpeg with libopus**. The native `ytrust 1.5.1` module is installed by `pnpm`.
 
 ```bash
@@ -92,7 +92,6 @@ pnpm test    # node --test test/*.test.ts
 | `DISCORD_CLIENT_ID` | required | OAuth + invite link on the landing page |
 | `DISCORD_CLIENT_SECRET` | required | OAuth via Discord |
 | `DATABASE_PATH` | optional | SQLite path, default `data/bot.sqlite` |
-| `NEXT_PUBLIC_APP_URL` | optional | Public app URL (fallback for better-auth) |
 | `BETTER_AUTH_URL` | required in prod | Canonical URL (`https://…` in production) |
 | `BETTER_AUTH_SECRET` | required | Session secret; generate with `openssl rand -base64 32` |
 | `DEBUG` | optional | `1` enables info logs, default `0` |
@@ -116,7 +115,7 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 | `pnpm build` | `next build` |
 | `pnpm start` | `migrate:auth` + `next start` and the bot via `scripts/run-both.ts`, log at `data/logs/bot.log` |
 | `pnpm migrate:auth` | better-auth table schema sync in the same SQLite |
-| `pnpm logs:rotate` | moves `data/logs/bot.log` to `.1` when it exceeds 5 MB |
+| `pnpm logs:rotate` | moves `data/logs/bot.log` to a timestamped archive when it exceeds 5 MB and keeps 7 days |
 | `pnpm test` | `node --test test/*.test.ts` |
 | `pnpm check` | `next typegen` + `tsc --noEmit` |
 
@@ -151,7 +150,6 @@ pnpm build
 pnpm start
 ```
 
-- Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to `https://YOUR_DOMAIN`.
 - In the Discord Portal, add the prod redirect `https://YOUR_DOMAIN/api/auth/callback/discord`.
 - Keep Next bound only to `127.0.0.1:3000`, expose via nginx
   (example: [`deploy/nginx-ip-https.conf`](deploy/nginx-ip-https.conf),
@@ -182,7 +180,7 @@ pnpm start
 
 ## License and attribution
 
-Licensed under **GPL-3.0** — see [`LICENSE`](LICENSE).
+Licensed under **GPL-3.0-only** — see [`LICENSE`](LICENSE).
 Copyright (C) 2026 VolRen.
 
 - Fonts in `public/fonts/` — Onest 2.001 and Geist Mono, both under the SIL Open Font License.

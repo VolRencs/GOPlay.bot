@@ -6,8 +6,8 @@ import { automodRulesFor } from "../../lib/labels.ts";
 import { DAY_MS, DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS } from "../../lib/constants.ts";
 import { burstMessages, clearWarned, isBurstKind, markWarned, shouldWarn, type MessageData, type Rule } from "./detectors.ts";
 import { offerAppeal } from "../appeals/index.ts";
-import { addMetric } from "../metrics.ts";
-import { logAction, markBotAction } from "../logging/index.ts";
+import { clearBotAction, logAction, markBotAction } from "../logging/index.ts";
+import { recordPunishment } from "../moderation/index.ts";
 import type { CachedRule } from "../config-cache.ts";
 import { logger } from "../../lib/logger.ts";
 import { automodTr, guildLang, trFor } from "../../lib/i18n/bot.ts";
@@ -50,23 +50,26 @@ export async function enforceAutoMod(client: Client, message: Message, row: Cach
     markBotAction(guild.id, "member_timeout", author.id);
     const base = Math.max(1, Math.min(MAX_TIMEOUT_SECONDS, Number(threshold.durationSeconds ?? DEFAULT_TIMEOUT_SECONDS)));
     if (await member.timeout(automodDuration(guild.id, author.id, base, Boolean(row.escalation)) * 1000, reason).then(() => true, () => false)) applied.push("timeout");
+    else clearBotAction(guild.id, "member_timeout", author.id);
   }
-  if (actions.includes("kick") && member?.kickable && !repeatPunishment) { markBotAction(guild.id, "member_kick", author.id); if (await member.kick(reason).then(() => true, () => false)) applied.push("kick"); }
-  if (actions.includes("ban") && member?.bannable && !repeatPunishment) { markBotAction(guild.id, "member_ban", author.id); if (await member.ban({ reason }).then(() => true, () => false)) applied.push("ban"); }
+  if (actions.includes("kick") && member?.kickable && !repeatPunishment) {
+    markBotAction(guild.id, "member_kick", author.id);
+    if (await member.kick(reason).then(() => true, () => false)) applied.push("kick");
+    else clearBotAction(guild.id, "member_kick", author.id);
+  }
+  if (actions.includes("ban") && member?.bannable && !repeatPunishment) {
+    markBotAction(guild.id, "member_ban", author.id);
+    if (await member.ban({ reason }).then(() => true, () => false)) applied.push("ban");
+    else clearBotAction(guild.id, "member_ban", author.id);
+  }
   let warnPunishmentId: number | null = null;
   if (actions.includes("warn") && !repeatPunishment) {
-    try {
-      warnPunishmentId = Number(stmt.moderationInsert.run(guild.id, author.id, "automod", "warn", reason, Date.now()).lastInsertRowid);
-      addMetric(guild.id, "moderation");
-      applied.push("warn");
-    } catch (error) { logger.warn("Не удалось записать предупреждение автомодерации", guild.id, error); }
+    warnPunishmentId = recordPunishment({ guildId: guild.id, guildName: guild.name, userId: author.id, type: "warn", reason, moderatorId: "automod" });
+    if (warnPunishmentId !== null) applied.push("warn");
   }
   let punishmentId: number | null = null;
   if (applied.some(action => action === "timeout" || action === "kick" || action === "ban")) {
-    try {
-      punishmentId = Number(stmt.moderationInsert.run(guild.id, author.id, null, "automod", row.kind, Date.now()).lastInsertRowid);
-      addMetric(guild.id, "moderation");
-    } catch (error) { logger.warn("Не удалось записать действие автомодерации", guild.id, error); }
+    punishmentId = recordPunishment({ guildId: guild.id, guildName: guild.name, userId: author.id, type: "automod", reason, moderatorId: "automod" });
   } else if (!applied.length) {
     logger.warn("[AUTOMOD] Ни одна мера не применилась", guild.id, row.kind, author.id, actions.join(","));
   }

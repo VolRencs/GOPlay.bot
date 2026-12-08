@@ -1,15 +1,20 @@
 import type { DiscordEmbed, EmbedContent } from "../../contracts/embeds.ts";
+import { BUTTON_STYLE_IDS, type ButtonStyleName } from "../constants.ts";
 
 export const eventStatuses = ["scheduled", "live", "completed", "cancelled"] as const;
 export type EventStatus = (typeof eventStatuses)[number];
-export const eventButtonStyles = ["primary", "secondary", "success", "danger"] as const;
-export type EventButtonStyle = (typeof eventButtonStyles)[number];
+export const eventButtonStyles = Object.keys(BUTTON_STYLE_IDS) as ButtonStyleName[];
+export type EventButtonStyle = ButtonStyleName;
 export const recurrenceFrequencies = ["none", "daily", "weekly", "biweekly", "custom"] as const;
 export type RecurrenceFrequency = (typeof recurrenceFrequencies)[number];
 
 export type EventEmbed = EmbedContent & { timestamp?: boolean };
 export type EventEmbedPayload = DiscordEmbed;
 export type EventButton = { key: "join" | "leave"; label: string; emoji: string; style: EventButtonStyle; enabled: boolean; order: number };
+export const DEFAULT_EVENT_BUTTONS = [
+  { key: "join", label: "Участвовать", emoji: "✅", style: "primary", enabled: true, order: 1 },
+  { key: "leave", label: "Отказаться", emoji: "❌", style: "danger", enabled: true, order: 2 },
+] as const satisfies readonly EventButton[];
 export type EventRecurrence = { freq: RecurrenceFrequency; interval: number };
 
 export type EventRow = {

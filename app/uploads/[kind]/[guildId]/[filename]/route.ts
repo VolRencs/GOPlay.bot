@@ -9,5 +9,5 @@ export const GET = guildRoute<{ kind: string; guildId: string; filename: string 
   const type = contentTypes[ext];
   if (!type) return new Response(null, { status: 404 });
   const dir = kind === "embeds" ? embedUploadsDir(guildId) : eventUploadsDir(guildId);
-  return serveUploadFile(dir, filename, type, "private, max-age=31536000, immutable");
+  return serveUploadFile(dir, filename, type, "private, max-age=300");
 });

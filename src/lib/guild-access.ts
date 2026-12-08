@@ -3,12 +3,13 @@ import { hash } from "node:crypto";
 import { auth } from "./auth.ts";
 import { read, type ReadStatement } from "../db/typed.ts";
 import { logger } from "./logger.ts";
-import { ttlCacheAsync } from "./cache.ts";
+import { createLimiter, ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR, DAY_MS } from "./constants.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
 
 export { DiscordRateLimitError, discordFetch } from "./discord-api.ts";
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
+const MAX_JSON_BYTES = 1024 * 1024;
 const manage=0x20n, admin=0x8n;
 function envIdList(name: string): string[] { return (process.env[name] ?? "").split(",").map(id => id.trim()).filter(Boolean); }
 // Single source of truth for dashboard access; every entry point uses this predicate.
@@ -19,7 +20,7 @@ export function isAllowedAccount(discordAccount: { accountId: string } | undefin
   return !allowedIds.length || Boolean(discordAccount && allowedIds.includes(discordAccount.accountId));
 }
 // Keyed by access-token hash: a relogin naturally replaces the cache entry.
-type GuildCache = { guilds?: DiscordGuild[]; expiresAt: number; staleUntil: number; pending: Promise<DiscordGuild[]> | undefined; lastError?: unknown; errorExpiresAt?: number };
+type GuildCache = { guilds?: DiscordGuild[]; expiresAt: number; pending: Promise<DiscordGuild[]> | undefined; lastError?: unknown; errorExpiresAt?: number };
 const guildCache = new Map<string, GuildCache>();
 const cacheKey = (token: string) => hash("sha256", token, "hex");
 const guildExists = read<Record<string, unknown>>("SELECT 1 FROM guilds WHERE id=?");
@@ -55,24 +56,19 @@ export async function discordGuilds(requestHeaders: Headers, accountId?: string)
   const token = await discordAccessToken(requestHeaders, accountId);
   if (!token.accessToken) throw new DiscordAuthError("Discord access token missing");
   const key = cacheKey(token.accessToken), now = Date.now();
-  for (const [k, e] of guildCache) if (k !== key && !e.pending && e.staleUntil < now) guildCache.delete(k);
+  for (const [k, e] of guildCache) if (k !== key && !e.pending && e.expiresAt < now) guildCache.delete(k);
   const existing = guildCache.get(key);
   if (existing?.guilds && existing.expiresAt > now) return existing.guilds;
   if (existing?.pending) return existing.pending;
   if (existing?.lastError && existing.errorExpiresAt && existing.errorExpiresAt > now) throw existing.lastError;
-  const entry: GuildCache = existing ?? { expiresAt: 0, staleUntil: 0, pending: undefined };
+  const entry: GuildCache = existing ?? { expiresAt: 0, pending: undefined };
   const load = async () => {
     try {
       const guilds = await requestGuilds(token.accessToken);
-      entry.guilds = guilds; entry.expiresAt = Date.now() + 60_000; entry.staleUntil = Date.now() + 10 * 60_000;
+      entry.guilds = guilds; entry.expiresAt = Date.now() + 60_000;
       delete entry.lastError; delete entry.errorExpiresAt;
       return guilds;
     } catch (error) {
-      if (entry.guilds && entry.staleUntil > Date.now() && error instanceof DiscordRateLimitError) {
-        // Serve the stale list without hammering Discord on every dashboard request.
-        entry.expiresAt = Math.min(entry.staleUntil, Date.now() + 60_000);
-        return entry.guilds;
-      }
       entry.lastError = error;
       entry.errorExpiresAt = Date.now() + 5_000 + Math.random() * 10_000;
       throw error;
@@ -94,12 +90,68 @@ const configuredGuildsStmt = read<{ id: string }>("SELECT id FROM guilds WHERE i
 export async function configuredGuilds(requestHeaders: Headers, accountId?: string): Promise<DashboardGuild[]> {
   const allowed = (await discordGuilds(requestHeaders, accountId)).filter(canManageGuild);
   if (!allowed.length) return [];
-  const ids = allowed.slice(0, 200).map(guild => guild.id);
+  const ids = allowed.map(guild => guild.id);
   const configured = new Set(configuredGuildsStmt.all(JSON.stringify(ids)).map(row => row.id));
   return allowed.filter(guild => configured.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon }));
 }
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSession>>>["user"];
+
+const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
+
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) {
+    const site = request.headers.get("sec-fetch-site");
+    return !site || site === "same-origin" || site === "none";
+  }
+  try {
+    const actual = new URL(origin).origin;
+    return actual === new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
+      || actual === new URL(request.url).origin;
+  } catch { return false; }
+}
+
+function mutationGate(request: Request): Response | null {
+  if (!MUTATION_METHODS.has(request.method)) return null;
+  if (!sameOrigin(request)) return jsonError("Cross-origin request rejected", 403);
+  const declared = Number(request.headers.get("content-length") ?? "");
+  const hasBody = (Number.isFinite(declared) && declared > 0) || request.headers.has("transfer-encoding");
+  if (BODY_METHODS.has(request.method) && hasBody) {
+    const type = request.headers.get("content-type") ?? "";
+    if (!type.includes("application/json") && !type.includes("multipart/form-data")) {
+      return jsonError("Unsupported Media Type", 415);
+    }
+    if (type.includes("application/json") && Number.isFinite(declared) && declared > MAX_JSON_BYTES) {
+      return jsonError("Слишком большое тело запроса.", 413);
+    }
+  }
+  return null;
+}
+
+const rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
+function rateLimit(key: string, limit = 120, windowMs = 60_000): Response | null {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key) ?? { tokens: limit, updatedAt: now };
+  bucket.tokens = Math.min(limit, bucket.tokens + ((now - bucket.updatedAt) / windowMs) * limit);
+  bucket.updatedAt = now;
+  if (bucket.tokens < 1) {
+    rateBuckets.set(key, bucket);
+    return Response.json({ error: "Слишком много запросов. Подождите минуту." }, { status: 429, headers: { "retry-after": "60" } });
+  }
+  bucket.tokens -= 1;
+  rateBuckets.set(key, bucket);
+  if (rateBuckets.size > 10_000) {
+    for (const [id, entry] of rateBuckets) if (now - entry.updatedAt > 10 * 60_000) rateBuckets.delete(id);
+  }
+  return null;
+}
+
+function noStore(response: Response): Response {
+  if (!response.headers.has("cache-control")) response.headers.set("cache-control", "no-store");
+  return response;
+}
 
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
   handler: (request: Request, ctx: { guildId: string; user: SessionUser; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
@@ -108,7 +160,11 @@ export function guildRoute<P extends { guildId: string } = { guildId: string }>(
     const { guildId, ...rest } = await context.params;
     const access = await authorize(guildId);
     if (!access.ok) return jsonError(access.error, access.status);
-    return handler(request, { guildId, user: access.user, params: rest });
+    const gate = mutationGate(request);
+    if (gate) return gate;
+    const limited = rateLimit(`${access.user.id}:${guildId}`);
+    if (limited) return limited;
+    return noStore(await handler(request, { guildId, user: access.user, params: rest }));
   };
 }
 
@@ -118,7 +174,12 @@ export function adminRoute<P extends Record<string, string> = Record<string, nev
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     const gate = await requireAdmin();
     if (gate) return gate;
-    return handler(request, await context.params);
+    const mutation = mutationGate(request);
+    if (mutation) return mutation;
+    const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+    const limited = rateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
+    if (limited) return limited;
+    return noStore(await handler(request, await context.params));
   };
 }
 
@@ -190,19 +251,26 @@ export function requireBotToken(): Response | null {
 }
 
 // Unified multipart/JSON parsing for routes that optionally carry files.
+const MAX_FORM_BYTES = 32 * 1024 * 1024;
 export async function readFormDataJson<T>(request: Request): Promise<{ form: FormData | null; data: T } | null> {
   try {
-    const form = request.headers.get("content-type")?.includes("multipart/form-data") ? await request.formData() : null;
-    const serialized = form?.get("data");
-    const data = (form ? JSON.parse(typeof serialized === "string" ? serialized : "{}") : await request.json()) as T;
-    return { form, data };
+    if (request.headers.get("content-type")?.includes("multipart/form-data")) {
+      const rawLength = request.headers.get("content-length");
+      if (rawLength === null) return null;
+      const declared = Number(rawLength);
+      if (!Number.isFinite(declared) || declared > MAX_FORM_BYTES) return null;
+      const form = await request.formData();
+      const serialized = form.get("data");
+      if (typeof serialized !== "string") return null;
+      return { form, data: JSON.parse(serialized) as T };
+    }
+    return { form: null, data: await request.json() as T };
   } catch {
     return null;
   }
 }
 
 // Content-Length is untrusted; read manually so chunked bodies cannot bypass the cap.
-const MAX_JSON_BYTES = 1024 * 1024;
 export async function readJsonRecord(request: Request): Promise<Record<string, unknown> | null> {
   const body = await readJson<unknown>(request);
   return body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
@@ -227,45 +295,56 @@ export async function readJson<T>(request: Request): Promise<T | null> {
   } catch { return null; }
 }
 
-const memberNamesCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
+const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
   const names = new Map<string, string>();
   let after = "0";
-  for (;;) {
-    const response = await discordFetch(`/guilds/${guildId}/members?limit=1000&after=${after}`);
+  for (let page = 0; page < 10; page++) {
+    const response = await discordFetch(`/guilds/${guildId}/members?limit=1000&after=${after}`, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`Discord members request failed (${response.status})`);
     const batch = await response.json() as { user?: { id?: string; username?: string; global_name?: string | null }; nick?: string | null }[];
     if (!Array.isArray(batch) || batch.length === 0) break;
     for (const member of batch) {
       const user = member.user;
-      if (!user?.id) continue;
-      names.set(user.id, member.nick ?? user.global_name ?? user.username ?? user.id);
-      if (user.id > after) after = user.id;
+      if (user?.id) names.set(user.id, member.nick ?? user.global_name ?? user.username ?? user.id);
     }
+    const last = batch.at(-1)?.user?.id;
+    if (!last || last === after) break;
+    after = last;
     if (batch.length < 1000) break;
   }
   return names;
-}, DAY_MS, true);
-// Small ID sets use per-member lookups; large sets fall back to full pagination.
+}, 10 * 60_000);
+
 const memberNameCache = ttlCacheAsync<string, string | null>(async key => {
-  const [guildId = "", userId = ""] = key.split(":");
+  const separator = key.indexOf(":");
+  const guildId = key.slice(0, separator);
+  const userId = key.slice(separator + 1);
   const response = await discordFetch(`/guilds/${guildId}/members/${userId}`, { signal: AbortSignal.timeout(5000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Discord member request failed (${response.status})`);
   const member = await response.json() as { nick?: string | null; user?: { username?: string; global_name?: string | null } };
   return member.user ? member.nick ?? member.user.global_name ?? member.user.username ?? userId : null;
-}, DAY_MS, true);
+}, DAY_MS);
+const memberNameLimiter = createLimiter(5);
 
 export async function guildMemberNamesFor(guildId: string, ids: readonly string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
-  // One paginated members request is cheaper and safer than dozens of per-member
-  // calls that can trip Discord's rate limit.
-  if (unique.length > 10) return memberNamesCache.get(guildId);
-  const entries: (readonly [string, string | null])[] = [];
-  const batchSize = unique.length <= 5 ? unique.length : 3;
-  for (let i = 0; i < unique.length; i += batchSize) {
-    entries.push(...await Promise.all(unique.slice(i, i + batchSize).map(async id =>
-      [id, await memberNameCache.get(`${guildId}:${id}`).catch(() => null)] as const)));
+  if (unique.length > 25) {
+    try {
+      const names = await memberDirectoryCache.get(guildId);
+      return new Map(unique.flatMap(id => {
+        const name = names.get(id);
+        return name ? [[id, name] as const] : [];
+      }));
+    } catch (error) {
+      logger.warn("[ACCESS] Не удалось получить список участников для имён", guildId, error);
+      return new Map();
+    }
   }
+  const entries = await Promise.all(unique.map(id => memberNameLimiter(async () => {
+    const name = await memberNameCache.get(`${guildId}:${id}`).catch(() => null);
+    return [id, name] as const;
+  })));
   return new Map(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null));
 }

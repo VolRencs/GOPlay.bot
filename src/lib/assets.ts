@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { filenameFromUrl, UPLOAD_CONTENT_TYPES } from "./uploads.ts";
+import { filenameFromUrl, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
+import { MAX_UPLOAD_BYTES } from "./constants.ts";
 
 const imageMimeTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 function extMime(filename: string): string {
   const ext = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
@@ -108,7 +108,7 @@ export async function persistUploadedAssets<T extends string>(dir: string, prefi
   for (const asset of assets) {
     const saved = originals.find(entry => entry.target === asset.target);
     if (saved) { setAsset(asset.target, saved.url); continue; }
-    await writeFile(join(dir, asset.filename), asset.bytes);
+    await writeFileAtomic(join(dir, asset.filename), asset.bytes);
     setAsset(asset.target, prefix + asset.filename);
   }
 }

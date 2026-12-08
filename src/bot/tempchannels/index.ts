@@ -24,9 +24,7 @@ const configCache = ttlCacheSync<string, Map<string, TempConfig> | null>((guildI
   return configs.size ? configs : null;
 }, SETTINGS_TTL);
 
-function guildConfig(guildId: string) {
-  return configCache.get(guildId);
-}
+const guildConfig = configCache.get;
 
 export function getConfig(guildId: string, sourceChannelId: string | null): TempConfig {
   const configs = guildConfig(guildId);
@@ -49,19 +47,20 @@ export function registerTempChannels(client: Client) {
   });
 }
 
+function nextOwnerFor(guildId: string, channel: VoiceChannel): string | null {
+  const owners = new Set(stmt.tempOwners.all(guildId).map(entry => entry.owner_id));
+  const humans = [...channel.members.values()].filter(member => !member.user.bot);
+  return humans.find(member => !owners.has(member.id))?.id ?? humans[0]?.id ?? null;
+}
+
 async function handleOwnerLeave(guild: Guild, userId: string) {
   const row = stmt.tempByOwner.get(guild.id, userId);
   if (!row) return;
   const channel = await fetchTempChannel(guild, row.channel_id);
   if (channel === undefined) return;
   if (!channel) { stmt.tempDelete.run(row.channel_id); return; }
-  const owners = new Set(stmt.tempOwners.all(guild.id).map(entry => entry.owner_id));
-  const nextOwner = channel.members.find(m => !m.user.bot && !owners.has(m.id))?.id;
+  const nextOwner = nextOwnerFor(guild.id, channel);
   if (!nextOwner) {
-    if (channel.members.some(m => !m.user.bot)) {
-      logger.warn("[TEMP] Владелец ушёл, свободного получателя владения нет", guild.id, channel.id);
-      return;
-    }
     await deleteTempChannel(guild, channel, "[TEMP] Удаление канала ушедшего владельца не удалось");
     return;
   }
@@ -349,6 +348,12 @@ export async function cleanupTempChannels(client: Client) {
     if (isTempEmpty(fetched)) {
       await deleteTempChannel(guild, fetched, "[TEMP] Удаление пустого канала не удалось");
       continue;
+    }
+    const owner = guild.members.cache.get(row.owner_id) ?? await guild.members.fetch(row.owner_id).catch(() => null);
+    if (!owner) {
+      const nextOwner = nextOwnerFor(guild.id, fetched);
+      if (nextOwner) stmt.tempUpdateOwner.run(nextOwner, row.channel_id);
+      else await deleteTempChannel(guild, fetched, "[TEMP] Удаление канала без владельца не удалось");
     }
     if (row.panel_message_id) {
       const message = await fetched.messages.fetch(row.panel_message_id).catch((error) => {

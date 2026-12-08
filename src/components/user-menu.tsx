@@ -1,13 +1,10 @@
 "use client";
 import { useRef, useState } from "react";
-import NextLink from "next/link.js";
-import type { ComponentProps, ComponentType } from "react";
 import { ArrowRight, Check, LogOut, ShieldCheck, X } from "lucide-react";
 import { authClient } from "../lib/auth-client.ts";
 import { useAsyncAction, useDismissOnOutside } from "./dashboard/ui.tsx";
 import type { AccountAccess } from "../lib/access.ts";
-
-const Link = NextLink as unknown as ComponentType<ComponentProps<"a">>;
+import { AppLink } from "./brand.tsx";
 
 export default function UserMenu({ access }: { access: AccountAccess }) {
   const [open, setOpen] = useState(false);
@@ -17,7 +14,7 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
   useDismissOnOutside(root, open, () => setOpen(false));
 
   if (!access.authenticated) {
-    return <Link className="btn secondary small" href="/login"><span>Войти</span><ArrowRight size={16} /></Link>;
+    return <AppLink className="btn secondary small" href="/login"><span>Войти</span><ArrowRight size={16} /></AppLink>;
   }
 
   async function signOut() {
@@ -47,8 +44,8 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
           {access.canManage ? "Есть права на добавление и редактирование" : "Нет прав на добавление и редактирование"}
         </span>
       </div>
-      {access.isAdmin && <Link className="btn" href="/admin">Админ панель <ShieldCheck size={15} /></Link>}
-      {access.allowed && access.canManage && <Link className="btn" href="/dashboard">Панель управления <ArrowRight size={15} /></Link>}
+      {access.isAdmin && <AppLink className="btn" href="/admin">Админ панель <ShieldCheck size={15} /></AppLink>}
+      {access.allowed && access.canManage && <AppLink className="btn" href="/dashboard">Панель управления <ArrowRight size={15} /></AppLink>}
       <button type="button" className="btn danger" onClick={() => void signOut()} disabled={busy}>
         <LogOut size={15} />{busy ? "Выход…" : "Выйти из аккаунта"}
       </button>

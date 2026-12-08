@@ -59,7 +59,7 @@ export function ttlCacheSync<K, V>(loader: (key: K) => V, ttlMs: number) {
   };
 }
 
-export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: number, stale = false) {
+export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: number) {
   const entries = new Map<K, Entry<V>>();
   const pending = new Map<K, Promise<V>>();
   const sweptAt = { value: 0 };
@@ -73,12 +73,7 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
           entries.set(key, { value, expiresAt: Date.now() + ttlMs });
           return value;
         }).catch(error => {
-          const entry = entries.get(key);
-          if (stale && entry) {
-            // Keep serving the stale value without hammering a failing upstream on every call.
-            entry.expiresAt = Date.now() + ttlMs;
-            return entry.value;
-          }
+          entries.delete(key);
           throw error;
         }).finally(() => { pending.delete(key); });
         pending.set(key, request);

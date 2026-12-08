@@ -198,13 +198,22 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   if(!Number.isInteger(id)||id<1)return jsonError("Некорректный идентификатор сообщения.");
   const item=embedsQueries.byId.get(id,guildId);
   if(!item)return jsonError("Сообщение не найдено.", 404);
-  if (item.channel_id && item.message_id) {
+  const targets = new Map<string,{channel_id:string;message_id:string}>();
+  for (const sending of embedsQueries.sendingsByEmbed.all(guildId,id)) targets.set(`${sending.channel_id}:${sending.message_id}`,sending);
+  if (item.channel_id && item.message_id) targets.set(`${item.channel_id}:${item.message_id}`,{channel_id:item.channel_id,message_id:item.message_id});
+  if (targets.size) {
     const tokenError = requireBotToken();
     if (tokenError) return tokenError;
-    if (!(await deleteDiscordMessage(item.channel_id, item.message_id))) return jsonError("Не удалось удалить сообщение в Discord.", 502);
   }
-  embedsQueries.delete.run(id,guildId);
+  let failed = 0;
+  for (const target of targets.values()) {
+    if (!(await deleteDiscordMessage(target.channel_id, target.message_id))) failed++;
+  }
+  withTransaction(() => {
+    for (const target of targets.values()) stmt.panelDelete.run(guildId,target.channel_id,target.message_id);
+    embedsQueries.delete.run(id,guildId);
+  });
   after(() => cleanupUnusedDraftImages(guildId));
-  recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалён шаблон «${item.name}»`);
-  return NextResponse.json({ok:true});
+  recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалён шаблон «${item.name}»${failed ? ` (не удалено сообщений: ${failed})` : ""}`);
+  return NextResponse.json({ok:true, ...(failed ? { warning: `Не удалось удалить сообщений в Discord: ${failed}. Шаблон удалён из панели.` } : {})});
 });

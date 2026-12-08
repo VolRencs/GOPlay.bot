@@ -96,12 +96,11 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
         nudgeBar();
       }
     };
-    // App Router does not fire beforeunload for browser Back/Forward. Keep a
-    // sentinel entry so Back is blocked instead of dropping edits.
-    const current = window.location.href;
-    window.history.pushState({ goplayGuard: true }, "", current);
+    const guardState = { goplayGuard: true };
+    window.history.pushState(guardState, "", window.location.href);
     const onPop = () => {
-      window.history.pushState({ goplayGuard: true }, "", current);
+      if (window.confirm("Есть несохранённые изменения. Покинуть страницу?")) return;
+      window.history.pushState(guardState, "", window.location.href);
       nudgeBar();
     };
     window.addEventListener("beforeunload", beforeUnload);

@@ -8,10 +8,10 @@ import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
 
-import type { AppealSource, AppealStatus } from "../contracts/appeals.ts";
+import { appealStatuses, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
+export { appealStatuses };
 export type { AppealStatus } from "../contracts/appeals.ts";
-export const appealStatuses = ["pending", "reviewing", "approved", "rejected", "closed", "declined"] as const;
 export const reviewActions = ["reviewing", "approved", "rejected", "closed"] as const;
 type ReviewAction = (typeof reviewActions)[number];
 
@@ -83,6 +83,17 @@ export function declineAppeal(input: { guildId: string; userId: string; punishme
     if (raced) return { ok: false, error: existingError(lang, raced) };
     throw error;
   }
+}
+
+export function getAppeal(guildId: string, appealId: number): Appeal | undefined {
+  return stmt.appealById.get(appealId, guildId);
+}
+
+/** Atomically moves a pending/reviewing appeal to "reviewing" before Discord side effects. */
+export function claimAppeal(guildId: string, appealId: number, reviewerId: string, comment: string | null): Appeal | null {
+  const at = Date.now();
+  const result = stmt.appealUpdate.run("reviewing", comment, at, reviewerId, at, appealId, guildId);
+  return result.changes === 0 ? null : stmt.appealById.get(appealId, guildId) ?? null;
 }
 
 type ReviewResult = { appeal: Appeal; reversal: "unban" | "untimeout" | null; previousStatus: AppealStatus };

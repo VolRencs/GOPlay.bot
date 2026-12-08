@@ -1,4 +1,5 @@
 import { Bot, PanelsTopLeft, ShieldCheck, Sparkles, Tags } from "lucide-react";
+import { AppImage } from "#components/brand.tsx";
 import { SiteHeader } from "#components/site-header.tsx";
 import { accountAccess } from "#lib/access.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
@@ -26,12 +27,13 @@ export default async function Home() {
         </div>
       </div>
       <div className="hero-art">
-        <img
+        <AppImage
           src="/mascot.avif"
           width={1024}
           height={1536}
+          sizes="(max-width: 900px) 100vw, 460px"
           alt="Маскот GOPlay — аниме-котёнок в наушниках"
-          fetchPriority="high"
+          priority
         />
       </div>
     </section>

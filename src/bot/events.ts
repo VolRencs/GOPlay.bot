@@ -10,15 +10,6 @@ export function on<K extends keyof ClientEvents>(
   client.on(event, (...args) => guard(tag, () => handler(...args)));
 }
 
-export function once<K extends keyof ClientEvents>(
-  client: Client,
-  event: K,
-  tag: string,
-  handler: (...args: ClientEvents[K]) => unknown,
-): void {
-  client.once(event, (...args) => guard(tag, () => handler(...args)));
-}
-
 type InteractionHandler = (interaction: Interaction) => unknown;
 const interactionHandlers: InteractionHandler[] = [];
 

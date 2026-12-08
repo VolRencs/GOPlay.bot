@@ -36,7 +36,8 @@ const failPeer = (child: ChildProcess) => {
 for (const child of children) {
   child.on("error", error => { console.error("[run-both]", error); failPeer(child); process.exitCode = 1; });
   child.on("exit", (code, signal) => {
+    const unexpected = !stopping;
     failPeer(child);
-    if (code || signal) process.exitCode = code ?? 1;
+    if (unexpected || code || signal) process.exitCode = code ?? 1;
   });
 }

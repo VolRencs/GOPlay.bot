@@ -2,7 +2,7 @@ import { NextResponse } from "next/server.js";
 import { guildRoute, isSnowflake, jsonError, readJson } from "#lib/guild-access.ts";
 import { withTransaction } from "#db/database.ts";
 import { tempchannelQueries } from "#db/queries.ts";
-import { stableJson } from "#lib/json.ts";
+import { parseFlag, stableJson } from "#lib/json.ts";
 import { clampUserLimit } from "#lib/tempchannels.ts";
 import { defaultTempConfig, toDto as toTempPresetDto, type TempChannelConfigDto, type TempPresetDto, type TempPutBody, type TempchannelsDto } from "#contracts/tempchannels.ts";
 import { stmt } from "#db/statements.ts";
@@ -17,9 +17,9 @@ function parseConfig(value: unknown): TempChannelConfigDto {
     categoryId: typeof v.categoryId === "string" && isSnowflake(v.categoryId) ? v.categoryId : null,
     nameTemplate,
     userLimit: clampUserLimit(v.userLimit),
-    canRename: v.canRename === undefined ? true : Boolean(v.canRename),
-    canManageAccess: v.canManageAccess === undefined ? true : Boolean(v.canManageAccess),
-    canClose: v.canClose === undefined ? true : Boolean(v.canClose),
+    canRename: parseFlag(v.canRename, true),
+    canManageAccess: parseFlag(v.canManageAccess, true),
+    canClose: parseFlag(v.canClose, true),
   };
 }
 

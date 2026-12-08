@@ -5,6 +5,7 @@ import type { WelcomeDomain } from "../contracts/welcome.ts";
 import { stmt } from "../db/statements.ts";
 import { resolveChannel } from "./logging/index.ts";
 import { logger } from "../lib/logger.ts";
+import { MAX_UPLOAD_BYTES } from "../lib/constants.ts";
 import { ttlCacheSync } from "../lib/cache.ts";
 import { time } from "../lib/perf.ts";
 import { userRef } from "../lib/format.ts";
@@ -44,12 +45,10 @@ async function renderMemberImage(member: GuildMember, setting: WelcomeDomain, ev
   }
 }
 
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
-
 function attachmentRejected(error: unknown): boolean {
   const status = (error as { status?: number }).status;
   const code = (error as { code?: string | number }).code;
-  return status === 400 || status === 413 || code === 40005 || code === 50035;
+  return status === 400 || status === 403 || status === 413 || code === 40005 || code === 50035 || code === 50013;
 }
 
 export async function sendMemberEvent(member: GuildMember, event: "welcome" | "goodbye") {
@@ -62,7 +61,7 @@ export async function sendMemberEvent(member: GuildMember, event: "welcome" | "g
   if (!channel) return;
   const content = memberTemplate(welcome ? setting.message : setting.goodbye_message, member).slice(0, 2000) || "\u200b";
   let image = welcome && setting.image_enabled ? await renderMemberImage(member, setting, event) : null;
-  if (image && image.length > MAX_ATTACHMENT_BYTES) {
+  if (image && image.length > MAX_UPLOAD_BYTES) {
     logger.warn(`[${event}] Картинка больше лимита Discord`, member.guild.id, image.length);
     image = null;
   }

@@ -8,6 +8,11 @@ export function safeJson<T>(raw: string | null | undefined, fallback: T): T {
   } catch { return fallback; }
 }
 
+export function parseFlag(value: unknown, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  return value === true || value === 1 || value === "true";
+}
+
 export function parseStringArray(raw: string | null | undefined): string[] {
   const parsed = safeJson<unknown>(raw, []);
   return Array.isArray(parsed) ? parsed.filter(value => typeof value === "string") : [];
@@ -20,10 +25,7 @@ export function parseActions(raw: string | null | undefined): string[] {
 
 export function stableJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) {
-    const items = value.every(item => typeof item === "string") ? value.toSorted() : value;
-    return `[${items.map(stableJson).join(",")}]`;
-  }
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   const entries = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
 }

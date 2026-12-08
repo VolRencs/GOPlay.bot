@@ -6,7 +6,8 @@ import { deleteGuildFiles } from "#lib/uploads.ts";
 export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) => {
   if (!isSnowflake(guildId)) return jsonError("Некорректный идентификатор сервера.");
   const body = await readJsonRecord(request);
-  const wipe = body?.wipe === true;
+  if (body?.confirm !== true) return jsonError("Подтвердите действие.", 400);
+  const wipe = body.wipe === true;
 
   let leftOnDiscord = true;
   try {

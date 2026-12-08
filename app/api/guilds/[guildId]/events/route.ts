@@ -6,17 +6,14 @@ import { channelRef, formatTime, roleRef, userRef } from "#lib/format.ts";
 import { safeJson, stableJson } from "#lib/json.ts";
 import { eventStatusMetaM } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
-import { buttonStyleId } from "#lib/constants.ts";
 import { eventQueries } from "#db/queries.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
-import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, parseEventButtons, parseEventEmbed, removeParticipant, renderEventButtons, renderEventEmbed, renderableOf, updateEvent, type EventButton, type EventEmbedPayload, type EventRow, type RenderableEvent, type RenderedEventButton } from "#lib/events.ts";
+import { applyEventRole, clampEventInput, deleteEvent, eventButtonPayloads, eventCounts, getEventInGuild, insertEvent, listEvents, parseEventButtons, parseEventEmbed, removeParticipant, renderEventButtons, renderEventEmbed, renderableOf, updateEvent, type EventEmbedPayload, type EventRow, type RenderableEvent, type RenderedEventButton } from "#lib/events.ts";
 import type { EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 
 type EventImageTarget = "thumbnail" | "image";
-
-const buttonLabel = (b: EventButton & { disabled: boolean }) => `${b.emoji ? `${b.emoji} ` : ""}${b.label}`.trim();
 
 function eventImageNames(embedJson: string, guildId: string) {
   const embed = parseEventEmbed(embedJson);
@@ -29,7 +26,7 @@ async function cleanupUnusedEventImages(guildId: string) {
 
 type SendResult = { id: string } | { status: number };
 async function sendOrEdit(channelId: string, messageId: string | null, embed: EventEmbedPayload, buttons: RenderedEventButton[], eventId: string, files: readonly StoredAsset<EventImageTarget>[]): Promise<SendResult> {
-  const components = buttons.length ? [{ type: 1, components: buttons.map(b => ({ type: 2, style: buttonStyleId(b.style), label: buttonLabel(b), custom_id: `event:${b.key}:${eventId}`, disabled: Boolean(b.disabled) })) }] : [];
+  const components = buttons.length ? [{ type: 1, components: eventButtonPayloads(eventId, buttons) }] : [];
   const bodyData = { embeds: [embed], components, allowed_mentions: { parse: [] } };
   const { body, headers } = discordMessageBody(bodyData, files);
   try {

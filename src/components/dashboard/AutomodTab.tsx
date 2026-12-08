@@ -235,7 +235,7 @@ export function AutomodTab() {
   useRegisterChanges("automod", { dirty, save, discard });
 
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (savedRules === null) return null;
+  if (savedRules === null) return <p className="muted">Загрузка настроек…</p>;
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const enabledCount = Object.keys(automodRules).filter(kind => Boolean(rules[kind]?.enabled)).length;

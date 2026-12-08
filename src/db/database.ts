@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { readdirSync, readFileSync, mkdirSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -11,7 +11,13 @@ const path = isAbsolute(configuredPath) ? configuredPath : join(projectRoot, con
 mkdirSync(dirname(path), { recursive: true });
 // WAL lets dashboard reads run while the bot writes.
 export const db = new DatabaseSync(path, { timeout: 5000 });
+try { chmodSync(path, 0o600); } catch {  }
 db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -8192;");
+// better-auth owns its own transactions; a separate connection prevents it from
+// interleaving with the bot's BEGIN IMMEDIATE on the shared singleton.
+export const authDb = new DatabaseSync(path, { timeout: 5000 });
+authDb.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
+for (const suffix of ["-wal", "-shm"]) { try { chmodSync(path + suffix, 0o600); } catch {  } }
 db.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
 const migrations = join(moduleDir, "migrations");
 let txDepth = 0;
@@ -44,7 +50,7 @@ CREATE TABLE IF NOT EXISTS cleanup_markers (
   updated_at INTEGER NOT NULL
 );
 `);
-export function closeDatabase() { db.close(); }
+export function closeDatabase() { db.close(); authDb.close(); }
 
 // Nested calls use savepoints; top-level BEGIN IMMEDIATE avoids lock-upgrade deadlocks.
 export function withTransaction<T>(fn: () => T): T {

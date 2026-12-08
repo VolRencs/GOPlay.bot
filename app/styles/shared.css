@@ -299,12 +299,12 @@ input[type="range"]::-moz-range-thumb {
 
 .check-row input[type="checkbox"]:hover {
   background: rgb(139 61 255 / 14%);
-  border-color: #b78cff;
+  border-color: var(--focus-border);
 }
 
 .check-row input[type="checkbox"]:checked {
   background: var(--violet);
-  border-color: #c9a8ff;
+  border-color: var(--glass-line-hover);
 }
 
 .check-row input[type="checkbox"]:checked::before {
@@ -498,7 +498,7 @@ code {
   line-height: 1.35;
 }
 
-.user-status.ok { background: rgb(52 211 153 / 10%); color: #8af0c4; }
+.user-status.ok { background: rgb(52 211 153 / 10%); color: var(--tone-ok-text); }
 .user-status.bad { background: rgb(244 63 94 / 10%); color: #fda4af; }
 
 .page-header {

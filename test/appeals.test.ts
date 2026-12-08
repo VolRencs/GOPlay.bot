@@ -3,7 +3,7 @@ import type { Client } from "discord.js";
 import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-test-");
-const { createAppeal, declineAppeal, reviewAppeal, reopenAppeal, listAppeals, applyAppealReversal, notifyAppealStatus, reversalFor } = await import("../src/lib/appeals.ts");
+const { claimAppeal, createAppeal, declineAppeal, reviewAppeal, reopenAppeal, listAppeals, applyAppealReversal, notifyAppealStatus, reversalFor } = await import("../src/lib/appeals.ts");
 const { punishmentLabelsM: punishmentLabels } = await import("../src/lib/labels.ts");
 const { db } = await import("../src/db/database.ts");
 const { recordDashboardChange } = await import("../src/lib/dashboard-audit.ts");
@@ -61,6 +61,16 @@ test("a finished appeal permanently blocks a new one", () => {
   assert.equal(reviewed.value.appeal.status, "rejected");
   const retry = createAppeal({ guildId: "g1", userId: "u1", punishmentId: 15, reason: "Апелляция после отклонения." });
   assert.equal(retry.ok, false, "после решения новая апелляция не создаётся");
+});
+
+test("claimAppeal столбит апелляцию до Discord-действия и не даёт застолбить закрытую", () => {
+  punishment(20, "g1", "u1", "ban");
+  const appeal = createAppeal({ guildId: "g1", userId: "u1", punishmentId: 20, reason: "Проверка атомарного захвата апелляции." });
+  assert.ok(appeal.ok);
+  const claimed = claimAppeal("g1", appeal.value.id, "mod1", "в работе");
+  assert.equal(claimed?.status, "reviewing");
+  assert.ok(reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "rejected", reviewerId: "mod1" }).ok);
+  assert.equal(claimAppeal("g1", appeal.value.id, "mod2", null), null);
 });
 
 test("status transitions follow the state machine", () => {

@@ -36,7 +36,7 @@ function cleanEmbedFields(value: unknown): { fields: EmbedField[]; halfFilled: b
   const raw = Array.isArray(value) ? value : [];
   const fields: EmbedField[] = [];
   let halfFilled = false;
-  for (const entry of raw) {
+  for (const entry of raw.slice(0, EMBED_LIMITS.fields + 1)) {
     const field = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
     const name = (typeof field.name === "string" ? field.name : "").trim().slice(0, EMBED_LIMITS.fieldName);
     const textValue = (typeof field.value === "string" ? field.value : "").trim().slice(0, EMBED_LIMITS.fieldValue);

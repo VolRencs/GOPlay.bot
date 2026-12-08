@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Channel } from "./types.ts";
 import { clampUserLimit } from "#lib/tempchannels.ts";
@@ -39,15 +39,34 @@ export function TemporaryChannelsSettings() {
     settingsKey: "tempchannels",
   });
   const [editingId, setEditingId] = useState<number | null>(null);
+  const editingNameRef = useRef("");
+  const editingIndexRef = useRef(-1);
+  useEffect(() => {
+    if (editingId === null) return;
+    const index = value.presets.findIndex(preset => preset.id === editingId);
+    if (index >= 0) { editingIndexRef.current = index; return; }
+    const next = value.presets[editingIndexRef.current] ?? value.presets.find(preset => preset.name === editingNameRef.current);
+    setEditingId(next ? next.id : null);
+  }, [value.presets, editingId]);
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return null;
+  if (saved === null) return <p className="muted">Загрузка…</p>;
   const voiceChannels = resources?.voiceChannels ?? [];
   const categories = resources?.categories ?? [];
   const editing = value.presets.find(p => p.id === editingId) ?? null;
 
-  const update = (change: Partial<TempPresetDto>) => onChange({ ...value, presets: value.presets.map(p => p.id === editingId ? { ...p, ...change } : p) });
+  const update = (change: Partial<TempPresetDto>) => {
+    if (change.name !== undefined) editingNameRef.current = change.name;
+    onChange({ ...value, presets: value.presets.map(p => p.id === editingId ? { ...p, ...change } : p) });
+  };
+  const editPreset = (preset: TempPresetDto) => {
+    editingNameRef.current = preset.name;
+    editingIndexRef.current = value.presets.findIndex(item => item.id === preset.id);
+    setEditingId(preset.id);
+  };
   const newPreset = () => {
     const id = Math.min(0, ...value.presets.map(p => p.id)) - 1;
+    editingNameRef.current = "";
+    editingIndexRef.current = value.presets.length;
     onChange({ ...value, presets: [...value.presets, { id, name: "", triggerChannelIds: [], config: { ...defaultTempConfig } }] });
     setEditingId(id);
   };
@@ -67,7 +86,7 @@ export function TemporaryChannelsSettings() {
       >
         {preset => (
           <TemplateRow key={preset.id} actions={<>
-            <button type="button" className="btn secondary" onClick={() => setEditingId(preset.id)}>Изменить</button>
+            <button type="button" className="btn secondary" onClick={() => editPreset(preset)}>Изменить</button>
             <button type="button" className="btn danger" onClick={() => void removePreset(preset)} aria-label={`Удалить ${preset.name || "шаблон"}`}><Trash2 size={16}/>Удалить</button>
           </>}>
             <strong>{preset.name || "Без названия"}</strong>

@@ -9,6 +9,9 @@ export const MIN_MUSIC_LEAVE_SECONDS = 30;
 export const MAX_MUSIC_LEAVE_SECONDS = 3600;
 export const BOT_TOKEN_ERROR = "Бот недоступен. Попробуйте позже.";
 export const SERVER_FALLBACK_NAME = "Discord server";
+export const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+export const DEFAULT_NOTIFY_TEMPLATE = "✅ Выдана роль **{role}**";
 
 export const GITHUB_REPO = "https://github.com/VolRencs/GOPlay.bot";
 

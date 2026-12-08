@@ -2,7 +2,7 @@ import type { Client } from "discord.js";
 import { closeDatabase } from "../db/database.ts";
 import { logger } from "../lib/logger.ts";
 import { flushMetrics, stopMetrics } from "./metrics.ts";
-import { applyLevelUps, flushLevels, stopLevels } from "./levels/index.ts";
+import { applyLevelUps, flushLevels, flushRewards, stopLevels } from "./levels/index.ts";
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { flushLogs } from "./logging/index.ts";
 import { stopEvents } from "./events/index.ts";
@@ -14,7 +14,7 @@ let shuttingDown = false;
 export async function shutdown(client: Client) {
   if (shuttingDown) return;
   shuttingDown = true;
-  stopHeartbeat();
+  await stopHeartbeat();
   stopMetrics();
   stopLevels();
   stopEvents();
@@ -32,6 +32,7 @@ export async function shutdown(client: Client) {
   if (levelUps.length) {
     try { await applyLevelUps(client, levelUps); } catch (error) { logger.warn("[LEVELS] Не удалось обработать повышения при остановке", error); }
   }
+  try { await flushRewards(); } catch (error) { logger.warn("[LEVELS] Не удалось дождаться наград при остановке", error); }
   destroyAllSessions();
   try { await client.destroy(); } catch (error) { logger.warn("[BOT] Ошибка при закрытии клиента", error); }
   closeDatabase();
