@@ -1,4 +1,4 @@
-.user-menu { position: relative; }
+.user-menu, .emoji-picker { position: relative; }
 
 .user-menu-trigger {
   display: flex;
@@ -245,7 +245,6 @@
 
 @keyframes unsaved-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 
-.sidebar-groups { display: grid; gap: .9rem; }
 .mobile-section-picker { display: none; }
 .sidebar-group { display: grid; gap: .2rem; }
 
@@ -917,7 +916,8 @@
 
 .upload-progress small { color: var(--muted); font-size: .78rem; }
 
-.variables-card {
+.variables-card,
+.sidebar-groups {
   display: grid;
   gap: .9rem;
 }
@@ -1730,8 +1730,6 @@
   color: var(--muted);
   font-size: .85rem;
 }
-
-.emoji-picker { position: relative; }
 
 .domain-input-row, .emoji-current {
   display: flex;

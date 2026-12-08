@@ -1,5 +1,7 @@
 import { Events, MessageFlags, type Client, type Interaction } from "discord.js";
-import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventButtonPayloads, eventCounts, eventParticipants, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, parseEventButtons, parseEventEmbed, removeParticipantFromGuild, renderEventButtons, renderEventEmbed, renderableOf, sendReminderDm, transitionDueEvents, updateEventMessage, type EventEmbedPayload, type EventRow } from "../../lib/events.ts";
+import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage } from "../../lib/events/store.ts";
+import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/embed.ts";
+import type { EventEmbedPayload, EventRow } from "../../lib/events/types.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard, isMissingDiscordResource } from "../../lib/errors.ts";

@@ -6,7 +6,8 @@ import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { moderate } from "./moderation/index.ts";
 
 type CommandOption = { name: string; description: string; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
-type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; options?: CommandOption[] };
+type ChannelAction = "purge" | "slowmode" | "lock" | "unlock";
+type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; logType?: string; channelAction?: ChannelAction; options?: CommandOption[] };
 
 const COMMAND_SPECS: CommandSpec[] = [
   { name: "play", description: "Включить музыку с YouTube в голосовом канале", descriptionEn: "Play music from YouTube in a voice channel", options: [{ name: "link", description: "Ссылка YouTube (видео или плейлист)", type: ApplicationCommandOptionType.String, required: true }] },
@@ -17,27 +18,27 @@ const COMMAND_SPECS: CommandSpec[] = [
   { name: "avatar", description: "Показать аватар пользователя", descriptionEn: "Show user's avatar", options: [{ name: "user", description: "Чей аватар (по умолчанию — ваш)", type: ApplicationCommandOptionType.User }] },
   { name: "lvl", description: "Показать уровень участника", descriptionEn: "Show a member's level", options: [{ name: "user", description: "Чей уровень (по умолчанию — вы)", type: ApplicationCommandOptionType.User }] },
   { name: "top", description: "Топ участников сервера по уровню", descriptionEn: "Show the XP leaderboard" },
-  { name: "ban", description: "Забанить пользователя", descriptionEn: "Ban a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "kick", description: "Исключить пользователя с сервера", descriptionEn: "Kick a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: 40320 }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "untimeout", description: "Снять тайм-аут с пользователя", descriptionEn: "Remove timeout", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
+  { name: "ban", description: "Забанить пользователя", descriptionEn: "Ban a user", admin: true, logType: "member_ban", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
+  { name: "kick", description: "Исключить пользователя с сервера", descriptionEn: "Kick a user", admin: true, logType: "member_kick", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
+  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: 40320 }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
+  { name: "untimeout", description: "Снять тайм-аут с пользователя", descriptionEn: "Remove timeout", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "warn", description: "Выдать предупреждение пользователю", descriptionEn: "Warn a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "warnings", description: "Показать предупреждения пользователя", descriptionEn: "Show warnings", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }] },
   { name: "clearwarn", description: "Снять предупреждения: у пользователя или все на сервере", descriptionEn: "Clear warnings", admin: true, options: [{ name: "user", description: "Пользователь, которому снять предупреждения", type: ApplicationCommandOptionType.User }, { name: "all", description: "Снять все предупреждения на сервере", type: ApplicationCommandOptionType.Boolean }] },
-  { name: "purge", description: "Удалить последние сообщения канала", descriptionEn: "Delete recent channel messages", admin: true, options: [{ name: "amount", description: "Количество (1-100)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 1, max_value: 100 }] },
-  { name: "slowmode", description: "Установить медленный режим канала", descriptionEn: "Set channel slowmode", admin: true, options: [{ name: "seconds", description: "Секунды между сообщениями (0 — выключить)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 0, max_value: 21600 }] },
-  { name: "lock", description: "Закрыть канал для отправки сообщений", descriptionEn: "Lock channel", admin: true },
-  { name: "unlock", description: "Открыть канал для отправки сообщений", descriptionEn: "Unlock channel", admin: true },
+  { name: "purge", description: "Удалить последние сообщения канала", descriptionEn: "Delete recent channel messages", admin: true, channelAction: "purge", options: [{ name: "amount", description: "Количество (1-100)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 1, max_value: 100 }] },
+  { name: "slowmode", description: "Установить медленный режим канала", descriptionEn: "Set channel slowmode", admin: true, channelAction: "slowmode", options: [{ name: "seconds", description: "Секунды между сообщениями (0 — выключить)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 0, max_value: 21600 }] },
+  { name: "lock", description: "Закрыть канал для отправки сообщений", descriptionEn: "Lock channel", admin: true, channelAction: "lock" },
+  { name: "unlock", description: "Открыть канал для отправки сообщений", descriptionEn: "Unlock channel", admin: true, channelAction: "unlock" },
 ];
 
-export const commands = COMMAND_SPECS.map(({ admin, descriptionEn, ...command }) => ({
+export const commands = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, ...command }) => ({
   ...command,
   ...(admin ? { default_member_permissions: String(PermissionFlagsBits.Administrator) } : {}),
   description_localizations: { "en-US": descriptionEn, "en-GB": descriptionEn },
 }));
 
 const commandDescriptionsEn = Object.fromEntries(COMMAND_SPECS.map(spec => [spec.name, spec.descriptionEn]));
-const moderationCommands = new Set(COMMAND_SPECS.filter(spec => spec.admin).map(spec => spec.name));
+const commandSpecs = new Map(COMMAND_SPECS.map(spec => [spec.name, spec]));
 
 type CommandHandler = (i: ChatInputCommandInteraction) => Promise<void>;
 
@@ -81,6 +82,7 @@ const handlers: Record<string, CommandHandler> = {
 export async function handleChatCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   const handler = handlers[i.commandName];
   if (handler) { await handler(i); return true; }
-  if (moderationCommands.has(i.commandName)) { await moderate(i); return true; }
+  const spec = commandSpecs.get(i.commandName);
+  if (spec?.admin) { await moderate(i, spec); return true; }
   return false;
 }

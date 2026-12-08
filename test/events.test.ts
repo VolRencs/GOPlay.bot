@@ -3,9 +3,10 @@ import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-events-test-");
 import type { EventInputDto } from "../src/contracts/events.ts";
-const events = await import("../src/lib/events.ts");
-const { parseEventEmbed, parseEventButtons } = events;
-const { insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, transitionDueEvents, renderEventEmbed, renderEventButtons, renderableOf, clampEventInput, updateEventMessage, detachEventMessage } = events;
+const store = await import("../src/lib/events/store.ts");
+const embed = await import("../src/lib/events/embed.ts");
+const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
+const { parseEventEmbed, parseEventButtons, renderEventEmbed, renderEventButtons, renderableOf } = embed;
 
 await seedGuilds(["g1", "g2"]);
 
@@ -226,6 +227,6 @@ test("deleteEvent, updateEventMessage and detachEventMessage", () => {
 test("applyEventRole and sendReminderDm are no-ops without a token", async () => {
   delete process.env.DISCORD_TOKEN;
   const row = insertEvent("g1", baseInput());
-  await events.applyEventRole("g1", "u1", row.event_role_id, true);
-  assert.equal(await events.sendReminderDm("u1", row), false);
+  await applyEventRole("g1", "u1", row.event_role_id, true);
+  assert.equal(await sendReminderDm("u1", row), false);
 });

@@ -9,8 +9,10 @@ import { guildLang } from "#lib/i18n/bot.ts";
 import { eventQueries } from "#db/queries.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
-import { applyEventRole, clampEventInput, deleteEvent, eventButtonPayloads, eventCounts, getEventInGuild, insertEvent, listEvents, parseEventButtons, parseEventEmbed, removeParticipant, renderEventButtons, renderEventEmbed, renderableOf, updateEvent, type EventEmbedPayload, type EventRow, type RenderableEvent, type RenderedEventButton } from "#lib/events.ts";
-import type { EventListDto } from "#contracts/events.ts";
+import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent } from "#lib/events/store.ts";
+import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
+import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
+import type { EventInputDto, EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 
 type EventImageTarget = "thumbnail" | "image";
@@ -22,6 +24,37 @@ function eventImageNames(embedJson: string, guildId: string) {
 
 async function cleanupUnusedEventImages(guildId: string) {
   await cleanupUnusedUploads(eventUploadsDir(guildId), eventQueries.embeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
+}
+
+const statusLabel = (status: string) => eventStatusMetaM[status]?.label.ru ?? status;
+
+function auditView(event: EventRow | EventInputDto) {
+  if ("scheduled_at" in event) return {
+    "Время": formatTime(event.scheduled_at),
+    "Канал": channelRef(event.channel_id),
+    "Статус": statusLabel(event.status),
+    "Лимит участников": event.max_participants > 0 ? event.max_participants : "без лимита",
+    "Регистрация": Boolean(event.registration_enabled),
+    "Очередь ожидания": Boolean(event.waitlist_enabled),
+    "Роль события": event.event_role_id ? roleRef(event.event_role_id) : null,
+    "Напоминания": safeJson<number[]>(event.reminders_json, []).map(minutes => `${minutes} мин`),
+    "Повтор": stableJson(safeJson<unknown>(event.recurrence_json, {})),
+    "Сообщение": stableJson(parseEventEmbed(event.embed_json)),
+    "Кнопки": stableJson(parseEventButtons(event.buttons_json)),
+  };
+  return {
+    "Время": formatTime(event.scheduledAt),
+    "Канал": channelRef(event.channelId),
+    "Статус": statusLabel(event.status),
+    "Лимит участников": event.maxParticipants > 0 ? event.maxParticipants : "без лимита",
+    "Регистрация": event.registrationEnabled,
+    "Очередь ожидания": event.waitlistEnabled,
+    "Роль события": event.eventRoleId ? roleRef(event.eventRoleId) : null,
+    "Напоминания": event.reminders.map(minutes => `${minutes} мин`),
+    "Повтор": stableJson(event.recurrence),
+    "Сообщение": stableJson(event.embed),
+    "Кнопки": stableJson(event.buttons),
+  };
 }
 
 type SendResult = { id: string } | { status: number };
@@ -136,34 +169,9 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   after(() => cleanupUnusedEventImages(guildId));
   const title = embed.title ?? "без названия";
   if (current) {
-    const statusLabel = (status: string) => eventStatusMetaM[status]?.label.ru ?? status;
     recordDashboardDiff(guildId, user, AUDIT_SECTION.events, `Событие «${title}»: `,
-      {
-        "Время": formatTime(current.scheduled_at),
-        "Канал": channelRef(current.channel_id),
-        "Статус": statusLabel(current.status),
-        "Лимит участников": current.max_participants > 0 ? current.max_participants : "без лимита",
-        "Регистрация": Boolean(current.registration_enabled),
-        "Очередь ожидания": Boolean(current.waitlist_enabled),
-        "Роль события": current.event_role_id ? roleRef(current.event_role_id) : null,
-        "Напоминания": safeJson<number[]>(current.reminders_json, []).map(minutes => `${minutes} мин`),
-        "Повтор": stableJson(safeJson<unknown>(current.recurrence_json, {})),
-        "Сообщение": stableJson(parseEventEmbed(current.embed_json)),
-        "Кнопки": stableJson(parseEventButtons(current.buttons_json)),
-      },
-      {
-        "Время": formatTime(input.scheduledAt),
-        "Канал": channelRef(input.channelId),
-        "Статус": statusLabel(input.status),
-        "Лимит участников": input.maxParticipants > 0 ? input.maxParticipants : "без лимита",
-        "Регистрация": input.registrationEnabled,
-        "Очередь ожидания": input.waitlistEnabled,
-        "Роль события": input.eventRoleId ? roleRef(input.eventRoleId) : null,
-        "Напоминания": input.reminders.map(minutes => `${minutes} мин`),
-        "Повтор": stableJson(input.recurrence),
-        "Сообщение": stableJson(input.embed),
-        "Кнопки": stableJson(input.buttons),
-      },
+      auditView(current),
+      auditView(input),
       { "Повтор": "изменён", "Сообщение": "изменено", "Кнопки": "изменены" });
   } else {
     recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Создано событие «${title}»`);

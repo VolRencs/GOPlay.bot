@@ -1,7 +1,7 @@
 import { AuditLogEvent, Events, type Client, type GuildBasedChannel, type Message } from "discord.js";
 import { stmt } from "../../db/statements.ts";
 import { withTransaction } from "../../db/database.ts";
-import { detachEventMessage } from "../../lib/events.ts";
+import { detachEventMessage } from "../../lib/events/store.ts";
 import { forgetMessage, messageContent, rememberMessage } from "../../db/message-cache.ts";
 import { guard } from "../../lib/errors.ts";
 import { recordPunishmentAndOffer } from "../moderation/index.ts";

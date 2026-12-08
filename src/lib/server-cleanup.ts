@@ -2,7 +2,7 @@ import { withTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
 import { forgetGuildMessages } from "../db/message-cache.ts";
 import { clearWarns } from "./warns.ts";
-import { deleteEventsByGuild } from "./events.ts";
+import { deleteEventsByGuild } from "./events/store.ts";
 import { invalidateMusicSettings } from "./music-settings.ts";
 import type { CleanupTarget } from "./labels.ts";
 

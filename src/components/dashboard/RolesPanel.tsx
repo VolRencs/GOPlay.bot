@@ -93,28 +93,28 @@ export function RoleSettings() {
 
   const updateOption = (index: number, change: Partial<PanelOptionInput>) => setOptions(options.with(index, { ...options[index]!, ...change }));
 
+  type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: typeof style; limit: number; mode: string; notify: boolean; template: string };
+  const applyDraft = (draft: PanelDraft) => {
+    setPanelId(draft.panelId);
+    setSendingId(draft.sendingId);
+    setOptions(draft.options);
+    setStyle(draft.style);
+    setLimit(draft.limit);
+    setMode(draft.mode);
+    setNotify(draft.notify);
+    setTemplate(draft.template);
+  };
+
   function edit(panel: SavedRolePanel) {
-    setPanelId(panel.id);
     const matched = sendings.find(s => s.channelId === panel.channelId && s.messageId === panel.messageId);
-    setSendingId(matched ? String(matched.id) : "");
-    setOptions(panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor ?? "primary" })) : [defaultPanelOption]);
-    setStyle(panel.style);
-    setLimit(panel.roleLimit);
-    setMode(panel.roleMode);
-    setNotify(panel.notifyEnabled);
-    setTemplate(panel.notifyTemplate);
-    setSavedSnapshot(snapshot(panel.id, matched ? String(matched.id) : "", panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor ?? "primary" })) : [defaultPanelOption], panel.style, panel.roleLimit, panel.roleMode, panel.notifyEnabled, panel.notifyTemplate));
+    const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor ?? "primary" })) : [defaultPanelOption];
+    const nextSending = matched ? String(matched.id) : "";
+    applyDraft({ panelId: panel.id, sendingId: nextSending, options: nextOptions, style: panel.style, limit: panel.roleLimit, mode: panel.roleMode, notify: panel.notifyEnabled, template: panel.notifyTemplate });
+    setSavedSnapshot(snapshot(panel.id, nextSending, nextOptions, panel.style, panel.roleLimit, panel.roleMode, panel.notifyEnabled, panel.notifyTemplate));
   }
 
   function reset() {
-    setPanelId(undefined);
-    setSendingId("");
-    setOptions([defaultPanelOption]);
-    setStyle("buttons");
-    setLimit(0);
-    setMode("toggle");
-    setNotify(true);
-    setTemplate(DEFAULT_NOTIFY_TEMPLATE);
+    applyDraft({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
     setSavedSnapshot(snapshot());
   }
 
@@ -124,14 +124,7 @@ export function RoleSettings() {
         panel?: number; sending: string; opts: PanelOptionInput[]; panelStyle: typeof style;
         roleLimit: number; roleMode: string; notifyEnabled: boolean; notifyTemplate: string;
       };
-      setPanelId(saved.panel);
-      setSendingId(saved.sending);
-      setOptions(saved.opts);
-      setStyle(saved.panelStyle);
-      setLimit(saved.roleLimit);
-      setMode(saved.roleMode);
-      setNotify(saved.notifyEnabled);
-      setTemplate(saved.notifyTemplate);
+      applyDraft({ panelId: saved.panel, sendingId: saved.sending, options: saved.opts, style: saved.panelStyle, limit: saved.roleLimit, mode: saved.roleMode, notify: saved.notifyEnabled, template: saved.notifyTemplate });
     } catch { reset(); }
   }
 

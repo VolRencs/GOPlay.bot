@@ -15,6 +15,16 @@ import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-reso
 
 const isButtonStyle = (value: unknown): value is ButtonStyleName => typeof value === "string" && Object.hasOwn(BUTTON_STYLE_IDS, value);
 
+const panelAuditView = (title: string, roleIds: readonly string[], style: string, limit: number, mode: string, notify: boolean, template: string | null) => ({
+  "Название": title,
+  "Роли": roleIds.map(roleRef),
+  "Стиль": roleStyleLabels[style] ?? style,
+  "Лимит ролей": limit > 0 ? limit : "без лимита",
+  "Режим": roleModeLabels[mode] ?? mode,
+  "Уведомления": notify,
+  "Шаблон уведомления": template,
+});
+
 function readOptions(value: RolePanelInput) {
   const valid = (raw: { roleId: string; label?: string; emoji?: string; buttonColor?: string }[]) => {
     const seen = new Set<string>();
@@ -160,24 +170,8 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const styleLabel = roleStyleLabels[style] ?? style;
   if (beforePanel) {
     recordDashboardDiff(guildId, user, AUDIT_SECTION.roles, `Панель «${embed.name}»: `,
-      {
-        "Название": beforePanel.title,
-        "Роли": beforeRoleIds.map(roleRef),
-        "Стиль": roleStyleLabels[beforePanel.style] ?? beforePanel.style,
-        "Лимит ролей": beforePanel.role_limit > 0 ? beforePanel.role_limit : "без лимита",
-        "Режим": roleModeLabels[beforePanel.role_mode] ?? beforePanel.role_mode,
-        "Уведомления": Boolean(beforePanel.notify_enabled),
-        "Шаблон уведомления": beforePanel.notify_template,
-      },
-      {
-        "Название": embed.name,
-        "Роли": options.map(o => roleRef(o.roleId)),
-        "Стиль": styleLabel,
-        "Лимит ролей": roleLimit > 0 ? roleLimit : "без лимита",
-        "Режим": roleModeLabels[roleMode] ?? roleMode,
-        "Уведомления": Boolean(value.notifyEnabled),
-        "Шаблон уведомления": template,
-      });
+      panelAuditView(beforePanel.title, beforeRoleIds, beforePanel.style, beforePanel.role_limit, beforePanel.role_mode, Boolean(beforePanel.notify_enabled), beforePanel.notify_template),
+      panelAuditView(embed.name, options.map(o => o.roleId), style, roleLimit, roleMode, Boolean(value.notifyEnabled), template));
   } else {
     recordDashboardChange(guildId, user, AUDIT_SECTION.roles, `Создана панель «${embed.name}» · ${options.length} ${styleLabel}`);
   }

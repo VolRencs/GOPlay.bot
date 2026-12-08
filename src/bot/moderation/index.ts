@@ -31,8 +31,8 @@ export function recordPunishmentAndOffer(client: Client, input: PunishmentInput)
   if (!appealType) return;
   void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
 }
-const logTypes: Record<string, string> = { ban: "member_ban", kick: "member_kick", timeout: "member_timeout", untimeout: "member_timeout" };
-export async function moderate(i: ChatInputCommandInteraction) {
+type ModerationSpec = { logType?: string; channelAction?: "purge" | "slowmode" | "lock" | "unlock" };
+export async function moderate(i: ChatInputCommandInteraction, spec: ModerationSpec) {
   const t = guildTr(trModeration, i.guildId ?? "");
   const tLog = guildTr(logTr, i.guildId ?? "");
   if (!i.guild || !i.member) return void i.reply({ content: t("notGuild"), flags: MessageFlags.Ephemeral }).catch(() => null);
@@ -46,7 +46,7 @@ export async function moderate(i: ChatInputCommandInteraction) {
   }
   try {
     if (command === "clearwarn") return clearWarnsCommand(i);
-    if (["purge", "slowmode", "lock", "unlock"].includes(command)) return channelAction(i);
+    if (spec.channelAction) return channelAction(i, spec.channelAction);
     const user = i.options.getUser("user", true);
     const reason = i.options.getString("reason") ?? t("noReason");
     if (command === "warnings") {
@@ -62,7 +62,7 @@ export async function moderate(i: ChatInputCommandInteraction) {
       logAction({ guildId: i.guildId!, type: "member_warn", targetId: user.id, moderatorId: i.user.id, details: reason });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }
-    const logType = logTypes[command];
+    const logType = spec.logType;
     try {
       const target = await i.guild.members.fetch(user.id).catch(() => null);
       if (command === "ban") {
@@ -108,12 +108,12 @@ async function clearWarnsCommand(i: ChatInputCommandInteraction) {
   logAction({ guildId: i.guildId!, type: "member_warn_clear", targetId: user?.id ?? "все", moderatorId: i.user.id, details: t("logWarnClear", { n: String(removed) }) + (user ? t("targetUser", { user: user.username }) : t("targetAll")) });
   return i.editReply({ content: t("clearwarnDone", { n: String(removed), target: user ? ` (${user.username})` : t("targetAll") }) });
 }
-async function channelAction(i: ChatInputCommandInteraction) {
+async function channelAction(i: ChatInputCommandInteraction, action: NonNullable<ModerationSpec["channelAction"]>) {
   const t = guildTr(trModeration, i.guildId ?? "");
   const channel = i.channel;
   if (!channel || channel.type !== ChannelType.GuildText) return i.editReply({ content: t("needTextChannel") });
   const text = channel as TextChannel;
-  if (i.commandName === "purge") {
+  if (action === "purge") {
     const amount = i.options.getInteger("amount", true);
     const messages = await text.messages.fetch({ limit: amount });
     const recent = messages.filter(m => Date.now() - m.createdTimestamp < 14 * DAY_MS);
@@ -121,9 +121,9 @@ async function channelAction(i: ChatInputCommandInteraction) {
     logAction({ guildId: i.guildId!, type: "message_purge", targetId: text.id, moderatorId: i.user.id, details: t("logPurge", { n: String(recent.size) }) });
     return i.editReply({ content: t("purgeDone",{n:String(recent.size)}) });
   }
-  if (i.commandName === "slowmode") await text.setRateLimitPerUser(i.options.getInteger("seconds", true));
-  if (i.commandName === "lock") await text.permissionOverwrites.edit(i.guild!.roles.everyone, { SendMessages: false });
-  if (i.commandName === "unlock") await text.permissionOverwrites.edit(i.guild!.roles.everyone, { SendMessages: null });
+  if (action === "slowmode") await text.setRateLimitPerUser(i.options.getInteger("seconds", true));
+  if (action === "lock") await text.permissionOverwrites.edit(i.guild!.roles.everyone, { SendMessages: false });
+  if (action === "unlock") await text.permissionOverwrites.edit(i.guild!.roles.everyone, { SendMessages: null });
   return i.editReply(t("channelUpdated"));
 }
 
