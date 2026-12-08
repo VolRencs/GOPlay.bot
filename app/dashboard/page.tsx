@@ -8,6 +8,8 @@ import { DiscordRateLimitError, configuredGuilds, resolveSession, type Dashboard
 import { discordInviteUrl } from "#lib/constants.ts";
 import { guildIconUrl } from "#lib/format.ts";
 
+export const dynamic = "force-dynamic";
+
 export default async function Dashboard() {
   const resolved = await resolveSession().catch(() => null);
   if (!resolved) redirect("/login");

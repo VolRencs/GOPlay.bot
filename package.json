@@ -9,7 +9,7 @@
     "#components/*": "./src/components/*",
     "#contracts/*": "./src/contracts/*"
   },
-  "packageManager": "pnpm@12.27.0+sha512.49a274cf0cd4b3674b4f03c089f686cd7437083d35f4393146f9262c1b3bb7cede18743b849b4d28c48b693952597e8f59da02115c53142b691e38e852088d05",
+  "packageManager": "pnpm@12.28.0+sha512.1dbe73bc3b975a92803cb58b5e65e761ac22e60990e6bc5b5d89b73df616eec74aaee5f83290ddd628fec2988fe869fbfb88117f68a2c86c5d125bdab7321369",
   "engines": {
     "node": ">=26.13.1 <27"
   },
@@ -25,11 +25,11 @@
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "discord.js": "^14.28.1",
     "goemoji": "^0.3.1",
     "lucide-react": "^1.88.0",
-    "next": "^16.5.0",
+    "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "welcome-render": "https://github.com/VolRencs/welcome-render/releases/download/v0.3.0/welcome-render-0.3.0.tgz",

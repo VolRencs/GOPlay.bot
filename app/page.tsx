@@ -4,6 +4,8 @@ import { SiteHeader } from "#components/site-header.tsx";
 import { accountAccess } from "#lib/access.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
 
+export const dynamic = "force-dynamic";
+
 const features = [
   [Sparkles, "Приветствия", "Текст, изображения и шаблоны для новых участников."],
   [ShieldCheck, "Защита", "Настраиваемые правила против спама, ссылок и флуда."],

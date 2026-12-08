@@ -4,6 +4,8 @@ import { PageHeader } from "#components/page-header.tsx";
 import { AdminPanel } from "#components/admin-panel.tsx";
 import { accountAccess } from "#lib/access.ts";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminPage() {
   const access = await accountAccess();
   if (!access.authenticated) redirect("/login");
