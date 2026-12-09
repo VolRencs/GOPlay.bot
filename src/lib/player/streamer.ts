@@ -26,7 +26,6 @@ export function ffmpegArgs(mediaUrl: string, offsetSec: number, headers?: Record
   return [
     "-hide_banner", "-loglevel", "error", "-nostdin",
     "-fflags", "nobuffer", "-analyzeduration", "0", "-probesize", "512k",
-    "-thread_queue_size", "1024",
     ...(offsetSec > 0 ? ["-ss", String(offsetSec)] : []),
     ...(userAgent ? ["-user_agent", userAgent] : []),
     ...(headerLines ? ["-headers", headerLines] : []),
