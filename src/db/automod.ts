@@ -21,12 +21,10 @@ type RuleRow = {
 
 type SettingsRow = {
   guild_id: string;
-  enabled: number;
   exempt_role_ids_json: string;
   exempt_channel_ids_json: string;
   trap_channel_id: string | null;
   alert_channel_id: string | null;
-  exempt_moderators: number;
   updated_at: number;
 };
 
@@ -51,15 +49,13 @@ const ruleGet = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE g
 const ruleByExternal = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND external_id=? LIMIT 1`);
 const settingsGet = read<SettingsRow>("SELECT * FROM guild_security_settings WHERE guild_id=? LIMIT 1");
 const settingsUpsert = write(`
-INSERT INTO guild_security_settings(guild_id,enabled,exempt_role_ids_json,exempt_channel_ids_json,trap_channel_id,alert_channel_id,exempt_moderators,updated_at)
-VALUES(?,?,?,?,?,?,?,?)
+INSERT INTO guild_security_settings(guild_id,exempt_role_ids_json,exempt_channel_ids_json,trap_channel_id,alert_channel_id,updated_at)
+VALUES(?,?,?,?,?,?)
 ON CONFLICT(guild_id) DO UPDATE SET
-  enabled=excluded.enabled,
   exempt_role_ids_json=excluded.exempt_role_ids_json,
   exempt_channel_ids_json=excluded.exempt_channel_ids_json,
   trap_channel_id=excluded.trap_channel_id,
   alert_channel_id=excluded.alert_channel_id,
-  exempt_moderators=excluded.exempt_moderators,
   updated_at=excluded.updated_at
 `);
 const ruleUpsert = write(`
@@ -91,12 +87,10 @@ const eventsPrune = write("DELETE FROM automod_events WHERE created_at < ?");
 function parseSettings(row: SettingsRow | undefined): AutomodSettings {
   if (!row) return defaultSettings();
   const parsed = parseSettingsInput({
-    enabled: Boolean(row.enabled),
     exemptRoleIds: safeJson<unknown>(row.exempt_role_ids_json, []),
     exemptChannelIds: safeJson<unknown>(row.exempt_channel_ids_json, []),
     trapChannelId: row.trap_channel_id,
     alertChannelId: row.alert_channel_id,
-    exemptModerators: Boolean(row.exempt_moderators),
   });
   if (!parsed.ok) {
     logger.warn("[AUTOMOD] Некорректные общие настройки, использую дефолт", parsed.error);
@@ -140,12 +134,10 @@ export function getAutomodSettings(guildId: string): AutomodSettings {
 export function saveAutomodSettings(guildId: string, settings: AutomodSettings): void {
   settingsUpsert.run(
     guildId,
-    settings.enabled ? 1 : 0,
     JSON.stringify(settings.exemptRoleIds),
     JSON.stringify(settings.exemptChannelIds),
     settings.trapChannelId,
     settings.alertChannelId,
-    settings.exemptModerators ? 1 : 0,
     Date.now(),
   );
 }

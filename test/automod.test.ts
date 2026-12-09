@@ -73,6 +73,12 @@ test("caps and links evaluators", () => {
   assert.equal(RULES.links.evaluate!({ ...invites, allowInviteCodes: ["abc"] }, features("discord.gg/abc")), null);
   assert.equal(RULES.links.evaluate!({ ...blockAll, blockInvites: false }, features("https://discord.gg/abc")), null);
   assert.ok(RULES.links.evaluate!({ ...blockAll, blockInvites: false }, features("https://evil.test")));
+  const invitesOnly = { ...blockAll, blockLinks: false, blockInvites: true };
+  assert.equal(RULES.links.evaluate!(invitesOnly, features("https://example.com")), null);
+  assert.ok(RULES.links.evaluate!(invitesOnly, features("https://discord.gg/abc")));
+  const linksOnly = { ...blockAll, blockLinks: true, blockInvites: false };
+  assert.ok(RULES.links.evaluate!(linksOnly, features("https://example.com")));
+  assert.equal(RULES.links.evaluate!(linksOnly, features("https://discord.gg/abc")), null);
 });
 
 test("channel policy and attachments evaluators", () => {
@@ -126,15 +132,15 @@ test("rules: channel ids and describe", () => {
 
 test("native: payloads and comparison", () => {
   const presets = { ...defaultRule("presets"), enabled: true, punishment: "timeout" as const } as Rule;
-  const presetPayload = buildNativePayload(presets, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: "123456789012345", exemptModerators: true }, "blocked");
+  const presetPayload = buildNativePayload(presets, { exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: "123456789012345" }, "blocked");
   assert.equal(presetPayload.trigger_type, NATIVE_TRIGGER.preset);
   assert.ok(presetPayload.actions.some(action => action.type === NATIVE_ACTION.block));
   assert.equal(presetPayload.actions.some(action => action.type === NATIVE_ACTION.timeout), false);
   const mentions = { ...defaultRule("mentions"), enabled: true, punishment: "timeout" as const } as Rule;
-  const mentionPayload = buildNativePayload(mentions, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null, exemptModerators: true }, "blocked");
+  const mentionPayload = buildNativePayload(mentions, { exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null }, "blocked");
   assert.ok(mentionPayload.actions.some(action => action.type === NATIVE_ACTION.timeout));
   const profile = { ...defaultRule("profiles"), enabled: true } as Rule;
-  const profilePayload = buildNativePayload(profile, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null, exemptModerators: true }, "blocked");
+  const profilePayload = buildNativePayload(profile, { exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null }, "blocked");
   assert.ok(profilePayload.actions.some(action => action.type === NATIVE_ACTION.blockInteraction));
   assert.ok(sameNativePayload(presetPayload, { ...presetPayload, exempt_roles: [], actions: [...presetPayload.actions].reverse() }));
   assert.equal(nativeKindFromName("GoPlay AutoMod: keywords"), "keywords");

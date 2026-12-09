@@ -6,14 +6,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { addMetric } from "../metrics.ts";
 import { time } from "../../lib/perf.ts";
-import { clearBotAction, logAction, markBotAction } from "../logging/index.ts";
+import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
 import { offerAppeal } from "../appeals/index.ts";
 import { appealPunishmentTypes } from "../../lib/appeals.ts";
 import { clearWarns } from "../../lib/warns.ts";
 import { DAY_MS } from "../../lib/constants.ts";
 import { guildTr } from "../../lib/i18n/bot.ts";
 import { trModeration } from "../../lib/i18n/bot/moderation.ts";
-import { logTr } from "../../lib/i18n/bot/logs.ts";
+import type { LogType } from "../../lib/logging/registry.ts";
 function canTarget(actor: GuildMember, target: GuildMember) { return actor.id !== target.id && actor.roles.highest.position > target.roles.highest.position && target.manageable; }
 type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string; moderatorId: string | null };
 export function recordPunishment(input: PunishmentInput): number | null {
@@ -54,10 +54,9 @@ export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentIn
     return null;
   }
 }
-type ModerationSpec = { logType?: string; channelAction?: "purge" | "slowmode" | "lock" | "unlock" };
+type ModerationSpec = { logType?: LogType; channelAction?: "purge" | "slowmode" | "lock" | "unlock" };
 export async function moderate(i: ChatInputCommandInteraction, spec: ModerationSpec) {
   const t = guildTr(trModeration, i.guildId ?? "");
-  const tLog = guildTr(logTr, i.guildId ?? "");
   if (!i.guild || !i.member) return void i.reply({ content: t("notGuild"), flags: MessageFlags.Ephemeral }).catch(() => null);
   if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) return void i.reply({ content: t("noPermsSelf"), flags: MessageFlags.Ephemeral }).catch(() => null);
   const command = i.commandName;
@@ -82,7 +81,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     }
     if (command === "warn") {
       recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason, moderatorId: i.user.id });
-      logAction({ guildId: i.guildId!, type: "member_warn", targetId: user.id, moderatorId: i.user.id, details: reason });
+      emitLog({ type: "member_warn", guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now() });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }
     const logType = spec.logType;
@@ -109,7 +108,14 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
       throw error;
     }
     recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason, moderatorId: i.user.id });
-    if (logType) logAction({ guildId: i.guildId!, type: logType, targetId: user.id, moderatorId: i.user.id, details: command === "timeout" ? t("logTimeout", { min: String(i.options.getInteger("minutes") ?? 10), reason }) : tLog("reason", { reason }) });
+    if (logType) {
+      const timeout = command === "timeout"
+        ? { timeoutSeconds: Math.max(1, (i.options.getInteger("minutes") ?? 10) * 60) }
+        : command === "untimeout"
+          ? { timeoutSeconds: 0, expiresAt: null }
+          : {};
+      emitLog({ type: logType, guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now(), ...timeout, ...(command === "timeout" ? { expiresAt: Date.now() + Math.max(1, (i.options.getInteger("minutes") ?? 10) * 60) * 1000 } : {}) });
+    }
     return i.editReply(`✅ ${command}: ${user.username}`);
   } catch (error) {
     logger.warn("Команда модерации не выполнена:", i.commandName, i.guildId, error);
@@ -128,7 +134,7 @@ async function clearWarnsCommand(i: ChatInputCommandInteraction) {
   }
   const removed = clearWarns(i.guildId!, user?.id ?? null);
   if (!removed) return i.editReply({ content: user ? t("clearwarnNoneUser",{user:user.username}) : t("warnListEmpty") });
-  logAction({ guildId: i.guildId!, type: "member_warn_clear", targetId: user?.id ?? "все", moderatorId: i.user.id, details: t("logWarnClear", { n: String(removed) }) + (user ? t("targetUser", { user: user.username }) : t("targetAll")) });
+  emitLog({ type: "member_warn_clear", guildId: i.guildId!, targetId: user?.id ?? null, targetName: user?.username ?? null, targetAvatar: user?.displayAvatarURL({ size: 64 }) ?? null, all: !user, count: removed, actorId: i.user.id, at: Date.now() });
   return i.editReply({ content: t("clearwarnDone", { n: String(removed), target: user ? ` (${user.username})` : t("targetAll") }) });
 }
 async function channelAction(i: ChatInputCommandInteraction, action: NonNullable<ModerationSpec["channelAction"]>) {
@@ -141,7 +147,7 @@ async function channelAction(i: ChatInputCommandInteraction, action: NonNullable
     const messages = await text.messages.fetch({ limit: amount });
     const recent = messages.filter(m => Date.now() - m.createdTimestamp < 14 * DAY_MS);
     await text.bulkDelete(recent, true);
-    logAction({ guildId: i.guildId!, type: "message_purge", targetId: text.id, moderatorId: i.user.id, details: t("logPurge", { n: String(recent.size) }) });
+    emitLog({ type: "message_purge", guildId: i.guildId!, targetIsChannel: true, targetId: text.id, channelId: text.id, channelName: text.name, actorId: i.user.id, count: recent.size, at: Date.now() });
     return i.editReply({ content: t("purgeDone",{n:String(recent.size)}) });
   }
   if (action === "slowmode") await text.setRateLimitPerUser(i.options.getInteger("seconds", true));

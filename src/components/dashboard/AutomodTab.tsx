@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, PUNISHMENT_LABELS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodEvent, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
+import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, PUNISHMENT_LABELS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
 import { STARTER_WORDS } from "#lib/automod/starter-words.ts";
 import { MAX_TIMEOUT_SECONDS } from "#lib/constants.ts";
 import { stableJson } from "#lib/json.ts";
@@ -38,7 +38,13 @@ function summaryOf(rule: Rule): string {
   if (rule.kind === "flood") return `${Number(config.messages ?? 5)} сообщ. / ${Number(config.windowSeconds ?? 10)} сек · ${punishmentLabel(rule)}`;
   if (rule.kind === "caps") return `≥ ${Number(config.minLetters ?? 10)} букв, ${Number(config.percent ?? 70)}% заглавных · ${punishmentLabel(rule)}`;
   if (rule.kind === "emoji") return `> ${Number(config.maxPerMessage ?? 8)} эмодзи · ${punishmentLabel(rule)}`;
-  if (rule.kind === "links") return `${LINK_MODE_LABELS[(config.mode ?? "block_all") as keyof typeof LINK_MODE_LABELS].ru}${config.blockInvites === false ? "" : " + инвайты"} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "links") {
+    const mode = LINK_MODE_LABELS[(config.mode ?? "block_all") as keyof typeof LINK_MODE_LABELS].ru;
+    const blocksLinks = config.blockLinks !== false;
+    const blocksInvites = config.blockInvites !== false;
+    const what = !blocksLinks ? "Только инвайты" : !blocksInvites ? mode : `${mode} + инвайты`;
+    return `${what} · ${punishmentLabel(rule)}`;
+  }
   if (rule.kind === "channelPolicy") return `Каналов: ${list("linkOnly").length + list("mediaOnly").length} · ${punishmentLabel(rule)}`;
   return `Расширений: ${list("extensions").length} · ${punishmentLabel(rule)}`;
 }
@@ -84,7 +90,6 @@ function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: un
       <div className="choice-field field-wide">
         <span className="field-label">{spec.label.ru}</span>
         <CheckList items={channels} selected={Array.isArray(value) ? value as string[] : spec.default} channel onChange={onChange} label={spec.label.ru}/>
-        {spec.hint && <span className="hint">{spec.hint.ru}</span>}
       </div>
     );
   }
@@ -93,7 +98,7 @@ function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: un
     <label className="field-wide">
       {spec.label.ru}
       <textarea rows={2} value={list.join("\n")} placeholder={spec.placeholder} onChange={event => onChange(event.currentTarget.value.split("\n"))}/>
-      <span className="hint">{spec.hint?.ru ?? "По одному в строке."} {list.filter(Boolean).length}/{spec.maxItems}</span>
+      <span className="hint">{list.filter(Boolean).length}/{spec.maxItems}</span>
     </label>
   );
 }
@@ -124,7 +129,6 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
       <div className="automod-editor-head">
         <div>
           <h2>{def.title.ru}</h2>
-          <p className="muted">{def.description.ru}</p>
         </div>
         <div className="rule-head-actions">
           <SyncBadge rule={rule}/>
@@ -134,18 +138,18 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
           </label>
         </div>
       </div>
-      <div className="automod-editor-body">
-        <div className="rule-config">
-          {def.fields.length === 0 && <p className="hint field-wide">Дополнительных параметров нет — правило работает на стороне Discord.</p>}
-          {def.fields.map(field => <Field key={field.key} spec={field} value={config[field.key]} channels={channels} onChange={value => setConfig(field.key, value)}/>)}
-          {(rule.kind === "keywords" || rule.kind === "profiles") && (
-            <div className="row-actions field-wide">
-              <button type="button" className="btn secondary small" onClick={() => addStarter("ru")}>Добавить RU-список</button>
-              <button type="button" className="btn secondary small" onClick={() => addStarter("en")}>Добавить EN-список</button>
-            </div>
-          )}
-          {rule.engine === "discord" && rule.syncState === "error" && rule.syncError && <p className="hint field-wide">{rule.syncError}</p>}
-        </div>
+      <div className={`automod-editor-body${def.fields.length === 0 ? " is-simple" : ""}`}>
+        {def.fields.length > 0 && (
+          <div className="rule-config">
+            {def.fields.filter(field => !field.showWhen || field.showWhen(config)).map(field => <Field key={field.key} spec={field} value={config[field.key]} channels={channels} onChange={value => setConfig(field.key, value)}/>)}
+            {(rule.kind === "keywords" || rule.kind === "profiles") && (
+              <div className="row-actions field-wide">
+                <button type="button" className="btn secondary small" onClick={() => addStarter("ru")}>Добавить RU-список</button>
+                <button type="button" className="btn secondary small" onClick={() => addStarter("en")}>Добавить EN-список</button>
+              </div>
+            )}
+          </div>
+        )}
         <aside className="punishment-box">
           <span className="field-label">Наказание</span>
           <label>
@@ -158,34 +162,10 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
           {rule.punishment === "timeout" && def.supportsEscalation && (
             <label className="check-row"><input type="checkbox" checked={rule.escalation} onChange={event => onChange({ ...rule, escalation: event.currentTarget.checked })}/> Усиливать при повторах</label>
           )}
-          {rule.engine === "discord" && rule.punishment === "timeout" && !["keywords", "mentions"].includes(rule.kind) && <span className="hint">Тайм-аут применит бот после блокировки.</span>}
         </aside>
       </div>
+      {rule.engine === "discord" && rule.syncState === "error" && rule.syncError && <p className="hint">{rule.syncError}</p>}
     </article>
-  );
-}
-
-function EventsCard({ events }: { events: AutomodEvent[] }) {
-  return (
-    <details className="card settings-card automod-details">
-      <summary>Последние срабатывания</summary>
-      {events.length ? (
-        <div className="automod-events">
-          {events.slice(0, 10).map(event => {
-            const title = event.ruleKind === "trap" ? "Trap-канал" : event.ruleKind in RULES ? RULES[event.ruleKind as RuleKind].title.ru : event.ruleKind;
-            const action = event.action === "none" ? "блокировка" : PUNISHMENT_LABELS[event.action as Punishment]?.ru ?? event.action;
-            return (
-              <div className="automod-event" key={event.id}>
-                <span>{new Date(event.createdAt).toLocaleString("ru-RU")}</span>
-                <strong>{title}</strong>
-                <span>{action}</span>
-                <span className="muted">{event.channelId ? `#${event.channelId}` : "—"} · {event.userId}</span>
-              </div>
-            );
-          })}
-        </div>
-      ) : <p className="muted">Срабатываний пока не было.</p>}
-    </details>
   );
 }
 
@@ -193,7 +173,6 @@ export function AutomodTab() {
   const { guildId, resources, notify, fail } = useDashboard();
   const [settings, setSettings] = useState<AutomodSettings>(defaultSettings);
   const [rules, setRules] = useState<Record<string, Rule>>({});
-  const [events, setEvents] = useState<AutomodEvent[]>([]);
   const [savedSettings, setSavedSettings] = useState<AutomodSettings | null>(null);
   const [savedRules, setSavedRules] = useState<Record<string, Rule> | null>(null);
   const [selectedKind, setSelectedKind] = useState<RuleKind>("presets");
@@ -205,7 +184,6 @@ export function AutomodTab() {
       const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
       setRules(next);
       setSettings(data.settings);
-      setEvents(data.events);
       setSavedRules(next);
       setSavedSettings(data.settings);
     },
@@ -273,42 +251,28 @@ export function AutomodTab() {
       <article className="card settings-card">
         <CardHeader
           title="Автомодерация"
-          note={settings.enabled ? `${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}` : "выключена"}
-          muted="Discord AutoMod блокирует до отправки. Бот проверяет ссылки, файлы, стиль и флуд."
+          note={`${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}`}
           action={<SaveButton saving={saving} onClick={() => run(save)} label="Сохранить"/>}/>
-        <div className="automod-toolbar-main">
-          <label className="check-row">
-            <input type="checkbox" checked={settings.enabled} onChange={event => setSettings({ ...settings, enabled: event.currentTarget.checked })}/> Включена
-          </label>
-          <label className="check-row">
-            <input type="checkbox" checked={settings.exemptModerators} onChange={event => setSettings({ ...settings, exemptModerators: event.currentTarget.checked })}/> Не трогать модераторов
-          </label>
-          <span className="hint">Владелец, администраторы и Manage Server исключены всегда.</span>
-        </div>
         <details className="automod-details">
           <summary>Исключения и служебные каналы</summary>
           <div className="automod-global-grid">
             <div>
               <span className="field-label">Роли-исключения</span>
               <CheckList items={roles} selected={settings.exemptRoleIds} onChange={value => setSettings({ ...settings, exemptRoleIds: value })} label="Роли-исключения"/>
-              <span className="hint">До 20 ролей.</span>
             </div>
             <div>
               <span className="field-label">Каналы-исключения</span>
               <CheckList items={channels} selected={settings.exemptChannelIds} onChange={value => setSettings({ ...settings, exemptChannelIds: value })} channel label="Каналы-исключения"/>
-              <span className="hint">До 50 каналов.</span>
             </div>
           </div>
           <div className="automod-global-grid">
             <label>
               Trap-канал
               <Select value={settings.trapChannelId ?? ""} onChange={value => setSettings({ ...settings, trapChannelId: value || null })} ariaLabel="Trap-канал" options={channelOptions(channels, "Не выбран")}/>
-              <span className="hint">Удаляет сообщение, чистит историю за 24 часа и банит.</span>
             </label>
             <label>
               Канал уведомлений AutoMod
               <Select value={settings.alertChannelId ?? ""} onChange={value => setSettings({ ...settings, alertChannelId: value || null })} ariaLabel="Канал уведомлений AutoMod" options={channelOptions(channels, "Не выбран")}/>
-              <span className="hint">Необязательно.</span>
             </label>
           </div>
         </details>
@@ -323,8 +287,6 @@ export function AutomodTab() {
         </aside>
         <RuleEditor rule={selectedRule} channels={channels} onChange={rule => setRules(value => ({ ...value, [rule.kind]: rule }))}/>
       </div>
-
-      <EventsCard events={events}/>
     </section>
   );
 }

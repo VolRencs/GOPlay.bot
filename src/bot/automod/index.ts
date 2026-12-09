@@ -34,6 +34,7 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
   const lang = guildLang(guild.id);
   const t = trFor(automodTr, lang);
   const reason = t("trapReason");
+  markBotAction(guild.id, "message_delete", message.id);
   await message.delete().catch(() => null);
   void purgeUserMessages(guild, message.author.id, 24);
   let banned = false;
@@ -44,7 +45,7 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
   }
   if (banned) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: member.id, type: "ban", reason, moderatorId: "automod" });
   recordIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", detail: t(banned ? "trapDone" : "trapFailed"), countMetric: !banned });
-  logIncident({ guildId: guild.id, userId: member.id, ruleTitle: t("trapTitle"), source: "bot", action: banned ? "ban" : "none", channelId: message.channelId, content: message.content, failed: !banned });
+  logIncident({ guildId: guild.id, userId: member.id, ruleTitle: t("trapTitle"), source: "bot", action: banned ? "ban" : "none", channelId: message.channelId, messageId: message.id, content: message.content, failed: !banned });
 }
 
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
@@ -53,7 +54,6 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   const member = message.member ?? await guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
   const settings = getAutomodSettings(guild.id);
-  if (!settings.enabled) return;
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
   if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`, 30_000)) return;
   if (settings.trapChannelId === message.channelId) return handleTrap(client, message, member);
@@ -121,6 +121,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     source: "bot",
     action: result.applied ? result.action : "none",
     channelId: message.channelId,
+    messageId: message.id,
     content: message.content,
     deleted,
     failed: attemptPunishment && !result.applied,

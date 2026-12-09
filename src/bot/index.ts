@@ -2,12 +2,10 @@ import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "disco
 import { logger } from "../lib/logger.ts";
 import { guard } from "../lib/errors.ts";
 import { count } from "../lib/perf.ts";
-import { guildTr } from "../lib/i18n/bot.ts";
-import { logTr } from "../lib/i18n/bot/logs.ts";
 import { autoroleSettingsFor } from "../lib/autorole.ts";
 import { rememberMessage } from "../db/message-cache.ts";
 import { addMessage, addMetric } from "./metrics.ts";
-import { initLogging, logAction, messageLoggingEnabled } from "./logging/index.ts";
+import { emitLog, initLogging, messageLoggingEnabled } from "./logging/index.ts";
 import { purgeConfigCaches } from "./config-cache.ts";
 import { registerAutomod } from "./automod/index.ts";
 import { registerTempChannels, cleanupTempChannels } from "./tempchannels/index.ts";
@@ -75,7 +73,18 @@ on(client, Events.GuildMemberAdd, "MEMBER_JOIN", member => {
         await member.roles.add(role).catch(error => logger.warn("[AUTOROLE] Не удалось выдать роль", member.guild.id, autoroleRoleId, error));
       });
     }
-    logAction({ guildId: member.guild.id, type: "member_join", targetId: member.id, details: guildTr(logTr, member.guild.id)("joinDetails") });
+    emitLog({
+      type: "member_join",
+      guildId: member.guild.id,
+      targetId: member.id,
+      targetName: member.user.username,
+      targetAvatar: member.user.displayAvatarURL({ size: 64 }),
+      accountCreatedAt: member.user.createdTimestamp,
+      joinedAt: member.joinedTimestamp,
+      memberCount: member.guild.memberCount,
+      roles: [...member.roles.cache].filter(([, role]) => role.name !== "@everyone").map(([id, role]) => ({ id, name: role.name })),
+      at: Date.now(),
+    });
   }
 });
 

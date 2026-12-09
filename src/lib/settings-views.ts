@@ -4,7 +4,7 @@ import { levelRewardsFor, levelSettingsFromRow } from "./levels-store.ts";
 import type { NotifyMode } from "./levels.ts";
 import { toDto as toLevelsDto, type LevelsDto } from "../contracts/levels.ts";
 import { toDto, welcomeDefaults, type WelcomeDto } from "../contracts/welcome.ts";
-import { logKeys, logTitleFor } from "./labels.ts";
+import { LOG_DEFS, LOG_TYPES } from "./logging/registry.ts";
 import { fromDto as fromLoggingDto, type LoggingDto } from "../contracts/logging.ts";
 import { safeJson, stableJson } from "./json.ts";
 import { channelRef, formatLeaveAfter, roleRef } from "./format.ts";
@@ -39,7 +39,7 @@ export const loggingState = loaded(
 
 export const loggingView = (state: LoggingDto) => ({
   "Канал": state.channelId ? channelRef(state.channelId) : null,
-  "Включённые категории": logKeys.filter(key => Boolean(state.categories[key])).map(key => logTitleFor("ru", key)),
+  "Включено": LOG_TYPES.filter(type => state.categories[type]).map(type => LOG_DEFS[type].title.ru),
 });
 
 export const musicState = loaded(guildId => stmt.musicSettings.get(guildId), row => toMusicDto(musicSettingsFromRow(row)), () => toMusicDto(musicSettingsFromRow(undefined)));

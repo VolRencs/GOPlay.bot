@@ -27,7 +27,7 @@ export type BotConfigs = {
   flood: { messages: number; duplicates: number; windowSeconds: number; scope: FloodScope; fuzzy: boolean };
   caps: { minLetters: number; percent: number };
   emoji: { maxPerMessage: number; maxInWindow: number; windowSeconds: number };
-  links: { mode: LinkMode; domains: string[]; blockInvites: boolean; allowInviteCodes: string[]; channels: string[] };
+  links: { blockLinks: boolean; mode: LinkMode; domains: string[]; blockInvites: boolean; allowInviteCodes: string[]; channels: string[] };
   channelPolicy: { linkOnly: string[]; mediaOnly: string[]; media: MediaMode };
   attachments: { extensions: string[]; mimeTypes: string[] };
 };
@@ -54,12 +54,10 @@ export type RuleOf<K extends RuleKind> = {
 export type Rule = { [K in RuleKind]: RuleOf<K> }[RuleKind];
 
 export type AutomodSettings = {
-  enabled: boolean;
   exemptRoleIds: string[];
   exemptChannelIds: string[];
   trapChannelId: string | null;
   alertChannelId: string | null;
-  exemptModerators: boolean;
 };
 
 export type RuleInput = {
@@ -84,7 +82,7 @@ export type AutomodEvent = {
   detail: string | null;
   createdAt: number;
 };
-export type AutomodGet = { settings: AutomodSettings; rules: Rule[]; events: AutomodEvent[] };
+export type AutomodGet = { settings: AutomodSettings; rules: Rule[] };
 
 export const PUNISHMENTS: readonly Punishment[] = ["none", "warn", "timeout", "kick", "ban"];
 export const PRESETS: readonly Preset[] = ["profanity", "sexual", "slurs"];
@@ -116,12 +114,12 @@ export const SCOPE_LABELS: Record<FloodScope, Bi> = {
 };
 
 export type FieldSpec =
-  | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string }
-  | { type: "toggle"; key: string; label: Bi; default: boolean }
-  | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string }
-  | { type: "textList"; key: string; label: Bi; default: string[]; maxItems: number; maxLength: number; normalize?: "domain" | "lower" | "extension" | "mime"; placeholder?: string; hint?: Bi }
-  | { type: "channelList"; key: string; label: Bi; default: string[]; maxItems: number; hint?: Bi }
-  | { type: "presetList"; key: string; label: Bi; default: Preset[] };
+  | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "toggle"; key: string; label: Bi; default: boolean; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "textList"; key: string; label: Bi; default: string[]; maxItems: number; maxLength: number; normalize?: "domain" | "lower" | "extension" | "mime"; placeholder?: string; hint?: Bi; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "channelList"; key: string; label: Bi; default: string[]; maxItems: number; hint?: Bi; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "presetList"; key: string; label: Bi; default: Preset[]; showWhen?: (config: Record<string, unknown>) => boolean };
 
 export type RuleDefinition = {
   kind: RuleKind;
@@ -141,7 +139,7 @@ export type RuleDefinition = {
 
 const int = (key: string, label: Bi, min: number, max: number, value: number, suffix?: string): FieldSpec => ({ type: "int", key, label, min, max, default: value, ...(suffix ? { suffix } : {}) });
 const toggle = (key: string, label: Bi, value: boolean): FieldSpec => ({ type: "toggle", key, label, default: value });
-const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "hint"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
+const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "hint" | "showWhen"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
 const channelList = (key: string, label: Bi, value: string[], maxItems: number, hint?: Bi): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems, ...(hint ? { hint } : {}) });
 const presetList = (key: string, label: Bi, value: Preset[]): FieldSpec => ({ type: "presetList", key, label, default: value });
 
@@ -159,6 +157,7 @@ const evaluateLinks: RuleDefinition["evaluate"] = (config, features) => {
     const blocked = features.invites.find(code => !c.allowInviteCodes.includes(code));
     if (blocked) return { evidence: `Инвайт: ${blocked}` };
   }
+  if (!c.blockLinks) return null;
   const linkHosts = features.hosts.filter(host => !features.inviteHosts.includes(host));
   if (!linkHosts.length) return null;
   const matched = linkHosts.find(host =>
@@ -301,20 +300,22 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     title: { ru: "Ссылки и инвайты", en: "Links and invites" },
     description: { ru: "Домены, поддомены и Discord-инвайты.", en: "Domains, subdomains and Discord invites." },
     fields: [
-      { type: "enum", key: "mode", label: { ru: "Режим ссылок", en: "Link mode" }, values: ["block_all", "allowlist", "blocklist"], labels: LINK_MODE_LABELS, default: "block_all" },
-      textList("domains", { ru: "Домены", en: "Domains" }, [], 1000, 253, { normalize: "domain", placeholder: "example.com", hint: { ru: "Без протокола. Поддомены учитываются автоматически.", en: "No protocol. Subdomains are matched automatically." } }),
-      toggle("blockInvites", { ru: "Блокировать Discord-инвайты", en: "Block Discord invites" }, true),
-      textList("allowInviteCodes", { ru: "Разрешённые коды инвайтов", en: "Allowed invite codes" }, [], 100, 32, { normalize: "lower" }),
-      channelList("channels", { ru: "Каналы, где действует правило", en: "Channels where the rule applies" }, [], 50, { ru: "Пусто — все каналы.", en: "Empty — all channels." }),
+      toggle("blockLinks", { ru: "Обычные ссылки", en: "Regular links" }, true),
+      toggle("blockInvites", { ru: "Инвайты", en: "Invites" }, true),
+      { type: "enum", key: "mode", label: { ru: "Режим ссылок", en: "Link mode" }, values: ["block_all", "allowlist", "blocklist"], labels: LINK_MODE_LABELS, default: "block_all", showWhen: config => config.blockLinks !== false },
+      textList("domains", { ru: "Домены", en: "Domains" }, [], 1000, 253, { normalize: "domain", placeholder: "example.com", showWhen: config => config.blockLinks !== false }),
+      textList("allowInviteCodes", { ru: "Разрешённые коды инвайтов", en: "Allowed invite codes" }, [], 100, 32, { normalize: "lower", showWhen: config => config.blockInvites !== false }),
+      channelList("channels", { ru: "Каналы, где действует правило", en: "Channels where the rule applies" }, [], 50),
     ],
-    defaults: { mode: "block_all", domains: [], blockInvites: true, allowInviteCodes: [], channels: [] },
+    defaults: { blockLinks: true, mode: "block_all", domains: [], blockInvites: true, allowInviteCodes: [], channels: [] },
     defaultPunishment: "warn",
     supportsTimeout: true,
     supportsEscalation: true,
     evaluate: evaluateLinks,
     validate: config => {
       const c = config as BotConfigs["links"];
-      return c.mode !== "block_all" && c.domains.length === 0 ? "Для режима списка добавьте хотя бы один домен." : null;
+      if (!c.blockLinks && !c.blockInvites) return "Выберите хотя бы один тип ссылок.";
+      return c.blockLinks && c.mode !== "block_all" && c.domains.length === 0 ? "Для режима списка добавьте хотя бы один домен." : null;
     },
   },
   channelPolicy: {
@@ -368,7 +369,7 @@ export function ruleTitle(kind: RuleKind, lang: Locale): string {
 }
 
 export function defaultSettings(): AutomodSettings {
-  return { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null, exemptModerators: true };
+  return { exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null };
 }
 
 export function defaultRule(kind: RuleKind): Rule {
@@ -498,10 +499,6 @@ export function parseRuleInput(raw: unknown): ParseResult<RuleInput> {
 export function parseSettingsInput(raw: unknown): ParseResult<AutomodSettings> {
   const object = record(raw);
   if (!object) return fail("Некорректные общие настройки.");
-  const enabled = bool(object.enabled, true);
-  if (enabled === null) return fail("Некорректное состояние автомодерации.");
-  const exemptModerators = bool(object.exemptModerators, true);
-  if (exemptModerators === null) return fail("Некорректная настройка модераторов.");
   const roleIds = object.exemptRoleIds ?? [];
   if (!Array.isArray(roleIds) || roleIds.length > 20 || roleIds.some(value => !isSnowflake(value))) return fail("Не больше 20 корректных ролей-исключений.");
   const channelIds = object.exemptChannelIds ?? [];
@@ -511,12 +508,10 @@ export function parseSettingsInput(raw: unknown): ParseResult<AutomodSettings> {
   return {
     ok: true,
     value: {
-      enabled,
       exemptRoleIds: [...new Set(roleIds as string[])],
       exemptChannelIds: [...new Set(channelIds as string[])],
       trapChannelId: (object.trapChannelId ?? null) as string | null,
       alertChannelId: (object.alertChannelId ?? null) as string | null,
-      exemptModerators,
     },
   };
 }
@@ -543,12 +538,10 @@ export function describeRule(input: Pick<RuleInput, "kind" | "enabled" | "config
 
 export function describeSettings(settings: AutomodSettings): Record<string, unknown> {
   return {
-    "Автомодерация": settings.enabled ? "Включена" : "Выключена",
     "Роли-исключения": settings.exemptRoleIds.map(id => `<@&${id}>`).join(", "),
     "Каналы-исключения": settings.exemptChannelIds.map(channelRef).join(", "),
     "Trap-канал": settings.trapChannelId ? channelRef(settings.trapChannelId) : null,
     "Канал уведомлений": settings.alertChannelId ? channelRef(settings.alertChannelId) : null,
-    "Не трогать модераторов": settings.exemptModerators ? "Да" : "Нет",
   };
 }
 

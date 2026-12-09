@@ -6,7 +6,6 @@ export function isExemptMember(member: GuildMember, settings: AutomodSettings): 
   if (member.id === member.guild.ownerId) return true;
   if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
   if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return true;
-  if (settings.exemptModerators && (member.permissions.has(PermissionFlagsBits.ManageMessages) || member.permissions.has(PermissionFlagsBits.ModerateMembers))) return true;
   return settings.exemptRoleIds.some(roleId => member.roles.cache.has(roleId));
 }
 

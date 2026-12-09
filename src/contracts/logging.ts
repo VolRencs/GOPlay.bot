@@ -1,15 +1,18 @@
-import { logKeys } from "../lib/labels.ts";
+import { LOG_TYPES, defaultLogCategories, type LogType } from "../lib/logging/registry.ts";
 
 export type LoggingDto = {
   channelId: string | null;
-  categories: Record<string, boolean>;
+  categories: Record<LogType, boolean>;
 };
 
 export const loggingDefaults: LoggingDto = {
   channelId: null,
-  categories: Object.fromEntries(logKeys.map(key => [key, true])),
+  categories: defaultLogCategories(),
 };
 
-export function fromDto(dto: Partial<LoggingDto>): LoggingDto {
-  return { channelId: dto.channelId ?? null, categories: { ...loggingDefaults.categories, ...dto.categories } };
+export function fromDto(dto: { channelId?: string | null; categories?: Partial<Record<LogType, boolean>> }): LoggingDto {
+  return {
+    channelId: dto.channelId ?? null,
+    categories: Object.fromEntries(LOG_TYPES.map(type => [type, typeof dto.categories?.[type] === "boolean" ? dto.categories[type] : loggingDefaults.categories[type]])) as Record<LogType, boolean>,
+  };
 }

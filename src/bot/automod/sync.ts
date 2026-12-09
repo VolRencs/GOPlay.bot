@@ -202,7 +202,7 @@ async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): 
     detail: failed ? "Наказание не применено" : rule.punishment !== "none" && !attemptPunishment ? "Повтор в окне" : null,
     countMetric: !result.applied || result.action === "none",
   });
-  logIncident({ guildId: guild.id, userId, ruleTitle: ruleTitle(rule.kind, lang), source: "native", action, channelId, keyword, content, failed });
+  logIncident({ guildId: guild.id, userId, ruleTitle: ruleTitle(rule.kind, lang), source: "native", action, channelId, messageId, keyword, content, failed });
 }
 
 function handleNativeEvent(client: Client, event: AutoModerationActionExecution): void {

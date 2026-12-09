@@ -3,12 +3,10 @@ DROP TABLE IF EXISTS guild_security_settings;
 
 CREATE TABLE guild_security_settings (
   guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
-  enabled INTEGER NOT NULL DEFAULT 1,
   exempt_role_ids_json TEXT NOT NULL DEFAULT '[]',
   exempt_channel_ids_json TEXT NOT NULL DEFAULT '[]',
   trap_channel_id TEXT,
   alert_channel_id TEXT,
-  exempt_moderators INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL
 );
 

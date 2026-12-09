@@ -4,10 +4,11 @@ import { BRAND_COLOR } from "../lib/colors.ts";
 import { roleRef, userRef } from "../lib/format.ts";
 import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { moderate } from "./moderation/index.ts";
+import type { LogType } from "../lib/logging/registry.ts";
 
 type CommandOption = { name: string; description: string; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
 type ChannelAction = "purge" | "slowmode" | "lock" | "unlock";
-type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; logType?: string; channelAction?: ChannelAction; options?: CommandOption[] };
+type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; logType?: LogType; channelAction?: ChannelAction; options?: CommandOption[] };
 
 const COMMAND_SPECS: CommandSpec[] = [
   { name: "play", description: "Включить музыку с YouTube в голосовом канале", descriptionEn: "Play music from YouTube in a voice channel", options: [{ name: "link", description: "Ссылка YouTube (видео или плейлист)", type: ApplicationCommandOptionType.String, required: true }] },

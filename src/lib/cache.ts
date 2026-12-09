@@ -81,5 +81,7 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
       }
       return request;
     },
+    delete(key: K) { entries.delete(key); pending.delete(key); },
+    clear() { entries.clear(); pending.clear(); },
   };
 }

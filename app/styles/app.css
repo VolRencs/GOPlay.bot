@@ -1260,26 +1260,11 @@
   font-weight: 400;
 }
 
-.log-groups {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
-
 .automod-global-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(260px, 340px);
   gap: 1rem;
   align-items: start;
-}
-
-.automod-toolbar-main {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .65rem 1.25rem;
-  align-items: center;
-  margin-top: .7rem;
 }
 
 .automod-workbench {
@@ -1397,6 +1382,10 @@
   border-top: 1px solid var(--line);
 }
 
+.automod-editor-body.is-simple {
+  grid-template-columns: 1fr;
+}
+
 .rule-config > .field-wide {
   grid-column: 1 / -1;
 }
@@ -1473,29 +1462,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-}
-
-.automod-events {
-  display: flex;
-  flex-direction: column;
-  gap: .35rem;
-  margin-top: .75rem;
-}
-
-.automod-event {
-  display: grid;
-  grid-template-columns: 150px minmax(120px, 1fr) 120px minmax(160px, 1fr);
-  gap: .5rem;
-  align-items: center;
-  padding: .45rem .6rem;
-  border: 1px solid var(--glass-line);
-  border-radius: 8px;
-  background: var(--glass-bg);
-  font-size: .8rem;
-}
-
-@media (max-width: 900px) {
-  .automod-event { grid-template-columns: 1fr 1fr; }
 }
 
 .level-card > :not(.section-title) { transition: opacity var(--t); }
@@ -2157,7 +2123,7 @@
   .event-buttons-grid { grid-template-columns: 1fr; }
   .level-sections { grid-template-columns: 1fr; }
   .level-section.level-wide { grid-column: auto; }
-  .log-groups, .stat-cards { grid-template-columns: 1fr 1fr; }
+  .stat-cards { grid-template-columns: 1fr 1fr; }
   .stats-detail-grid { grid-template-columns: 1fr; }
   .music-settings-grid { grid-template-columns: 1fr; }
   .music-section-wide { grid-column: auto; }
@@ -2321,7 +2287,6 @@
   }
   .compact-form-grid label:last-child:nth-child(3) { grid-column: auto; }
   .field-actions { flex-direction: row; }
-  .log-groups { grid-template-columns: 1fr; }
   .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
   .stat-card { padding: .8rem; }
   .stat-card strong { font-size: 1.3rem; }

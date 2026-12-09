@@ -4,11 +4,10 @@ import { PUNISHMENT_LABELS, type AutomodSettings, type Punishment, type Rule } f
 import { escalatedTimeoutMs } from "../../lib/automod/policy.ts";
 import { countRecentAutomodPunishments, recordAutomodEvent } from "../../db/automod.ts";
 import { addMetric } from "../metrics.ts";
-import { clearBotAction, logAction, markBotAction } from "../logging/index.ts";
+import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
 import { recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
-import { channelRef } from "../../lib/format.ts";
 import { isExemptMember } from "./access.ts";
 
 export type DeleteRef = { id: string; channelId: string };
@@ -21,6 +20,7 @@ export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): 
     if (channel.isThread()) {
       const thread = channel as ThreadChannel;
       for (const entry of entries) {
+        markBotAction(guild.id, "message_delete", entry.id);
         const message = await thread.messages.fetch(entry.id).catch(() => null);
         if (message && await message.delete().then(() => true, () => false)) deleted++;
       }
@@ -29,6 +29,7 @@ export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): 
     if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) continue;
     const text = channel as TextChannel | NewsChannel;
     const ids = [...new Set(entries.map(entry => entry.id))];
+    for (const id of ids) markBotAction(guild.id, "message_delete", id);
     for (let index = 0; index < ids.length; index += 100) {
       const removed = await text.bulkDelete(ids.slice(index, index + 100), true).catch(() => null);
       deleted += removed?.size ?? 0;
@@ -112,18 +113,23 @@ export function recordIncident(input: { guildId: string; engine: Rule["engine"];
   if (input.countMetric) addMetric(input.guildId, "moderation");
 }
 
-export function logIncident(input: { guildId: string; userId: string; ruleTitle: string; source: "native" | "bot"; action: Punishment; channelId: string | null; keyword?: string | null; content?: string | null; deleted?: number; failed?: boolean }): void {
+export function logIncident(input: { guildId: string; userId: string; ruleTitle: string; source: "native" | "bot"; action: Punishment; channelId: string | null; messageId?: string | null; keyword?: string | null; content?: string | null; deleted?: number; failed?: boolean }): void {
   const lang = guildLang(input.guildId);
-  const t = trFor(automodTr, lang);
-  const lines = [
-    t("ruleLine", { rule: input.ruleTitle }),
-    t("sourceLine", { source: t(input.source === "native" ? "sourceNative" : "sourceBot") }),
-    t("actionLine", { action: input.action === "none" ? t("noActions") : PUNISHMENT_LABELS[input.action][lang] }),
-  ];
-  if (input.channelId) lines.push(t("channelLine", { channel: channelRef(input.channelId) }));
-  if (input.keyword) lines.push(t("keywordLine", { keyword: input.keyword.slice(0, 120) }));
-  if (input.content) lines.push(t("contentLine", { content: input.content.replace(/```/g, "ˋˋˋ").slice(0, 300) }));
-  if (input.deleted) lines.push(t("deletedLine", { n: String(input.deleted) }));
-  if (input.failed) lines.push(t("failedLine"));
-  logAction({ guildId: input.guildId, type: "automod", targetId: input.userId, moderatorId: "automod", details: lines.join("\n") });
+  const action = input.action === "none" ? trFor(automodTr, lang)("noActions") : PUNISHMENT_LABELS[input.action][lang];
+  emitLog({
+    type: "automod",
+    guildId: input.guildId,
+    targetId: input.userId,
+    actorId: "automod",
+    channelId: input.channelId,
+    messageId: input.messageId ?? null,
+    content: input.content ?? null,
+    automodRule: input.ruleTitle,
+    automodSource: input.source === "native" ? "discord" : "bot",
+    automodAction: action,
+    automodKeyword: input.keyword ?? null,
+    automodDeleted: input.deleted ?? null,
+    automodFailed: input.failed ?? false,
+    at: Date.now(),
+  });
 }

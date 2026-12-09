@@ -1,6 +1,6 @@
 import { isSnowflakeOrNull, jsonError } from "#lib/guild-access.ts";
 import { loggingQueries } from "#db/queries.ts";
-import { logKeys } from "#lib/labels.ts";
+import { LOG_TYPES } from "#lib/logging/registry.ts";
 import { fromDto as fromLoggingDto, type LoggingDto } from "#contracts/logging.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
 import { loggingState, loggingView } from "#lib/settings-views.ts";
@@ -19,7 +19,7 @@ export const PUT = settingsPutRoute<LoggingDto>({
     if (typeof value.categories !== "object" || value.categories === null || Array.isArray(value.categories)) {
       return { ok: false, response: jsonError("Некорректные категории") };
     }
-    const categories = Object.fromEntries(logKeys.map(key => [key, Boolean(value.categories?.[key])]));
+    const categories = Object.fromEntries(LOG_TYPES.flatMap(type => typeof value.categories?.[type] === "boolean" ? [[type, value.categories[type]]] : []));
     return { ok: true, value: fromLoggingDto({ channelId: value.channelId, categories }) };
   },
   validate: async (guildId, value) => {

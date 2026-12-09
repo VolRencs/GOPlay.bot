@@ -43,19 +43,6 @@ export const eventStatusMetaM: Record<string, { label: Bi }> = {
 };
 export const eventStatusMeta: Record<string, { label: string }> = Object.fromEntries(Object.entries(eventStatusMetaM).map(([k, v]) => [k, { label: v.label.ru }]));
 
-type LogGroup = { title: string; items: readonly (readonly [string, string, string, string])[] };
-export const logGroups: LogGroup[] = [
-  { title: "Участники", items: [["member_join", "Присоединился к серверу", "Участник присоединился", "Member joined"], ["member_leave", "Покинул сервер", "Участник покинул сервер", "Member left"], ["member_roles", "Изменение ролей", "Роли участника изменены", "Member roles changed"], ["member_ban", "Участник забанен", "Участник забанен", "Member banned"], ["member_unban", "Участник разбанен", "Участник разбанен", "Member unbanned"], ["member_kick", "Участник исключён", "Участник исключён", "Member kicked"], ["member_timeout", "Тайм-аут выдан или снят", "Тайм-аут изменён", "Timeout changed"], ["member_warn", "Выдано предупреждение", "Предупреждение выдано", "Warning issued"], ["member_warn_clear", "Предупреждения сняты", "Предупреждения сняты", "Warnings cleared"]] },
-  { title: "Сообщения", items: [["message_delete", "Сообщение удалено", "Сообщение удалено", "Message deleted"], ["message_edit", "Сообщение изменено", "Сообщение изменено", "Message edited"], ["message_purge", "Очистка канала (purge)", "Сообщения очищены", "Messages purged"]] },
-  { title: "Сервер", items: [["channel_create", "Канал создан", "Канал создан", "Channel created"], ["channel_delete", "Канал удален", "Канал удалён", "Channel deleted"], ["automod", "Срабатывание автомодерации", "Автомодерация", "AutoMod"]] },
-];
-export const logKeys: readonly string[] = logGroups.flatMap(group => group.items.map(([key]) => key));
-const logTitlesByLang: Record<Locale, Record<string, string>> = {
-  ru: Object.fromEntries(logGroups.flatMap(group => group.items.map(([key, , title]) => [key, title]))),
-  en: Object.fromEntries(logGroups.flatMap(group => group.items.map(([key, , , titleEn]) => [key, titleEn]))),
-};
-export const logTitleFor = (lang: Locale, type: string): string => logTitlesByLang[lang][type] ?? type;
-
 export type CleanupTarget = "audit" | "appeals" | "warns" | "stats" | "events" | "levels";
 export const cleanupTargetsM: { key: CleanupTarget; label: Bi; description: Bi; confirm: Bi; done: Bi }[] = [
   { key: "audit", label: { ru: "Журнал изменений", en: "Change log" }, description: { ru: "Все записи о том, кто и что менял в настройках.", en: "All records of who changed what in settings." }, confirm: { ru: "Очистить журнал изменений? Это действие нельзя отменить.", en: "Clear the change log? This cannot be undone." }, done: { ru: "Журнал изменений очищен.", en: "Change log cleared." } },

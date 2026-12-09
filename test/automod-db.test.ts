@@ -13,12 +13,10 @@ await seedGuilds(["g1"]);
 
 test("automod settings: defaults, save and read", () => {
   assert.deepEqual(getAutomodSettings("g1"), defaultSettings());
-  saveAutomodSettings("g1", { ...defaultSettings(), enabled: false, exemptRoleIds: ["123456789012345"], exemptChannelIds: ["123456789012346"], trapChannelId: "123456789012347", alertChannelId: "123456789012348", exemptModerators: false });
+  saveAutomodSettings("g1", { ...defaultSettings(), exemptRoleIds: ["123456789012345"], exemptChannelIds: ["123456789012346"], trapChannelId: "123456789012347", alertChannelId: "123456789012348" });
   const stored = getAutomodSettings("g1");
-  assert.equal(stored.enabled, false);
   assert.deepEqual(stored.exemptRoleIds, ["123456789012345"]);
   assert.equal(stored.trapChannelId, "123456789012347");
-  assert.equal(stored.exemptModerators, false);
 });
 
 test("automod rules: bot and native roundtrip, sync state", () => {

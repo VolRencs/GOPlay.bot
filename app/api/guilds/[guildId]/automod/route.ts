@@ -6,7 +6,7 @@ import { createKeyedLock } from "#lib/cache.ts";
 import { recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { stableJson } from "#lib/json.ts";
 import { RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type AutomodGet, type AutomodSettings, type RuleInput } from "#lib/automod/rules.ts";
-import { getAutomodRules, getAutomodSettings, getNativeRules, markAllNativePending, recentAutomodEvents, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
+import { getAutomodRules, getAutomodSettings, getNativeRules, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
 
 const locks = createKeyedLock();
 
@@ -60,7 +60,7 @@ export const GET = guildRoute((_, { guildId }) => {
     const current = existing.get(`${def.engine}:${def.kind}`);
     return current ? { ...current, guildId } : { ...defaultRule(def.kind), guildId };
   });
-  return NextResponse.json<AutomodGet>({ settings: getAutomodSettings(guildId), rules, events: recentAutomodEvents(guildId, 20) });
+  return NextResponse.json<AutomodGet>({ settings: getAutomodSettings(guildId), rules });
 });
 
 export const PUT = guildRoute(async (request, { guildId, user }) => {

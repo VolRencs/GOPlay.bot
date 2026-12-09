@@ -55,7 +55,7 @@ export function buildNativePayload(rule: Rule, settings: AutomodSettings, blockM
     trigger_type: rule.kind === "presets" ? NATIVE_TRIGGER.preset : rule.kind === "keywords" ? NATIVE_TRIGGER.keyword : rule.kind === "spam" ? NATIVE_TRIGGER.spam : rule.kind === "mentions" ? NATIVE_TRIGGER.mentions : NATIVE_TRIGGER.profile,
     trigger_metadata: triggerMetadata,
     actions,
-    enabled: rule.enabled && settings.enabled,
+    enabled: rule.enabled,
     exempt_roles: settings.exemptRoleIds,
     exempt_channels: settings.exemptChannelIds,
   };
