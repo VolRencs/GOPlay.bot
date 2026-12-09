@@ -1,22 +1,171 @@
-import test from "node:test"; import assert from "node:assert/strict"; import { detect, isIgnored, resetDetectors, burstMessages, shouldWarn, markWarned, clearWarned, type MessageData, type Rule } from "../src/bot/automod/detectors.ts";
-const base:MessageData={id:"m0",guildId:"g",userId:"u",channelId:"c",content:"hello",roleIds:[],mentionCount:0,everyone:false,attachments:[],at:10000};const rule=(kind:Rule["kind"],threshold:Record<string,unknown>={},window=10):Rule=>({kind,threshold,window});
-test("spam sliding window",()=>{resetDetectors();assert.equal(detect(rule("spam",{messages:2}),base),false);assert.equal(detect(rule("spam",{messages:2}),{...base,at:10001}),true)});
-test("duplicate normalization",()=>{resetDetectors();detect(rule("duplicate",{repeatCount:2}),base);assert.ok(detect(rule("duplicate",{repeatCount:2}),{...base,content:" HELLO ",at:10001}))});
-test("caps and mentions",()=>{assert.ok(detect(rule("caps"),{...base,content:"THIS IS A VERY LOUD MESSAGE"}));assert.ok(detect(rule("mentions",{maxMentions:2}),{...base,mentionCount:3}));assert.ok(detect(rule("mentions"),{...base,everyone:true}))});
-test("URLs and invites",()=>{assert.ok(detect(rule("links",{mode:"blocklist",domains:["bad.test"]}),{...base,content:"https://bad.test/a"}));assert.ok(detect(rule("invites",{mode:"block"}),{...base,content:"discord.gg/code"}))});
-test("link domain allowlist and blocklist",()=>{const message={...base,content:"https://example.com/x https://evil.test/y"};const allowlist=rule("links",{mode:"allowlist",domains:["example.com"]});assert.ok(detect(allowlist,message));assert.ok(!detect(allowlist,{...base,content:"https://example.com/ok"}));assert.ok(detect(allowlist,{...base,content:"http://www.example.com/ok"}));const blocklist=rule("links",{mode:"blocklist",domains:["evil.test"]});assert.ok(detect(blocklist,message));assert.ok(!detect(blocklist,{...base,content:"https://fine.test/ok"}));const blockedAll=rule("links",{mode:"block_all"});assert.ok(detect(blockedAll,message));assert.ok(detect(rule("invites",{mode:"allow"}),{...base,content:"discord.gg/code"})===false)});
-test("channel content policies",()=>{assert.ok(detect(rule("links",{channels:["c"]}),{...base,content:"https://example.test"}));assert.ok(detect(rule("links_only",{channels:["c"]}),base));assert.ok(!detect(rule("links_only",{channels:["c"]}),{...base,content:"https://example.test"}));assert.ok(detect(rule("media_only",{channels:["c"],media:"image"}),base));assert.ok(!detect(rule("media_only",{channels:["c"],media:"image"}),{...base,attachments:[{contentType:"image/png"}]}));});
-test("empty channel list applies to all channels",()=>{assert.ok(detect(rule("links_only"),{...base,content:"plain text"}));assert.ok(!detect(rule("links_only"),{...base,content:"https://example.test"}));assert.ok(detect(rule("media_only",{media:"image"}),base));assert.ok(!detect(rule("media_only",{media:"image"}),{...base,attachments:[{contentType:"image/png"}]}));});
-test("bare domains detected in allowlist and blocklist",()=>{const allowlist=rule("links",{mode:"allowlist",domains:["example.com"]});assert.ok(!detect(allowlist,{...base,content:"visit example.com now"}));assert.ok(detect(allowlist,{...base,content:"visit evil.test now"}));const blocklist=rule("links",{mode:"blocklist",domains:["evil.test"]});assert.ok(detect(blocklist,{...base,content:"visit evil.test now"}));assert.ok(!detect(blocklist,{...base,content:"visit fine.test now"}));const blockedAll=rule("links",{mode:"block_all"});assert.ok(!detect(blockedAll,{...base,content:"plain text 5.0 without links"}));});
-test("exceptions",()=>{assert.ok(isIgnored({...base,roleIds:["r"]},["r"]));assert.ok(!isIgnored(base,[]));});
-test("spam burst returns every message in the window",()=>{resetDetectors();const r=rule("spam",{messages:2});const m1={...base,id:"m1",at:10000},m2={...base,id:"m2",at:10001};detect(r,m1);assert.equal(detect(r,m2),true);assert.deepEqual(burstMessages(r,m2),[{id:"m1",channelId:"c"},{id:"m2",channelId:"c"}]);});
-test("duplicate burst returns only the matching text",()=>{resetDetectors();const r=rule("duplicate",{repeatCount:2});const m1={...base,id:"m1",content:"hello",at:10000},m2={...base,id:"m2",content:"world",at:10001},m3={...base,id:"m3",content:"HELLO",at:10002};detect(r,m1);detect(r,m2);assert.equal(detect(r,m3),true);assert.deepEqual(burstMessages(r,m3),[{id:"m1",channelId:"c"},{id:"m3",channelId:"c"}]);});
-test("emoji burst returns every counted message",()=>{resetDetectors();const r=rule("emoji",{maxEmojiCount:4});const m1={...base,id:"m1",content:"😀😀😀😀",at:10000},m2={...base,id:"m2",content:"😀😀😀😀",at:10001};detect(r,m1);assert.equal(detect(r,m2),true);assert.deepEqual(burstMessages(r,m2),[{id:"m1",channelId:"c"},{id:"m2",channelId:"c"}]);});
-test("a burst warns once until the window expires",()=>{resetDetectors();const r=rule("spam",{messages:2});const m1={...base,id:"m1",at:10000},m2={...base,id:"m2",at:10001};detect(r,m1);detect(r,m2);assert.equal(shouldWarn(r,m2),true);markWarned(r,m2);const m3={...base,id:"m3",at:10002};assert.equal(detect(r,m3),true);assert.equal(shouldWarn(r,m3),false);const m4={...base,id:"m4",at:20002};assert.equal(shouldWarn(r,m4),true);});
-test("окно правила считается независимо от порядка проверки",()=>{resetDetectors();const spam=rule("spam",{messages:2});const caps=rule("caps");assert.ok(detect(caps,{...base,content:"THIS IS A VERY LOUD MESSAGE"}));assert.equal(detect(spam,base),false);assert.equal(detect(spam,{...base,at:10001}),true);});
-test("claim окна снимается, если наказание не применилось",()=>{resetDetectors();const r=rule("spam",{messages:2});const m={...base,at:10001};assert.equal(shouldWarn(r,m),true);markWarned(r,m);assert.equal(shouldWarn(r,m),false);clearWarned(r,m);assert.equal(shouldWarn(r,m),true);});
-test("block_all блокирует голые домены",()=>{assert.ok(detect(rule("links",{mode:"block_all"}),{...base,content:"visit evil.test now"}));});
-test("block_all не считает файлы и сокращения ссылками",()=>{for (const content of ["т.е. это текст","см. readme.md","file.js"]) assert.equal(detect(rule("links",{mode:"block_all"}),{...base,content}),false,content);});
-test("links_only считает голый домен ссылкой",()=>{assert.ok(!detect(rule("links_only"),{...base,content:"visit example.com now"}));});
-test("эмодзи-порог не игнорирует сообщения с 1-3 эмодзи",()=>{resetDetectors();const r=rule("emoji",{maxEmojiCount:5});assert.equal(detect(r,{...base,id:"e1",content:"😀😀😀",at:10000}),false);assert.equal(detect(r,{...base,id:"e2",content:"😀😀😀",at:10001}),true);});
-test("обычная переписка с 1-2 эмодзи не считается эмодзи-спамом",()=>{resetDetectors();const r=rule("emoji",{maxEmojiCount:8});for(let i=0;i<8;i++){assert.equal(detect(r,{...base,id:`o${i}`,content:"привет 😀",at:10000+i}),false);}});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { RULES, defaultRule, describeRule, evaluateEmoji, evaluateFlood, parseConfig, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type BotConfigs, type Rule } from "../src/lib/automod/rules.ts";
+import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/text.ts";
+import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
+import { escalatedTimeoutMs, escalationFactor, punishmentRank, strongest } from "../src/lib/automod/policy.ts";
+import { claimEnforcement, claimNative, claimPunishment, currentWindow, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
+
+const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0, mentionCount: 0, everyone: false };
+const features = (content: string, extra: Partial<typeof base> = {}) => extractFeatures({ ...base, ...extra, content });
+
+test("text: normalization and homoglyphs", () => {
+  assert.equal(normalizeText("  при\u200Bвет  "), "привет");
+  assert.equal(features("ПРИВЕТ!!!").canonical, features("привет").canonical);
+  assert.equal(features("пpивeт").canonical, features("привет").canonical);
+});
+
+test("text: links, subdomains and obfuscation", () => {
+  const value = features("смотри https://evil[.]test/a и example.com");
+  assert.ok(value.hosts.includes("evil.test"));
+  assert.ok(value.hosts.includes("example.com"));
+  assert.equal(matchDomain("cdn.example.com", "example.com"), true);
+  assert.equal(matchDomain("notexample.com", "example.com"), false);
+  assert.equal(features("discord.gg/abc").invites[0], "abc");
+  assert.equal(features("обычный текст 5.0 и readme.md").hasLink, false);
+});
+
+test("text: emoji, caps, media and attachments", () => {
+  assert.equal(features("😀😀 <:x:123>").emojiCount, 3);
+  assert.ok(features("THIS IS A VERY LOUD MESSAGE").caps.percent > 80);
+  assert.equal(features("", { attachments: [{ name: "photo.PNG", contentType: null }] }).mediaTypes.has("image"), true);
+  const attachment = features("", { attachments: [{ name: "virus.EXE", contentType: null }] }).attachments[0]!;
+  assert.equal(attachment.extension, "exe");
+});
+
+test("text: similarity catches near duplicates", () => {
+  assert.equal(similarity("hello world", "hello world"), 1);
+  assert.ok(similarity("hello world!!!", "hello world??") > 0.8);
+  assert.equal(similarity("abc", "xyz"), 0);
+});
+
+test("flood: rate, duplicates and fuzzy", () => {
+  const config = RULES.flood.defaults as BotConfigs["flood"];
+  const now = 1_000;
+  const entry = (id: string, text: string, at = now) => ({ id, channelId: "c1", at, text, amount: 1 });
+  assert.equal(evaluateFlood(config, features("hello"), [entry("1", "hello")]), null);
+  const rate = evaluateFlood(config, features("hello"), [entry("1", "one"), entry("2", "two"), entry("3", "three"), entry("4", "four"), entry("5", "hello")]);
+  assert.ok(rate);
+  assert.equal(rate?.burst?.length, 5);
+  const duplicates = evaluateFlood({ ...config, messages: 100 }, features("hello"), [entry("1", "hello"), entry("2", "hello"), entry("3", "hello")]);
+  assert.ok(duplicates);
+  const fuzzy = evaluateFlood({ ...config, messages: 100, duplicates: 2 }, features("hello world!!!"), [entry("1", "hello world??"), entry("2", "hello world!!")]);
+  assert.ok(fuzzy);
+});
+
+test("emoji: per-message and window thresholds", () => {
+  const config = RULES.emoji.defaults as BotConfigs["emoji"];
+  assert.ok(evaluateEmoji({ ...config, maxPerMessage: 2 }, features("😀😀😀"), []));
+  const entries = [{ id: "1", channelId: "c1", at: 1, text: "", amount: config.maxInWindow + 1 }];
+  assert.ok(evaluateEmoji(config, features("😀"), entries));
+});
+
+test("caps and links evaluators", () => {
+  const caps = RULES.caps.evaluate!(RULES.caps.defaults, features("THIS IS A VERY LOUD MESSAGE"));
+  assert.ok(caps);
+  const blockAll = { ...(RULES.links.defaults as BotConfigs["links"]), channels: [] };
+  assert.ok(RULES.links.evaluate!(blockAll, features("https://example.com")));
+  const allow = { ...blockAll, mode: "allowlist" as const, domains: ["example.com"] };
+  assert.equal(RULES.links.evaluate!(allow, features("https://cdn.example.com")), null);
+  assert.ok(RULES.links.evaluate!(allow, features("https://evil.test")));
+  const invites = { ...blockAll, blockInvites: true };
+  assert.ok(RULES.links.evaluate!(invites, features("discord.gg/abc")));
+  assert.equal(RULES.links.evaluate!({ ...invites, allowInviteCodes: ["abc"] }, features("discord.gg/abc")), null);
+  assert.equal(RULES.links.evaluate!({ ...blockAll, blockInvites: false }, features("https://discord.gg/abc")), null);
+  assert.ok(RULES.links.evaluate!({ ...blockAll, blockInvites: false }, features("https://evil.test")));
+});
+
+test("channel policy and attachments evaluators", () => {
+  const policy = { linkOnly: ["c1"], mediaOnly: [], media: "any" as const };
+  assert.ok(RULES.channelPolicy.evaluate!(policy, features("plain text")));
+  assert.equal(RULES.channelPolicy.evaluate!(policy, features("https://example.com")), null);
+  const media = { linkOnly: [], mediaOnly: ["c1"], media: "video" as const };
+  assert.ok(RULES.channelPolicy.evaluate!(media, features("", { attachments: [{ name: "a.png", contentType: "image/png" }] })));
+  assert.equal(RULES.channelPolicy.evaluate!(media, features("", { attachments: [{ name: "a.mp4", contentType: "video/mp4" }] })), null);
+  const files = RULES.attachments.defaults as BotConfigs["attachments"];
+  assert.ok(RULES.attachments.evaluate!(files, features("", { attachments: [{ name: "virus.exe", contentType: null }] })));
+  assert.equal(RULES.attachments.evaluate!(files, features("", { attachments: [{ name: "photo.png", contentType: "image/png" }] })), null);
+});
+
+test("validation: defaults and strict fields", () => {
+  const spam = ruleInput(defaultRule("spam"));
+  assert.ok(parseRuleInput(spam).ok);
+  const invalidField = parseRuleInput({ ...ruleInput(defaultRule("caps")), config: { minLetters: 10, percent: 70, unknown: 1 } });
+  assert.equal(invalidField.ok, false);
+  const badRange = parseRuleInput({ ...ruleInput(defaultRule("caps")), config: { minLetters: 0, percent: 70 } });
+  assert.equal(badRange.ok, false);
+  const escalation = parseRuleInput({ ...ruleInput(defaultRule("caps")), escalation: true, punishment: "warn" });
+  assert.equal(escalation.ok, false);
+  const links = parseConfig("links", { mode: "allowlist", domains: ["https://Example.COM/path", "example.com"] });
+  assert.ok(links.ok);
+  if (links.ok) assert.deepEqual((links.value as BotConfigs["links"]).domains, ["example.com"]);
+  const attachments = parseConfig("attachments", { extensions: [".EXE", "exe"], mimeTypes: ["Application/X-MSDOWNLOAD"] });
+  assert.ok(attachments.ok);
+  if (attachments.ok) {
+    assert.deepEqual((attachments.value as BotConfigs["attachments"]).extensions, ["exe"]);
+    assert.deepEqual((attachments.value as BotConfigs["attachments"]).mimeTypes, ["application/x-msdownload"]);
+  }
+  assert.equal(parseSettingsInput({ exemptRoleIds: Array.from({ length: 21 }, (_, index) => String(123456789012345 + index)) }).ok, false);
+  assert.ok(parseSettingsInput({ exemptRoleIds: ["123456789012345"], trapChannelId: null }).ok);
+});
+
+test("validation: required native fields and channel policy overlap", () => {
+  assert.equal(parseRuleInput(ruleInput(defaultRule("keywords"))).ok, false);
+  assert.equal(parseRuleInput(ruleInput(defaultRule("profiles"))).ok, false);
+  const policy = { linkOnly: ["123456789012345"], mediaOnly: ["123456789012345"], media: "any" };
+  const parsed = parseRuleInput({ ...ruleInput(defaultRule("channelPolicy")), config: policy });
+  assert.equal(parsed.ok, false);
+});
+
+test("rules: channel ids and describe", () => {
+  const rule = { ...defaultRule("channelPolicy"), config: { linkOnly: ["123456789012345"], mediaOnly: [], media: "any" as const } } as Rule;
+  assert.deepEqual(ruleChannelIds(rule), ["123456789012345"]);
+  const described = describeRule(ruleInput(rule), "ru");
+  assert.ok(Object.keys(described).includes("Только ссылки"));
+});
+
+test("native: payloads and comparison", () => {
+  const presets = { ...defaultRule("presets"), enabled: true, punishment: "timeout" as const } as Rule;
+  const presetPayload = buildNativePayload(presets, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: "123456789012345", exemptModerators: true }, "blocked");
+  assert.equal(presetPayload.trigger_type, NATIVE_TRIGGER.preset);
+  assert.ok(presetPayload.actions.some(action => action.type === NATIVE_ACTION.block));
+  assert.equal(presetPayload.actions.some(action => action.type === NATIVE_ACTION.timeout), false);
+  const mentions = { ...defaultRule("mentions"), enabled: true, punishment: "timeout" as const } as Rule;
+  const mentionPayload = buildNativePayload(mentions, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null, exemptModerators: true }, "blocked");
+  assert.ok(mentionPayload.actions.some(action => action.type === NATIVE_ACTION.timeout));
+  const profile = { ...defaultRule("profiles"), enabled: true } as Rule;
+  const profilePayload = buildNativePayload(profile, { enabled: true, exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null, exemptModerators: true }, "blocked");
+  assert.ok(profilePayload.actions.some(action => action.type === NATIVE_ACTION.blockInteraction));
+  assert.ok(sameNativePayload(presetPayload, { ...presetPayload, exempt_roles: [], actions: [...presetPayload.actions].reverse() }));
+  assert.equal(nativeKindFromName("GoPlay AutoMod: keywords"), "keywords");
+  assert.equal(nativeKindFromName("Other rule"), null);
+});
+
+test("policy: ranking and escalation", () => {
+  assert.ok(punishmentRank.ban > punishmentRank.timeout);
+  assert.equal(strongest("warn", "kick"), "kick");
+  assert.equal(strongest("ban", "timeout"), "ban");
+  assert.equal(escalationFactor(0), 1);
+  assert.equal(escalationFactor(10), 16);
+  assert.equal(escalatedTimeoutMs(60, 2, true, 10_000_000), 240_000);
+  assert.equal(escalatedTimeoutMs(60, 2, false, 10_000_000), 60_000);
+});
+
+test("state: windows, claims and pruning", () => {
+  resetAutomodState();
+  const key = windowKey("g1", "u1", "channel", "c1");
+  assert.equal(key, "g1:u1:c1");
+  recordWindow(key, { id: "1", channelId: "c1", at: Date.now(), text: "hello", amount: 1 }, 10);
+  assert.equal(currentWindow(key, 10, Date.now()).length, 1);
+  assert.equal(claimNative("event"), true);
+  assert.equal(claimNative("event"), false);
+  assert.equal(claimEnforcement("message"), true);
+  assert.equal(claimEnforcement("message"), false);
+  assert.equal(claimPunishment("punish", 10_000), true);
+  assert.equal(claimPunishment("punish", 10_000), false);
+  releasePunishment("punish");
+  assert.equal(claimPunishment("punish", 10_000), true);
+  pruneAutomodState();
+  resetAutomodState();
+  assert.equal(currentWindow(key, 10, Date.now()).length, 0);
+});

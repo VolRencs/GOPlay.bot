@@ -1,4 +1,5 @@
 import { aliveGuildIds, isForeignKeyError, stmt } from "../db/statements.ts";
+import { pruneAutomodEvents } from "../db/automod.ts";
 import { logger } from "../lib/logger.ts";
 import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
@@ -135,6 +136,7 @@ cleanupTimer = setInterval(() => {
     withTransaction(() => {
       for (const cleanup of [stmt.cleanupChannelStats, stmt.cleanupUserStats, stmt.cleanupHourlyStats, stmt.cleanupDailyStats]) cleanup.run(cutoff);
       stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * 86_400_000);
+      pruneAutomodEvents(Date.now() - 30 * 86_400_000);
       pruneOldEvents();
     });
   } catch (error) {

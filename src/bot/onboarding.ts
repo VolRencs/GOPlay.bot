@@ -2,7 +2,6 @@ import type { Guild } from "discord.js";
 import { stmt } from "../db/statements.ts";
 import { logger } from "../lib/logger.ts";
 import { localeFromDiscord } from "../lib/i18n/core.ts";
-import { cachedRules } from "./config-cache.ts";
 
 function reportRoleHierarchy(guild: Guild) {
   const highest = guild.members.me?.roles.highest;
@@ -18,6 +17,5 @@ export function onboardGuild(guild: Guild): void {
   const isNew = stmt.guildInsert.run(guild.id, guild.name).changes > 0;
   if (isNew) stmt.guildLangUpdate.run(localeFromDiscord(guild.preferredLocale), guild.id);
   else stmt.guildRefresh.run(guild.name, guild.id);
-  cachedRules(guild.id);
   reportRoleHierarchy(guild);
 }

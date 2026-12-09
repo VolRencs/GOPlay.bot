@@ -4,7 +4,7 @@ import { count } from "../lib/perf.ts";
 import { createKeyedLock } from "../lib/cache.ts";
 import { cachedPanel, reactionPanel } from "./config-cache.ts";
 import { fetchMember } from "./utils/members.ts";
-import { automodTr, guildLang } from "../lib/i18n/bot.ts";
+import { selfRolesTr, guildLang } from "../lib/i18n/bot.ts";
 
 const ROLE_LOCK_TIMEOUT_MS = 10_000;
 const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
@@ -15,13 +15,13 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
     const fresh = await fetchMember(member.guild, member.id) ?? member;
     const panel = cachedPanel(guildId, panelId);
     const role = fresh.guild.roles.cache.get(roleId);
-    if (!panel || !role || role.managed || !role.editable) return { text: automodTr(guildLang(guildId), "roleUnavailable"), notify: true };
+    if (!panel || !role || role.managed || !role.editable) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
     const options = panel.options;
-    if (!options.some(option => option.role_id === roleId)) return { text: automodTr(guildLang(guildId), "roleUnavailable"), notify: true };
+    if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
     const has = fresh.roles.cache.has(roleId);
     const action = panel.role_mode === "add" ? "add" : panel.role_mode === "remove" ? "remove" : has ? "remove" : "add";
     if (action === "add" && !has && panel.role_limit > 0) {
-      if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: automodTr(guildLang(guildId), "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
+      if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(guildLang(guildId), "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
     }
     await fresh.roles[action](role);
     return { text: panel.notify_template.replaceAll("{role}", () => role.name), notify: Boolean(panel.notify_enabled) };
@@ -29,7 +29,7 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
 }
 
 export function applyPanelRoleSafe(guildId: string, panelId: number, roleId: string, member: GuildMember): Promise<{ text: string; notify: boolean }> {
-  return applyPanelRole(guildId, panelId, roleId, member).catch(() => ({ text: automodTr(guildLang(guildId), "roleUpdateFail"), notify: true }));
+  return applyPanelRole(guildId, panelId, roleId, member).catch(() => ({ text: selfRolesTr(guildLang(guildId), "roleUpdateFail"), notify: true }));
 }
 
 export function panelNotifies(guildId: string, panelId: number): boolean {

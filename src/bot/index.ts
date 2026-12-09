@@ -1,18 +1,15 @@
-import { Client, Events, GatewayIntentBits, Partials, REST, Routes, PermissionFlagsBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "discord.js";
 import { logger } from "../lib/logger.ts";
 import { guard } from "../lib/errors.ts";
 import { count } from "../lib/perf.ts";
-import { automodTr, guildTr } from "../lib/i18n/bot.ts";
+import { guildTr } from "../lib/i18n/bot.ts";
 import { logTr } from "../lib/i18n/bot/logs.ts";
-import { detect, isIgnored, pruneDetectors, type MessageData } from "./automod/detectors.ts";
-import { enforceAutoMod } from "./automod/enforce.ts";
-import { purgeUserMessages, recordPunishmentAndOffer } from "./moderation/index.ts";
 import { autoroleSettingsFor } from "../lib/autorole.ts";
-import { parseActions } from "../lib/json.ts";
 import { rememberMessage } from "../db/message-cache.ts";
 import { addMessage, addMetric } from "./metrics.ts";
-import { clearBotAction, initLogging, logAction, markBotAction, messageLoggingEnabled } from "./logging/index.ts";
-import { cachedRules, purgeConfigCaches } from "./config-cache.ts";
+import { initLogging, logAction, messageLoggingEnabled } from "./logging/index.ts";
+import { purgeConfigCaches } from "./config-cache.ts";
+import { registerAutomod } from "./automod/index.ts";
 import { registerTempChannels, cleanupTempChannels } from "./tempchannels/index.ts";
 import { registerAppeals } from "./appeals/index.ts";
 import { registerEvents } from "./events/index.ts";
@@ -82,56 +79,16 @@ on(client, Events.GuildMemberAdd, "MEMBER_JOIN", member => {
   }
 });
 
-on(client, Events.MessageCreate, "MESSAGE_CREATE", async message => {
+on(client, Events.MessageCreate, "MESSAGE_CREATE", message => {
   count("events.message_create");
   if (!message.guild || message.author.bot) return;
   if (messageLoggingEnabled(message.guild.id)) rememberMessage(message.id, message.guild.id, message.content);
   addMessage(message.guild.id, message.channel.id, message.author.id);
-  const cache = cachedRules(message.guild.id);
-  if (!cache) return;
-  if (!cache.protectedChannelId && cache.rules.length === 0) return;
-  const member = message.member;
-  if (cache.protectedChannelId === message.channel.id
-    && !member?.permissions.has(PermissionFlagsBits.Administrator)
-    && !(member && cache.ignoredRoles.some(id => member.roles.cache.has(id)))) {
-    await message.delete().catch(() => null);
-    void purgeUserMessages(message.guild, message.author.id, 24);
-    const t = guildTr(automodTr, message.guild.id);
-    let banned = false;
-    if (member?.bannable) {
-      markBotAction(message.guild.id, "member_ban", message.author.id);
-      banned = await member.ban({ reason: t("protectedAdminOnly") }).then(() => true, () => false);
-      if (!banned) {
-        clearBotAction(message.guild.id, "member_ban", message.author.id);
-        logger.warn("[AUTOMOD] Бан в защищённом канале не применён", message.guild.id, message.author.id);
-      } else {
-        recordPunishmentAndOffer(client, { guildId: message.guild.id, guildName: message.guild.name, userId: message.author.id, type: "ban", reason: t("protectedAdminOnly"), moderatorId: "automod" });
-      }
-    }
-    logAction({ guildId: message.guild.id, type: "automod", targetId: message.author.id, moderatorId: "automod", details: t(banned ? "protectedWiped" : "protectedWipedFailed") });
-    return;
-  }
-  const data: MessageData = { id: message.id, guildId: message.guild.id, userId: message.author.id, channelId: message.channel.id, content: message.content, roleIds: cache.ignoredRoles.length ? member?.roles.cache.map(r => r.id) ?? [] : [], mentionCount: message.mentions.users.size + message.mentions.roles.size, everyone: message.mentions.everyone, attachments: [...message.attachments.values()].map(a => ({ contentType: a.contentType })), at: Date.now() };
-  const ignored = isIgnored(data, cache.ignoredRoles);
-  if (ignored) return;
-  const matches: { row: (typeof cache.rules)[number]; threshold: Record<string, unknown> }[] = [];
-  for (const row of cache.rules) {
-    const threshold = row.threshold;
-    if (threshold === null) continue;
-    if (detect({ kind: row.kind, threshold, window: row.window_seconds }, data)) matches.push({ row, threshold });
-  }
-  if (matches.length) {
-    // A long-window spam rule must not shadow a ban/kick rule that also matched.
-    const rank = (actions: string[]) => actions.includes("ban") ? 5 : actions.includes("kick") ? 4 : actions.includes("timeout") ? 3 : actions.includes("warn") ? 2 : 1;
-    matches.sort((a, b) => rank(parseActions(b.row.action_json)) - rank(parseActions(a.row.action_json)));
-    const matched = matches[0]!;
-    await enforceAutoMod(client, message, matched.row, matched.threshold, data);
-  }
 });
 
 on(client, Events.MessageReactionAdd, "REACTION_ADD", (reaction, user) => handleReaction(reaction, user, false));
 on(client, Events.MessageReactionRemove, "REACTION_REMOVE", (reaction, user) => handleReaction(reaction, user, true));
-setInterval(pruneDetectors, 10 * 60_000).unref();
+registerAutomod(client);
 registerTempChannels(client);
 registerMusic(client);
 registerLevels(client);

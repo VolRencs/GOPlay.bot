@@ -1,5 +1,7 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction, type Client, type Guild, type GuildMember, type NewsChannel, type TextChannel, type ThreadChannel } from "discord.js";
 import { stmt } from "../../db/statements.ts";
+import { withTransaction } from "../../db/database.ts";
+import { hasRecentPunishment } from "../../db/automod.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { addMetric } from "../metrics.ts";
@@ -30,6 +32,27 @@ export function recordPunishmentAndOffer(client: Client, input: PunishmentInput)
   const appealType = appealPunishmentTypes.find(type => type === input.type);
   if (!appealType) return;
   void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
+}
+export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentInput, withinMs = 10_000): { id: number; created: boolean } | null {
+  try {
+    const existing = hasRecentPunishment(input.guildId, input.userId, input.type, Date.now() - withinMs);
+    if (existing !== null) return { id: existing, created: false };
+    const created = withTransaction(() => {
+      const raced = hasRecentPunishment(input.guildId, input.userId, input.type, Date.now() - withinMs);
+      if (raced !== null) return { id: raced, created: false };
+      const result = stmt.moderationInsert.run(input.guildId, input.userId, input.moderatorId, input.type, input.reason, Date.now());
+      addMetric(input.guildId, "moderation");
+      return { id: Number(result.lastInsertRowid), created: true };
+    });
+    if (created.created) {
+      const appealType = appealPunishmentTypes.find(type => type === input.type);
+      if (appealType) void offerAppeal(client, { punishmentId: created.id, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
+    }
+    return created;
+  } catch (error) {
+    logger.warn("[MOD] Не удалось записать наказание автоматизации", input.guildId, input.userId, input.type, error);
+    return null;
+  }
 }
 type ModerationSpec = { logType?: string; channelAction?: "purge" | "slowmode" | "lock" | "unlock" };
 export async function moderate(i: ChatInputCommandInteraction, spec: ModerationSpec) {

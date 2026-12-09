@@ -3,7 +3,7 @@ import { handleChatCommand } from "./commands.ts";
 import { handleLevelCommand } from "./levels/index.ts";
 import { handleMusicCommand } from "./music/index.ts";
 import { trModeration } from "../lib/i18n/bot/moderation.ts";
-import { automodTr, guildLang, guildTr } from "../lib/i18n/bot.ts";
+import { guildLang } from "../lib/i18n/bot.ts";
 import { failInteraction } from "../lib/errors.ts";
 import { fetchMember } from "./utils/members.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
@@ -45,6 +45,6 @@ async function routeInteraction(i: Interaction) {
       await handleRoleInteraction(i, Number(i.customId.split(":")[1]), i.values);
     }
   } catch (error) {
-    failInteraction("[INTERACTION] Обработка взаимодействия не удалась", i, error, guildTr(automodTr, i.guildId ?? "")("genericError"), i.guildId ?? "dm");
+    failInteraction("[INTERACTION] Обработка взаимодействия не удалась", i, error, trModeration(guildLang(i.guildId ?? ""), "genericError"), i.guildId ?? "dm");
   }
 }

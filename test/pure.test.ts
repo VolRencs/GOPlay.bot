@@ -8,8 +8,7 @@ useTempDb("goplay-pure-");
 
 const { isMissingDiscordResource } = await import("../src/lib/errors.ts");
 const { isSnowflake } = await import("../src/lib/ids.ts");
-const { parseActions, safeJson, stableJson } = await import("../src/lib/json.ts");
-const { automodDefaultActions } = await import("../src/lib/automod.ts");
+const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
 const { cleanupTargets } = await import("../src/lib/labels.ts");
@@ -52,13 +51,6 @@ test("isSnowflake держит границы длины и не принима�
   assert.equal(isSnowflake({ toString: () => "123456789012345" }), false);
 });
 
-test("parseActions возвращает общий дефолт для пустых данных", () => {
-  assert.deepEqual(parseActions(null), [...automodDefaultActions]);
-  assert.deepEqual(parseActions(""), [...automodDefaultActions]);
-  assert.deepEqual(parseActions("[]"), [...automodDefaultActions]);
-  assert.deepEqual(parseActions('["timeout"]'), ["timeout"]);
-});
-
 test("extractFilenames не выпускает пути за пределы каталога гильдии", () => {
   const prefix = embedUploadPrefix("123");
   assert.deepEqual(extractFilenames(prefix, [`${prefix}pic.png`, `${prefix}../secret.png`, "/etc/passwd", `${prefix}a/b.png`, null]), ["pic.png"]);
@@ -81,7 +73,7 @@ test("i18n: у каждой строки словарей есть непуст�
 
 test("schema: создаёт прикладные таблицы и не содержит устаревших колонок", () => {
   const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(row => row.name));
-  for (const name of ["guilds", "welcome_settings", "automod_rules", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals"]) {
+  for (const name of ["guilds", "welcome_settings", "automod_rules", "automod_events", "guild_security_settings", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals"]) {
     assert.ok(tables.has(name), name);
   }
   const columns = (table: string) => (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(row => row.name);

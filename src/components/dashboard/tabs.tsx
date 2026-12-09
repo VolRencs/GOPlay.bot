@@ -9,7 +9,7 @@ type TabMeta = { nav: string; title: string; description: string; icon: LucideIc
 const TAB_META: Record<TabKey, TabMeta> = {
   stats: { nav: "Статистика", title: "Статистика сервера", description: "Активность, участники и действия модерации за выбранный период.", icon: BarChart3 },
   welcome: { nav: "Приветствие", title: "Приветствие", description: "Текст, оформление и персональная картинка для входа и прощания.", icon: Sparkles },
-  automod: { nav: "Автомодерация", title: "Автомодерация", description: "Правила против спама и ссылок, исключения и защищённый канал.", icon: ShieldCheck },
+  automod: { nav: "Автомодерация", title: "Автомодерация", description: "Discord AutoMod, фильтры бота, исключения и trap-канал.", icon: ShieldCheck },
   roles: { nav: "Роли", title: "Самовыдача ролей", description: "Панели с кнопками, меню и реакциями, а также автороль при входе.", icon: Tags },
   levels: { nav: "Уровни", title: "Уровни и опыт", description: "Начисление XP, награды за уровни и уведомления о повышении.", icon: Medal },
   embeds: { nav: "Embeds", title: "Конструктор embeds", description: "Шаблоны сообщений, медиа и публикация в каналы сервера.", icon: Image },

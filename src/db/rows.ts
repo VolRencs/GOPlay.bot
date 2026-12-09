@@ -1,16 +1,11 @@
-import type { RuleKind } from "../lib/automod.ts";
 import type { AppealFields, AppealStatus } from "../contracts/appeals.ts";
 import type { AutoroleDomain } from "../contracts/roles.ts";
-import type { AutomodRuleDomain } from "../contracts/automod.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
 
 export type GuildNameRow = { name: string };
 export type GuildIdRow = { id: string };
-export type CountRow = { count: number };
 export type DataVersionRow = { data_version: number };
 
-export type AutomodRuleCacheRow = Omit<AutomodRuleDomain, "kind"> & { kind: RuleKind };
-export type SecuritySettingsReadRow = Pick<GuildSecuritySettingsRow, "ignored_role_ids_json" | "protected_channel_id">;
 export type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
 
 export type TempChannelRow = {
@@ -92,15 +87,6 @@ export type ReminderDueRow = { id: number; event_id: string };
 export type EventGuildParticipantRow = { eventId: string; userId: string; joinedAt: number; waitlist: number };
 
 export type WelcomeSettingsRow = WelcomeDomain & { guild_id: string; updated_at: number };
-
-export type GuildSecuritySettingsRow = {
-  guild_id: string;
-  ignored_role_ids_json: string;
-  protected_channel_id: string | null;
-  updated_at: number;
-};
-
-export type AutomodRuleSettingsRow = AutomodRuleDomain & { id: number; guild_id: string; updated_at: number };
 
 export type LoggingSettingsRow = {
   guild_id: string;

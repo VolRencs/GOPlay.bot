@@ -1,5 +1,3 @@
-import { automodDefaultActions } from "./automod.ts";
-
 export function safeJson<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -16,11 +14,6 @@ export function parseFlag(value: unknown, fallback: boolean): boolean {
 export function parseStringArray(raw: string | null | undefined): string[] {
   const parsed = safeJson<unknown>(raw, []);
   return Array.isArray(parsed) ? parsed.filter(value => typeof value === "string") : [];
-}
-
-export function parseActions(raw: string | null | undefined): string[] {
-  const parsed = parseStringArray(raw);
-  return parsed.length ? parsed : [...automodDefaultActions];
 }
 
 export function stableJson(value: unknown): string {

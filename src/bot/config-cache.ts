@@ -1,35 +1,12 @@
 import { stmt } from "../db/statements.ts";
 import { logger } from "../lib/logger.ts";
-import { safeJson, parseStringArray } from "../lib/json.ts";
 import { ttlCacheSync } from "../lib/cache.ts";
 import { invalidateGuildLang } from "../lib/i18n/bot.ts";
 import { invalidateAutoroleSettings } from "../lib/autorole.ts";
 import { invalidateMusicSettings } from "../lib/music-settings.ts";
 import { invalidateWelcomeSettings } from "./welcome.ts";
-import type { Rule } from "./automod/detectors.ts";
 
-export type CachedRule = {
-  kind: Rule["kind"];
-  action_json: string;
-  threshold: Record<string, unknown> | null;
-  window_seconds: number;
-  escalation: number;
-};
-
-type CachedRules = {
-  rules: CachedRule[];
-  ignoredRoles: string[];
-  protectedChannelId: string | null;
-};
-
-const SNAPSHOT_TTL = 60_000;
 const VERSION_CHECK_MS = 1_000;
-
-const snapshots = ttlCacheSync<string, CachedRules>((guildId) => {
-  const rules = stmt.rules.all(guildId).map(({ threshold_json, ...row }) => ({ ...row, threshold: safeJson<Record<string, unknown> | null>(threshold_json, null) }));
-  const security = stmt.security.get(guildId);
-  return { rules, ignoredRoles: parseStringArray(security?.ignored_role_ids_json), protectedChannelId: security?.protected_channel_id ?? null };
-}, SNAPSHOT_TTL);
 let lastDataVersion = -1;
 let lastVersionCheck = 0;
 let dataVersionFailures = 0;
@@ -70,21 +47,10 @@ function syncCaches(): void {
     dataVersionFailures = 0;
     if (version === lastDataVersion) return;
     lastDataVersion = version;
-    snapshots.clear();
     panelInfoCache.clear();
     reactionPanelCache.clear();
   } catch (error) {
     dataVersionFailures = logger.warnEvery(dataVersionFailures, 60, "[CONFIG] Не удалось проверить версию данных", error);
-  }
-}
-
-export function cachedRules(guildId: string): CachedRules | null {
-  syncCaches();
-  try {
-    return snapshots.get(guildId);
-  } catch (error) {
-    logger.warn("[CONFIG] Не удалось загрузить конфигурацию автомода", guildId, error);
-    return null;
   }
 }
 
@@ -104,7 +70,6 @@ export function invalidateReactionPanels(guildId: string) {
 }
 
 export function purgeConfigCaches(guildId: string) {
-  snapshots.delete(guildId);
   reactionPanelCache.delete(guildId);
   panelInfoCache.clear();
   invalidateAutoroleSettings(guildId);

@@ -43,21 +43,6 @@ export const eventStatusMetaM: Record<string, { label: Bi }> = {
 };
 export const eventStatusMeta: Record<string, { label: string }> = Object.fromEntries(Object.entries(eventStatusMetaM).map(([k, v]) => [k, { label: v.label.ru }]));
 
-export const automodRulesM: Record<string, { title: Bi; description: Bi }> = {
-  spam: { title: { ru: "Флуд", en: "Flooding" }, description: { ru: "Повторяющиеся сообщения за короткое время", en: "Repeated messages in a short time" } },
-  duplicate: { title: { ru: "Дубликаты", en: "Duplicates" }, description: { ru: "Одинаковые сообщения подряд", en: "Identical messages in a row" } },
-  caps: { title: { ru: "Caps Lock", en: "Caps Lock" }, description: { ru: "Слишком много заглавных букв", en: "Too many capital letters" } },
-  emoji: { title: { ru: "Эмодзи-спам", en: "Emoji spam" }, description: { ru: "Избыточное количество эмодзи", en: "Excessive emoji usage" } },
-  mentions: { title: { ru: "Массовые упоминания", en: "Mass mentions" }, description: { ru: "Много пользователей или ролей", en: "Many users or roles mentioned" } },
-  invites: { title: { ru: "Discord-инвайты", en: "Discord invites" }, description: { ru: "Приглашения на серверы", en: "Server invite links" } },
-  links: { title: { ru: "Ссылки", en: "Links" }, description: { ru: "Подозрительные или нежелательные ссылки", en: "Suspicious or unwanted links" } },
-  links_only: { title: { ru: "Каналы только для ссылок", en: "Link-only channels" }, description: { ru: "В выбранных каналах можно отправлять только сообщения со ссылкой.", en: "Only messages with links are allowed in selected channels." } },
-  media_only: { title: { ru: "Каналы только для медиа", en: "Media-only channels" }, description: { ru: "В выбранных каналах разрешены только фото, видео или оба типа.", en: "Only photos, videos or both are allowed in selected channels." } },
-};
-export const automodRulesFor = (lang: Locale): Record<string, { title: string; description: string }> =>
-  Object.fromEntries(Object.entries(automodRulesM).map(([k, v]) => [k, { title: v.title[lang], description: v.description[lang] }]));
-export const automodRules: Record<string, { title: string; description: string }> = automodRulesFor("ru");
-
 type LogGroup = { title: string; items: readonly (readonly [string, string, string, string])[] };
 export const logGroups: LogGroup[] = [
   { title: "Участники", items: [["member_join", "Присоединился к серверу", "Участник присоединился", "Member joined"], ["member_leave", "Покинул сервер", "Участник покинул сервер", "Member left"], ["member_roles", "Изменение ролей", "Роли участника изменены", "Member roles changed"], ["member_ban", "Участник забанен", "Участник забанен", "Member banned"], ["member_unban", "Участник разбанен", "Участник разбанен", "Member unbanned"], ["member_kick", "Участник исключён", "Участник исключён", "Member kicked"], ["member_timeout", "Тайм-аут выдан или снят", "Тайм-аут изменён", "Timeout changed"], ["member_warn", "Выдано предупреждение", "Предупреждение выдано", "Warning issued"], ["member_warn_clear", "Предупреждения сняты", "Предупреждения сняты", "Warnings cleared"]] },

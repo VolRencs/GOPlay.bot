@@ -1,0 +1,27 @@
+import { makeTr } from "../bot.ts";
+
+export const automodTr = makeTr({
+  reason: { ru: "Автомодерация: {rule}", en: "AutoMod: {rule}" },
+  blocked: { ru: "Сообщение заблокировано автомодерацией: {rule}", en: "Message blocked by AutoMod: {rule}" },
+  trapReason: { ru: "Защищённый канал: сообщения разрешены только администраторам", en: "Protected channel: only administrators may write here" },
+  trapTitle: { ru: "Trap-канал", en: "Trap channel" },
+  trapDone: { ru: "Trap-канал: сообщение удалено, история автора очищена, пользователь заблокирован", en: "Trap channel: message deleted, author history cleared, user banned" },
+  trapFailed: { ru: "Trap-канал: сообщение удалено, история очищена, бан не применён", en: "Trap channel: message deleted, history cleared, ban failed" },
+  sourceNative: { ru: "Discord AutoMod", en: "Discord AutoMod" },
+  sourceBot: { ru: "Бот", en: "Bot" },
+  ruleLine: { ru: "Правило: {rule}", en: "Rule: {rule}" },
+  sourceLine: { ru: "Источник: {source}", en: "Source: {source}" },
+  actionLine: { ru: "Действие: {action}", en: "Action: {action}" },
+  channelLine: { ru: "Канал: {channel}", en: "Channel: {channel}" },
+  keywordLine: { ru: "Совпадение: {keyword}", en: "Match: {keyword}" },
+  contentLine: { ru: "Контент: {content}", en: "Content: {content}" },
+  deletedLine: { ru: "Удалено сообщений: {n}", en: "Messages deleted: {n}" },
+  failedLine: { ru: "Не удалось применить часть действий", en: "Some actions could not be applied" },
+  edit: { ru: "изменённое сообщение", en: "edited message" },
+  timedOut: { ru: "Тайм-аут: {minutes} мин", en: "Timeout: {minutes} min" },
+  noActions: { ru: "Только блокировка", en: "Block only" },
+  syncPending: { ru: "Ожидает синхронизации", en: "Pending sync" },
+  syncSynced: { ru: "Синхронизировано", en: "Synced" },
+  syncError: { ru: "Ошибка синхронизации", en: "Sync error" },
+  syncNoPermission: { ru: "Нет прав Manage Server для управления AutoMod", en: "Missing Manage Server permission for AutoMod" },
+});

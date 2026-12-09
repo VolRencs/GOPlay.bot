@@ -39,6 +39,12 @@ export function guildTr<K extends string>(tr: (lang: Locale, key: K, vars?: Reco
   return trFor(tr, guildLang(guildId));
 }
 
+export const selfRolesTr = makeTr({
+  roleUnavailable: { ru: "❌ Эта роль недоступна.", en: "❌ This role is unavailable." },
+  roleLimitReached: { ru: "❌ Достигнут лимит ролей: {n}.", en: "❌ Role limit reached: {n}." },
+  roleUpdateFail: { ru: "❌ Не удалось обновить роль.", en: "❌ Failed to update the role." },
+});
+
 export const tempTr = makeTr({
   panelTitle: { ru: "Управление каналом", en: "Channel controls" },
   panelDesc: { ru: "Вы владелец этого временного канала. Используйте кнопки ниже, чтобы настроить его.", en: "You own this temporary channel. Use the buttons below to configure it." },
@@ -75,16 +81,6 @@ export const tempTr = makeTr({
   modalLimitLabel: { ru: "Лимит (0 — без лимита)", en: "Limit (0 = unlimited)" },
   modalNewOwnerLabel: { ru: "Новый владелец (@упоминание или ID)", en: "New owner (@mention or ID)" },
   modalUserPh: { ru: "Пользователь (@упоминание или ID)", en: "User (@mention or ID)" },
-});
-
-export const automodTr = makeTr({
-  roleUpdateFail: { ru: "❌ Не удалось обновить роль.", en: "❌ Failed to update the role." },
-  reason: { ru: "Автомодерация: {rule}", en: "AutoMod: {rule}" },
-  protectedAdminOnly: { ru: "Защищённый канал: сообщения разрешены только администраторам", en: "Protected channel: only administrators may send messages here" },
-  protectedWiped: { ru: "Защищённый канал: сообщение удалено, сообщения за 24 часа стёрты, пользователь заблокирован", en: "Protected channel: message deleted, last 24h wiped, user banned" },
-  protectedWipedFailed: { ru: "Защищённый канал: сообщение удалено, сообщения за 24 часа стёрты, бан не применён (не хватило прав)", en: "Protected channel: message deleted, last 24h wiped, ban not applied (insufficient permissions)" },
-  roleUnavailable: { ru: "❌ Эта роль недоступна.", en: "❌ This role is unavailable." },
-  roleLimitReached: { ru: "❌ Достигнут лимит ролей: {n}.", en: "❌ Role limit reached: {n}." },
 });
 
 export const eventsTr = makeTr({

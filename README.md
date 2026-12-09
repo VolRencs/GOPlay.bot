@@ -26,7 +26,7 @@ Node's native TypeScript type stripping and
 |---|---|
 | Stats | Members/online, channels, roles, activity |
 | Welcome | Text + image for new members and farewells (templates like `{user}`, `{server}`, `{count}`…; rendered via the native `welcome-render` package) |
-| Automod | Rules against spam, links, invites, flooding and duplicates; ignored roles, protected channel, punishment escalation |
+| Automod | Discord AutoMod (presets, custom words, spam, mentions, profile) + bot filters: flooding, links/invites, caps, emoji, attachments and channel requirements; exceptions, trap channel, escalation |
 | Roles | Self-assignable roles via buttons, selects and reactions |
 | Levels | XP for messages and voice time, anti-farm rules (cooldown, min length, 2+ members in voice), level reward roles, notifications to a channel or DMs; `/lvl` and `/top` commands |
 | Embeds | Embed message builder, media attachments, templates |

@@ -1,13 +1,13 @@
 import { read, upsert, write } from "./typed.ts";
 import type {
   AppealCounterRow, AppealExistingRow, AppealPunishmentRow, AppealRow,
-  AutoroleSettingsRow, AutomodRuleCacheRow,
-  CountRow, DataVersionRow, EventGuildParticipantRow,
+  AutoroleSettingsRow,
+  DataVersionRow, EventGuildParticipantRow,
   EventNextSeriesRow, EventNextWaitlistedRow, GuildDailyChannelStatRow, GuildDailyMetricRow,
   GuildDailyUserStatRow, GuildHourlyMessageRow, GuildIdRow, GuildNameRow,
   LevelRankRow, LevelSettingsRow, LevelTopRow, LoggingSettingsReadRow, MemberLevelRow,
   MessageCacheRow, MessageContentRow, MusicSessionRow, MusicSettingsRow,
-  ReactionPanelRow, ReminderDueRow, SecuritySettingsReadRow, SelfRoleOptionEmojiRow,
+  ReactionPanelRow, ReminderDueRow, SelfRoleOptionEmojiRow,
   SelfRolePanelReadRow, TempChannelRow, WarnRow,
 } from "./rows.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
@@ -22,8 +22,6 @@ export const stmt = {
   guildRefresh: write("UPDATE guilds SET name=? WHERE id=?"),
   moderationPrune: write("DELETE FROM moderation_actions WHERE created_at < ? AND id NOT IN(SELECT punishment_id FROM appeals)"),
   guildIds: read<GuildIdRow>("SELECT id FROM guilds"),
-  rules: read<AutomodRuleCacheRow>("SELECT kind,action_json,threshold_json,window_seconds,escalation FROM automod_rules WHERE guild_id=? AND enabled=1 ORDER BY id"),
-  security: read<SecuritySettingsReadRow>("SELECT ignored_role_ids_json,protected_channel_id FROM guild_security_settings WHERE guild_id=?"),
   welcomeSettings: read<WelcomeDomain>("SELECT * FROM welcome_settings WHERE guild_id=?"),
   loggingSettings: read<LoggingSettingsReadRow>("SELECT channel_id,categories_json FROM logging_settings WHERE guild_id=?"),
   metric: upsert<GuildDailyMetricRow>(
@@ -65,7 +63,6 @@ export const stmt = {
   tempUpdatePanel: write("UPDATE temp_channels SET panel_message_id=? WHERE channel_id=?"),
   panel: read<SelfRolePanelReadRow>("SELECT role_limit,role_mode,notify_enabled,notify_template FROM self_role_panels WHERE id=? AND guild_id=?"),
   panelOptionEmoji: read<SelfRoleOptionEmojiRow>("SELECT role_id,emoji FROM self_role_options WHERE panel_id=?"),
-  automodRecent: read<CountRow>("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id=? AND user_id=? AND type='automod' AND created_at>?"),
   panelDelete: write("DELETE FROM self_role_panels WHERE guild_id=? AND channel_id=? AND message_id=?"),
   embedDetach: write("UPDATE embeds SET channel_id=NULL,message_id=NULL,updated_at=? WHERE guild_id=? AND channel_id=? AND message_id=?"),
   warns: read<WarnRow>("SELECT m.reason,m.created_at FROM moderation_actions m WHERE m.guild_id=? AND m.user_id=? AND m.type='warn' AND NOT EXISTS(SELECT 1 FROM appeals a WHERE a.punishment_id=m.id AND a.status='approved') ORDER BY m.created_at DESC"),

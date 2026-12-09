@@ -4,7 +4,7 @@ import { withTransaction } from "../../db/database.ts";
 import { detachEventMessage } from "../../lib/events/store.ts";
 import { forgetMessage, messageContent, rememberMessage } from "../../db/message-cache.ts";
 import { guard } from "../../lib/errors.ts";
-import { recordPunishmentAndOffer } from "../moderation/index.ts";
+import { recordPunishmentAndOffer, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { auditActor, auditFind, cancelEditLog, isBotAction, logAction, loggingCategoryEnabled, queueEditLog } from "./index.ts";
 import { guildLang, guildTr, trFor } from "../../lib/i18n/bot.ts";
 import { logTr } from "../../lib/i18n/bot/logs.ts";
@@ -72,7 +72,7 @@ export function registerLoggingEvents(client: Client) {
       const logTimeout = (actor?: string) => logAction({ guildId: fullNew.guild.id, type: "member_timeout", targetId: fullNew.id, moderatorId: actor, details: isSet ? t("timeoutSet") : t("timeoutCleared") });
       const recordTimeout = (entry?: { executor?: { id?: string } | null; reason?: string | null }) => {
         logTimeout(entry?.executor?.id);
-        if (isSet) recordPunishmentAndOffer(client, { guildId: fullNew.guild.id, guildName: fullNew.guild.name, userId: fullNew.id, type: "timeout", reason: entry?.reason ?? t("noReason"), moderatorId: entry?.executor?.id ?? null });
+        if (isSet) recordPunishmentOnceAndOffer(client, { guildId: fullNew.guild.id, guildName: fullNew.guild.name, userId: fullNew.id, type: "timeout", reason: entry?.reason ?? t("noReason"), moderatorId: entry?.executor?.id ?? null });
       };
       void auditFind(fullNew.guild, AuditLogEvent.MemberUpdate, fullNew.id, { priority: isSet, retries: 1, retryDelay: 800 }).then(recordTimeout, () => recordTimeout());
     }

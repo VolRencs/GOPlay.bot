@@ -6,6 +6,7 @@ import { applyLevelUps, flushLevels, flushRewards, stopLevels } from "./levels/i
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { flushLogs } from "./logging/index.ts";
 import { stopEvents } from "./events/index.ts";
+import { stopAutomod } from "./automod/index.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
 
@@ -18,6 +19,7 @@ export async function shutdown(client: Client) {
   stopMetrics();
   stopLevels();
   stopEvents();
+  stopAutomod();
   stopMessageCache();
   try { flushMetrics(); } catch (error) { logger.warn("[METRICS] Не удалось слить метрики при остановке", error); }
   let levelUps: ReturnType<typeof flushLevels> = [];

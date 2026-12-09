@@ -1,279 +1,330 @@
 "use client";
 
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { automodRules } from "#lib/labels.ts";
-import { automodDefaultActions, automodThresholdRanges, automodWindowRange, type AutomodThresholdKey } from "#lib/automod.ts";
-import { MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS } from "#lib/constants.ts";
-import { defaultRule, type AutomodGetDto, type AutomodRuleDto, type AutomodSecurityInput } from "#contracts/automod.ts";
+import { useEffect, useState } from "react";
+import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, PUNISHMENT_LABELS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodEvent, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
+import { STARTER_WORDS } from "#lib/automod/starter-words.ts";
+import { MAX_TIMEOUT_SECONDS } from "#lib/constants.ts";
+import { stableJson } from "#lib/json.ts";
 import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { useApiLoad } from "./hooks.ts";
 import type { Channel } from "./types.ts";
-import { CardHeader, CheckList, channelOptions, NumberField, SaveButton, SectionError, Select, useAsyncAction } from "./ui.tsx";
-import { stableJson } from "../../lib/json.ts";
+import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions, useAsyncAction } from "./ui.tsx";
 
-const punishmentPresets = [
-  { value: "delete", label: "Удалить сообщение", actions: ["delete"] },
-  { value: "warn", label: "Удалить и предупредить", actions: [...automodDefaultActions] },
-  { value: "timeout", label: "Удалить и выдать тайм-аут", actions: ["delete", "timeout"] },
-  { value: "kick", label: "Удалить и кикнуть", actions: ["delete", "kick"] },
-  { value: "ban", label: "Удалить и забанить", actions: ["delete", "ban"] },
-];
-const presetFor = (actions: string[]) => punishmentPresets.find(p => p.actions.length === actions.length && p.actions.every(action => actions.includes(action)))?.value ?? "warn";
+function configOf(rule: Rule): Record<string, unknown> {
+  return rule.config as Record<string, unknown>;
+}
 
-const CHANNEL_SCOPED_KINDS = ["links", "links_only", "media_only"];
-const WINDOW_KINDS = ["spam", "duplicate", "emoji"];
+function updateConfig(rule: Rule, key: string, value: unknown): Rule {
+  return { ...rule, config: { ...configOf(rule), [key]: value } } as Rule;
+}
 
-function RuleThreshold({ kind, threshold, onChange }: { kind: string; threshold: Record<string, unknown>; onChange: (change: Record<string, unknown>) => void }) {
-  const field = (label: string, key: AutomodThresholdKey) => {
-    const range = automodThresholdRanges[key];
-    return (
-      <NumberField key={key} label={label} min={range.min} max={range.max} value={Number(threshold[key] ?? range.min)} onChange={value => onChange({ [key]: Number.isFinite(value) ? Math.min(range.max, Math.max(range.min, value)) : range.min })}/>
-    );
-  };
-  if (kind === "spam") return field("Сообщений", "messages");
-  if (kind === "duplicate") return field("Повторов", "repeatCount");
-  if (kind === "caps") return <>{field("Минимум букв", "minimumCharacters")}{field("Заглавных, %", "uppercasePercentage")}</>;
-  if (kind === "emoji") return field("Эмодзи", "maxEmojiCount");
-  if (kind === "mentions") return field("Упоминаний", "maxMentions");
-  if (kind === "links") {
+function markNativePending(rules: Record<string, Rule>): Record<string, Rule> {
+  return Object.fromEntries(Object.entries(rules).map(([kind, rule]) => [kind, rule.engine === "discord" ? { ...rule, syncState: "pending", syncError: null } as Rule : rule]));
+}
+
+function punishmentLabel(rule: Rule): string {
+  return rule.punishment === "none" ? "без наказания" : PUNISHMENT_LABELS[rule.punishment].ru.toLowerCase();
+}
+
+function summaryOf(rule: Rule): string {
+  const config = configOf(rule);
+  const list = (key: string) => Array.isArray(config[key]) ? (config[key] as string[]).filter(Boolean) : [];
+  if (rule.kind === "presets") return `Списки: ${list("presets").map(preset => PRESET_LABELS[preset as keyof typeof PRESET_LABELS].ru.toLowerCase()).join(", ")} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "keywords") return `Слов: ${list("keywords").length}, regex: ${list("regex").length} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "spam") return rule.punishment === "none" ? "Блокировка и лог" : `Блокировка · ${punishmentLabel(rule)}`;
+  if (rule.kind === "mentions") return `Лимит: ${Number(config.limit ?? 5)} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "profiles") return `Слов: ${list("keywords").length} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "flood") return `${Number(config.messages ?? 5)} сообщ. / ${Number(config.windowSeconds ?? 10)} сек · ${punishmentLabel(rule)}`;
+  if (rule.kind === "caps") return `≥ ${Number(config.minLetters ?? 10)} букв, ${Number(config.percent ?? 70)}% заглавных · ${punishmentLabel(rule)}`;
+  if (rule.kind === "emoji") return `> ${Number(config.maxPerMessage ?? 8)} эмодзи · ${punishmentLabel(rule)}`;
+  if (rule.kind === "links") return `${LINK_MODE_LABELS[(config.mode ?? "block_all") as keyof typeof LINK_MODE_LABELS].ru}${config.blockInvites === false ? "" : " + инвайты"} · ${punishmentLabel(rule)}`;
+  if (rule.kind === "channelPolicy") return `Каналов: ${list("linkOnly").length + list("mediaOnly").length} · ${punishmentLabel(rule)}`;
+  return `Расширений: ${list("extensions").length} · ${punishmentLabel(rule)}`;
+}
+
+function SyncBadge({ rule }: { rule: Rule }) {
+  if (rule.engine !== "discord") return null;
+  if (rule.syncState === "error") return <span className="pill pill-err" title={rule.syncError ?? ""}>Ошибка</span>;
+  if (rule.syncState === "pending") return <span className="pill pill-info">Синхронизация</span>;
+  return <span className="pill pill-ok">Готово</span>;
+}
+
+function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: unknown; channels: Channel[]; onChange: (value: unknown) => void }) {
+  if (spec.type === "int") {
+    return <NumberField label={<>{spec.label.ru}{spec.suffix ? <span className="muted"> ({spec.suffix})</span> : null}</>} min={spec.min} max={spec.max} value={Number(value ?? spec.default)} onChange={onChange}/>;
+  }
+  if (spec.type === "toggle") {
+    return <label className="check-row"><input type="checkbox" checked={Boolean(value ?? spec.default)} onChange={event => onChange(event.currentTarget.checked)}/> {spec.label.ru}</label>;
+  }
+  if (spec.type === "enum") {
     return (
       <label>
-        Режим ссылок
-        <Select
-          value={String(threshold.mode ?? "block_all")}
-          onChange={value => onChange({ mode: value })}
-          ariaLabel="Режим ссылок"
-          options={[
-            { value: "block_all", label: "Блокировать все" },
-            { value: "allowlist", label: "Разрешать только домены ниже" },
-            { value: "blocklist", label: "Блокировать домены ниже" },
-          ]}/>
+        {spec.label.ru}
+        <Select value={String(value ?? spec.default)} onChange={onChange} ariaLabel={spec.label.ru} options={spec.values.map(option => ({ value: option, label: spec.labels[option]?.ru ?? option }))}/>
       </label>
     );
   }
-  if (kind === "invites") {
-    const allow = String(threshold.mode ?? "block") === "allow";
+  if (spec.type === "presetList") {
+    const selected = Array.isArray(value) ? value as string[] : spec.default;
     return (
-      <>
-        <label>
-          Инвайты
-          <Select
-            value={String(threshold.mode ?? "block")}
-            onChange={value => onChange({ mode: value })}
-            ariaLabel="Режим инвайтов"
-            options={[{ value: "block", label: "Блокировать инвайты" }, { value: "allow", label: "Разрешить инвайты" }]}/>
-        </label>
-        {allow && <p className="hint">В этом режиме правило не срабатывает.</p>}
-      </>
+      <div className="choice-field field-wide">
+        <span className="field-label">{spec.label.ru}</span>
+        {PRESETS.map(preset => (
+          <label className="check-row" key={preset}>
+            <input type="checkbox" checked={selected.includes(preset)} onChange={event => onChange(event.currentTarget.checked ? [...selected, preset] : selected.filter(item => item !== preset))}/>
+            {PRESET_LABELS[preset].ru}
+          </label>
+        ))}
+      </div>
     );
   }
-  return null;
-}
-
-function DomainListEditor({ domains, onChange }: { domains: string[]; onChange: (domains: string[]) => void }) {
-  const [value, setValue] = useState("");
-  const list = domains.filter(Boolean);
-  const add = () => { const domain = value.trim().toLowerCase(); if (!domain || list.includes(domain)) { setValue(""); return; } onChange([...list, domain]); setValue(""); };
-  const update = (index: number, next: string) => { const clean = next.trim().toLowerCase(); onChange(clean ? list.with(index, clean) : list.filter((_, i) => i !== index)); };
-  return (
-    <div className="domain-editor">
-      <div className="domain-input-row">
-          <input value={value} aria-label="Новый домен" placeholder="example.com" onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } }}/>
-        <button type="button" className="btn secondary" onClick={add}>Добавить</button>
+  if (spec.type === "channelList") {
+    return (
+      <div className="choice-field field-wide">
+        <span className="field-label">{spec.label.ru}</span>
+        <CheckList items={channels} selected={Array.isArray(value) ? value as string[] : spec.default} channel onChange={onChange} label={spec.label.ru}/>
+        {spec.hint && <span className="hint">{spec.hint.ru}</span>}
       </div>
-      {list.length
-        ? <div className="domain-list">{list.map((domain, index) => (
-            <span className="domain-item" key={index}>
-              <input value={domain} aria-label={`Домен ${index + 1}`} onChange={e => update(index, e.target.value)}/>
-              <button type="button" className="btn danger small icon-only" onClick={() => onChange(list.filter((_, i) => i !== index))} aria-label={`Удалить ${domain}`}><Trash2 size={14}/></button>
-            </span>
-          ))}</div>
-        : <span className="hint">Домены без протокола, например example.com. Проверяется точное имя хоста — при необходимости добавьте поддомен отдельно.</span>}
-    </div>
+    );
+  }
+  const list = Array.isArray(value) ? value as string[] : spec.default;
+  return (
+    <label className="field-wide">
+      {spec.label.ru}
+      <textarea rows={2} value={list.join("\n")} placeholder={spec.placeholder} onChange={event => onChange(event.currentTarget.value.split("\n"))}/>
+      <span className="hint">{spec.hint?.ru ?? "По одному в строке."} {list.filter(Boolean).length}/{spec.maxItems}</span>
+    </label>
   );
 }
 
-type RuleMeta = { title: string; description: string };
-
-function RuleCard({ meta, rule, channels, onChange }: { meta: RuleMeta; rule: AutomodRuleDto; channels: Channel[]; onChange: (kind: string, change: Partial<AutomodRuleDto>) => void }) {
-  const kind = rule.kind;
-  const threshold = { ...defaultRule(kind).threshold, ...rule.threshold };
-  const actions = rule.actions;
-  const channelsValue = Array.isArray(threshold.channels) ? threshold.channels.map(String) : [];
-  const setThreshold = (change: Record<string, unknown>) => onChange(kind, { threshold: { ...threshold, ...change } });
-  const timeoutMinutes = Math.round(Number(threshold.durationSeconds ?? DEFAULT_TIMEOUT_SECONDS) / 60);
-  const state = rule.enabled;
+function RuleRow({ def, rule, active, onSelect }: { def: RuleDefinition; rule: Rule; active: boolean; onSelect: () => void }) {
   return (
-    <article className={state ? "card rule-card" : "card rule-card is-off"}>
-      <div className="rule-heading">
+    <button type="button" className={`automod-rule-item${active ? " active" : ""}`} aria-pressed={active} onClick={onSelect}>
+      <span className={`automod-dot${rule.enabled ? " on" : ""}`}/>
+      <span className="automod-rule-item-main">
+        <strong>{def.title.ru}</strong>
+        <small>{summaryOf(rule)}</small>
+      </span>
+      {rule.engine === "discord" && rule.syncState === "error" && <span className="pill pill-err">!</span>}
+    </button>
+  );
+}
+
+function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channel[]; onChange: (rule: Rule) => void }) {
+  const def = RULES[rule.kind];
+  const config = configOf(rule);
+  const setConfig = (key: string, value: unknown) => onChange(updateConfig(rule, key, value));
+  const addStarter = (lang: "ru" | "en") => {
+    const current = Array.isArray(config.keywords) ? config.keywords as string[] : [];
+    setConfig("keywords", [...new Set([...current.filter(Boolean), ...STARTER_WORDS[lang]])]);
+  };
+  return (
+    <article className="card automod-editor">
+      <div className="automod-editor-head">
         <div>
-          <h2>{meta.title}</h2>
-          <p className="muted">{meta.description}</p>
+          <h2>{def.title.ru}</h2>
+          <p className="muted">{def.description.ru}</p>
         </div>
-        <label className="switch">
-          <input type="checkbox" aria-label={`Включить правило «${meta.title}»`} checked={state} onChange={e => onChange(kind, { enabled: e.target.checked })}/>
-          <span/>
-        </label>
+        <div className="rule-head-actions">
+          <SyncBadge rule={rule}/>
+          <label className="switch">
+            <input type="checkbox" aria-label={`Включить правило «${def.title.ru}»`} checked={rule.enabled} onChange={event => onChange({ ...rule, enabled: event.currentTarget.checked })}/>
+            <span/>
+          </label>
+        </div>
       </div>
-      <div className="rule-fields">
+      <div className="automod-editor-body">
         <div className="rule-config">
-          <RuleThreshold kind={kind} threshold={threshold} onChange={setThreshold}/>
-          {kind === "links" && ["allowlist", "blocklist"].includes(String(threshold.mode ?? "block_all")) && (
-            <div className="choice-field">
-              <span className="field-label">{String(threshold.mode) === "allowlist" ? "Разрешённые домены" : "Заблокированные домены"}</span>
-              <DomainListEditor domains={Array.isArray(threshold.domains) ? threshold.domains.map(String) : []} onChange={domains => setThreshold({ domains })}/>
+          {def.fields.length === 0 && <p className="hint field-wide">Дополнительных параметров нет — правило работает на стороне Discord.</p>}
+          {def.fields.map(field => <Field key={field.key} spec={field} value={config[field.key]} channels={channels} onChange={value => setConfig(field.key, value)}/>)}
+          {(rule.kind === "keywords" || rule.kind === "profiles") && (
+            <div className="row-actions field-wide">
+              <button type="button" className="btn secondary small" onClick={() => addStarter("ru")}>Добавить RU-список</button>
+              <button type="button" className="btn secondary small" onClick={() => addStarter("en")}>Добавить EN-список</button>
             </div>
           )}
-          {CHANNEL_SCOPED_KINDS.includes(kind) && (
-            <div className="choice-field">
-              <span className="field-label">Каналы, где действует правило</span>
-              <CheckList items={channels} selected={channelsValue} channel onChange={value => setThreshold({ channels: value })} label={`Каналы правила «${meta.title}»`}/>
-              <span className="hint">Если каналы не выбраны, правило действует во всех каналах.</span>
-            </div>
-          )}
-          {kind === "media_only" && (
-            <label>Что разрешено<Select
-              value={String(threshold.media ?? "any")}
-              onChange={value => setThreshold({ media: value })}
-              ariaLabel="Что разрешено"
-              options={[{ value: "any", label: "Фото и видео" }, { value: "image", label: "Только фото" }, { value: "video", label: "Только видео" }]}/></label>
-          )}
-          {WINDOW_KINDS.includes(kind) && (
-            <NumberField label="Период проверки, сек" min={automodWindowRange.min} max={automodWindowRange.max} value={rule.windowSeconds} onChange={windowSeconds => onChange(kind, { windowSeconds: windowSeconds || automodWindowRange.min })}/>
-          )}
+          {rule.engine === "discord" && rule.syncState === "error" && rule.syncError && <p className="hint field-wide">{rule.syncError}</p>}
         </div>
-        <div className="punishment-box">
+        <aside className="punishment-box">
           <span className="field-label">Наказание</span>
-          <label>Действие<Select
-            value={presetFor(actions)}
-            onChange={value => onChange(kind, { actions: punishmentPresets.find(p => p.value === value)?.actions ?? [...automodDefaultActions] })}
-            ariaLabel="Действие"
-            options={punishmentPresets.map(p => ({ value: p.value, label: p.label }))}/></label>
-          {actions.includes("timeout") && (
-            <>
-              <NumberField label="Тайм-аут, минут" min={1} max={40320} value={timeoutMinutes} onChange={minutes => setThreshold({ durationSeconds: Math.max(1, Math.min(MAX_TIMEOUT_SECONDS, (minutes || 1) * 60)) })}/>
-              <label className="check-row">
-                <input type="checkbox" checked={rule.escalation} onChange={e => onChange(kind, { escalation: e.target.checked })}/> Усиливать тайм-аут при повторах за 24 ч
-              </label>
-            </>
+          <label>
+            Действие
+            <Select value={rule.punishment} onChange={value => onChange({ ...rule, punishment: value as Punishment, escalation: value === "timeout" ? rule.escalation : false })} ariaLabel="Наказание" options={PUNISHMENTS.map(value => ({ value, label: PUNISHMENT_LABELS[value].ru }))}/>
+          </label>
+          {rule.punishment === "timeout" && (
+            <NumberField label="Тайм-аут, минут" min={1} max={Math.floor(MAX_TIMEOUT_SECONDS / 60)} value={Math.max(1, Math.round(rule.timeoutSeconds / 60))} onChange={minutes => onChange({ ...rule, timeoutSeconds: Math.min(MAX_TIMEOUT_SECONDS, Math.max(1, minutes) * 60) })}/>
           )}
-        </div>
+          {rule.punishment === "timeout" && def.supportsEscalation && (
+            <label className="check-row"><input type="checkbox" checked={rule.escalation} onChange={event => onChange({ ...rule, escalation: event.currentTarget.checked })}/> Усиливать при повторах</label>
+          )}
+          {rule.engine === "discord" && rule.punishment === "timeout" && !["keywords", "mentions"].includes(rule.kind) && <span className="hint">Тайм-аут применит бот после блокировки.</span>}
+        </aside>
       </div>
     </article>
   );
 }
 
+function EventsCard({ events }: { events: AutomodEvent[] }) {
+  return (
+    <details className="card settings-card automod-details">
+      <summary>Последние срабатывания</summary>
+      {events.length ? (
+        <div className="automod-events">
+          {events.slice(0, 10).map(event => {
+            const title = event.ruleKind === "trap" ? "Trap-канал" : event.ruleKind in RULES ? RULES[event.ruleKind as RuleKind].title.ru : event.ruleKind;
+            const action = event.action === "none" ? "блокировка" : PUNISHMENT_LABELS[event.action as Punishment]?.ru ?? event.action;
+            return (
+              <div className="automod-event" key={event.id}>
+                <span>{new Date(event.createdAt).toLocaleString("ru-RU")}</span>
+                <strong>{title}</strong>
+                <span>{action}</span>
+                <span className="muted">{event.channelId ? `#${event.channelId}` : "—"} · {event.userId}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : <p className="muted">Срабатываний пока не было.</p>}
+    </details>
+  );
+}
+
 export function AutomodTab() {
   const { guildId, resources, notify, fail } = useDashboard();
-  const [rules, setRules] = useState<Record<string, AutomodRuleDto>>({});
-  const [ignoredRoleIds, setIgnoredRoleIds] = useState<string[]>([]);
-  const [protectedChannelId, setProtectedChannelId] = useState<string | null>(null);
-  const [savedRules, setSavedRules] = useState<Record<string, AutomodRuleDto> | null>(null);
-  const [savedSecurity, setSavedSecurity] = useState<{ roles: string[]; channel: string | null } | null>(null);
+  const [settings, setSettings] = useState<AutomodSettings>(defaultSettings);
+  const [rules, setRules] = useState<Record<string, Rule>>({});
+  const [events, setEvents] = useState<AutomodEvent[]>([]);
+  const [savedSettings, setSavedSettings] = useState<AutomodSettings | null>(null);
+  const [savedRules, setSavedRules] = useState<Record<string, Rule> | null>(null);
+  const [selectedKind, setSelectedKind] = useState<RuleKind>("presets");
   const { busy: saving, run } = useAsyncAction();
 
-  const { error: loadError, reload } = useApiLoad<AutomodGetDto>({
-    request: signal => apiSend<AutomodGetDto>(`/api/guilds/${guildId}/automod`, { signal }, "Не удалось загрузить автомодерацию."),
+  const { error: loadError, reload } = useApiLoad<AutomodGet>({
+    request: signal => apiSend<AutomodGet>(`/api/guilds/${guildId}/automod`, { signal }, "Не удалось загрузить автомодерацию."),
     onData: data => {
-      const nextRules = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
-      setRules(nextRules);
-      setIgnoredRoleIds(data.ignoredRoleIds);
-      setProtectedChannelId(data.protectedChannelId);
-      setSavedRules(nextRules);
-      setSavedSecurity({ roles: data.ignoredRoleIds, channel: data.protectedChannelId });
+      const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
+      setRules(next);
+      setSettings(data.settings);
+      setEvents(data.events);
+      setSavedRules(next);
+      setSavedSettings(data.settings);
     },
   }, [guildId]);
 
   const ruleDirty = (kind: string) => savedRules !== null && (savedRules[kind] === undefined || stableJson(savedRules[kind]) !== stableJson(rules[kind]));
-  const rulesDirty = Object.keys(rules).some(ruleDirty);
-  const securityDirty = savedSecurity !== null && (stableJson(savedSecurity.roles) !== stableJson(ignoredRoleIds) || savedSecurity.channel !== protectedChannelId);
-  const dirty = rulesDirty || securityDirty;
+  const rulesDirty = RULE_LIST.some(def => ruleDirty(def.kind));
+  const settingsDirty = savedSettings !== null && stableJson(savedSettings) !== stableJson(settings);
+  const dirty = rulesDirty || settingsDirty;
+  const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState !== "synced");
+  const hasSyncError = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error");
+
+  useEffect(() => {
+    if (!needsSync || dirty) return;
+    const timer = setInterval(reload, 5_000);
+    return () => clearInterval(timer);
+  }, [needsSync, dirty, reload]);
 
   async function saveRule(kind: string): Promise<boolean> {
     if (savedRules === null) return false;
-    const current = rules[kind] ?? defaultRule(kind);
-    const sent = await apiJson<{ unchanged?: boolean }>(`/api/guilds/${guildId}/automod`, "PUT", current, "Не удалось сохранить правило.");
+    const current = rules[kind] ?? defaultRule(kind as RuleKind);
+    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(`/api/guilds/${guildId}/automod`, "PUT", { scope: "rule", rule: current }, "Не удалось сохранить правило.");
     if (!sent.ok) { fail(sent.error); return false; }
-    // Keep edits made while the request was in flight; the server has `current`.
-    setRules(value => stableJson(value[kind] ?? defaultRule(kind)) === stableJson(current)
-      ? { ...value, [kind]: current }
-      : value);
-    setSavedRules(value => value ? { ...value, [kind]: current } : { [kind]: current });
+    const saved = { ...current, ...(sent.data.syncState ? { syncState: sent.data.syncState } : {}) } as Rule;
+    setRules(value => stableJson(value[kind] ?? defaultRule(kind as RuleKind)) === stableJson(current) ? { ...value, [kind]: saved } : value);
+    setSavedRules(value => value ? { ...value, [kind]: saved } : { [kind]: saved });
     return true;
   }
 
-  async function saveSecurity(): Promise<boolean> {
-    const body: AutomodSecurityInput = { kind: "security", ignoredRoleIds, protectedChannelId };
-    const sent = await apiJson<{ unchanged?: boolean }>(`/api/guilds/${guildId}/automod`, "PUT", body, "Не удалось сохранить общие исключения.");
+  async function saveSettings(): Promise<boolean> {
+    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(`/api/guilds/${guildId}/automod`, "PUT", { scope: "settings", settings }, "Не удалось сохранить общие настройки.");
     if (!sent.ok) { fail(sent.error); return false; }
-    setSavedSecurity({ roles: ignoredRoleIds, channel: protectedChannelId });
+    setSavedSettings(settings);
+    if (sent.data.syncState === "pending") {
+      setRules(value => markNativePending(value));
+      setSavedRules(value => value ? markNativePending(value) : value);
+    }
     return true;
   }
 
   async function save(report = true): Promise<boolean> {
-    if (savedRules === null) return false;
+    if (savedRules === null || savedSettings === null) return false;
     let ok = true;
-    if (securityDirty) ok = await saveSecurity() && ok;
-    for (const kind of Object.keys(rules)) {
-      if (!ruleDirty(kind)) continue;
-      ok = await saveRule(kind) && ok;
-    }
+    if (settingsDirty) ok = await saveSettings() && ok;
+    for (const def of RULE_LIST) if (ruleDirty(def.kind)) ok = await saveRule(def.kind) && ok;
     if (ok && report) notify("Настройки автомодерации сохранены.");
     return ok;
   }
 
   function discard() {
     if (savedRules) setRules(savedRules);
-    if (savedSecurity) {
-      setIgnoredRoleIds(savedSecurity.roles);
-      setProtectedChannelId(savedSecurity.channel);
-    }
+    if (savedSettings) setSettings(savedSettings);
   }
 
   useRegisterChanges("automod", { dirty, save, discard });
 
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (savedRules === null) return <p className="muted">Загрузка настроек…</p>;
+  if (savedRules === null || savedSettings === null) return <p className="muted">Загрузка настроек…</p>;
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
-  const enabledCount = Object.keys(automodRules).filter(kind => Boolean(rules[kind]?.enabled)).length;
+  const enabledCount = RULE_LIST.filter(def => rules[def.kind]?.enabled).length;
+  const selectedRule = rules[selectedKind] ?? defaultRule(selectedKind);
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader title="Правила автомодерации" note={`включено ${enabledCount} из ${Object.keys(automodRules).length}`} muted="Каждое правило работает независимо: включайте нужные и настраивайте условия с наказанием в карточках ниже."
-          action={<SaveButton saving={saving} onClick={() => run(save)} label="Сохранить автомодерацию"/>}/>
-      </article>
-      <article className="card settings-card">
-        <CardHeader title="Общие исключения" muted="Действуют сразу для всех правил ниже."/>
-        <div className="automod-global-grid">
-          <div>
-            <span className="field-label">Роли-исключения</span>
-            <CheckList items={roles} selected={ignoredRoleIds} onChange={value => setIgnoredRoleIds(value)} label="Роли-исключения"/>
-            <span className="hint">Отмеченные роли не затрагиваются ни одним правилом.</span>
-          </div>
-          <div>
-            <label>
-              Защищённый канал (ловушка)
-              <Select
-                value={protectedChannelId ?? ""}
-                onChange={value => setProtectedChannelId(value || null)}
-                ariaLabel="Защищённый канал"
-                options={channelOptions(channels, "Не выбран")}/>
-            </label>
-            <span className="hint">В ловушку нельзя писать: сообщение удаляется, сообщения автора стираются по всему серверу, а сам автор блокируется.</span>
-          </div>
+        <CardHeader
+          title="Автомодерация"
+          note={settings.enabled ? `${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}` : "выключена"}
+          muted="Discord AutoMod блокирует до отправки. Бот проверяет ссылки, файлы, стиль и флуд."
+          action={<SaveButton saving={saving} onClick={() => run(save)} label="Сохранить"/>}/>
+        <div className="automod-toolbar-main">
+          <label className="check-row">
+            <input type="checkbox" checked={settings.enabled} onChange={event => setSettings({ ...settings, enabled: event.currentTarget.checked })}/> Включена
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={settings.exemptModerators} onChange={event => setSettings({ ...settings, exemptModerators: event.currentTarget.checked })}/> Не трогать модераторов
+          </label>
+          <span className="hint">Владелец, администраторы и Manage Server исключены всегда.</span>
         </div>
+        <details className="automod-details">
+          <summary>Исключения и служебные каналы</summary>
+          <div className="automod-global-grid">
+            <div>
+              <span className="field-label">Роли-исключения</span>
+              <CheckList items={roles} selected={settings.exemptRoleIds} onChange={value => setSettings({ ...settings, exemptRoleIds: value })} label="Роли-исключения"/>
+              <span className="hint">До 20 ролей.</span>
+            </div>
+            <div>
+              <span className="field-label">Каналы-исключения</span>
+              <CheckList items={channels} selected={settings.exemptChannelIds} onChange={value => setSettings({ ...settings, exemptChannelIds: value })} channel label="Каналы-исключения"/>
+              <span className="hint">До 50 каналов.</span>
+            </div>
+          </div>
+          <div className="automod-global-grid">
+            <label>
+              Trap-канал
+              <Select value={settings.trapChannelId ?? ""} onChange={value => setSettings({ ...settings, trapChannelId: value || null })} ariaLabel="Trap-канал" options={channelOptions(channels, "Не выбран")}/>
+              <span className="hint">Удаляет сообщение, чистит историю за 24 часа и банит.</span>
+            </label>
+            <label>
+              Канал уведомлений AutoMod
+              <Select value={settings.alertChannelId ?? ""} onChange={value => setSettings({ ...settings, alertChannelId: value || null })} ariaLabel="Канал уведомлений AutoMod" options={channelOptions(channels, "Не выбран")}/>
+              <span className="hint">Необязательно.</span>
+            </label>
+          </div>
+        </details>
       </article>
-      <div className="automod-rules-grid">
-        {Object.entries(automodRules).map(([kind, meta]) => (
-          <RuleCard key={kind} meta={meta} rule={rules[kind] ?? defaultRule(kind)} channels={channels} onChange={(kind, change) => {
-            const current = rules[kind] ?? defaultRule(kind);
-            setRules(value => ({ ...value, [kind]: { ...current, ...change } }));
-          }}/>
-        ))}
+
+      <div className="automod-workbench">
+        <aside className="card automod-rule-list">
+          <span className="automod-group-title">Discord AutoMod</span>
+          {NATIVE_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
+          <span className="automod-group-title">Фильтры бота</span>
+          {BOT_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
+        </aside>
+        <RuleEditor rule={selectedRule} channels={channels} onChange={rule => setRules(value => ({ ...value, [rule.kind]: rule }))}/>
       </div>
+
+      <EventsCard events={events}/>
     </section>
   );
 }

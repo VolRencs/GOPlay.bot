@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fromDto as fromAutomod, toDto as toAutomod } from "../src/contracts/automod.ts";
 import { toDto as toAppeal } from "../src/contracts/appeals.ts";
 import { SETTINGS_ENDPOINTS, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
 import { toDto as toEmbed, sendingToDto } from "../src/contracts/embeds.ts";
@@ -43,17 +42,6 @@ test("music DTO converts snake_case settings", () => {
   const back = toMusic(dto);
   assert.equal(back.commandChannelId, "1");
   assert.equal(back.playlistRoleIds[0], "4");
-});
-
-test("automod DTO parses actions and threshold", () => {
-  const dto = toAutomod({ kind: "spam", enabled: 1, action_json: '["delete"]', threshold_json: '{"messages":5}', window_seconds: 10, escalation: 0 });
-  assert.equal(dto.enabled, true);
-  assert.deepEqual(dto.actions, ["delete"]);
-  assert.equal(dto.threshold.messages, 5);
-  assert.equal(dto.windowSeconds, 10);
-  const row = fromAutomod(dto);
-  assert.equal(row.enabled, 1);
-  assert.equal(row.window_seconds, 10);
 });
 
 test("embed and sending DTOs expose camelCase", () => {

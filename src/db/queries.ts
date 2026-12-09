@@ -3,7 +3,7 @@ import type { AuditEntrySource } from "../contracts/dashboard.ts";
 import type { EmbedSendingSource, EmbedSource } from "../contracts/embeds.ts";
 import type { RolePanelRowSource } from "../contracts/roles.ts";
 import type {
-  AutomodRuleSettingsRow, GuildSecuritySettingsRow, LoggingSettingsRow,
+  LoggingSettingsRow,
   MusicSettingsRow, WelcomeSettingsRow,
 } from "./rows.ts";
 
@@ -20,21 +20,6 @@ export const welcomeQueries = {
     ["background_path=excluded.background_path", "image_enabled=excluded.image_enabled", "updated_at=excluded.updated_at"],
   ),
   clearBackground: write("UPDATE welcome_settings SET background_path=NULL, updated_at=? WHERE guild_id=?"),
-};
-
-export const automodQueries = {
-  securityUpsert: upsert<GuildSecuritySettingsRow>(
-    "guild_security_settings",
-    ["guild_id", "ignored_role_ids_json", "protected_channel_id", "updated_at"],
-    ["guild_id"],
-  ),
-  rulesAll: read<AutomodRuleSettingsRow>("SELECT * FROM automod_rules WHERE guild_id=?"),
-  ruleGet: read<{ enabled: number; action_json: string; threshold_json: string; window_seconds: number; escalation: number }>("SELECT enabled,action_json,threshold_json,window_seconds,escalation FROM automod_rules WHERE guild_id=? AND kind=?"),
-  ruleUpsert: upsert<Omit<AutomodRuleSettingsRow, "id">>(
-    "automod_rules",
-    ["guild_id", "kind", "enabled", "action_json", "threshold_json", "window_seconds", "escalation", "updated_at"],
-    ["guild_id", "kind"],
-  ),
 };
 
 export const rolesQueries = {
