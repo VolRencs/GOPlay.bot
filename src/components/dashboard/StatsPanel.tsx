@@ -5,7 +5,8 @@ import type { StatsGet } from "./types.ts";
 import { apiGet } from "./api.ts";
 import { useApiResource } from "./hooks.ts";
 import { useDashboard } from "./DashboardContext.tsx";
-import { AsyncContent, CardHeader, StatCard, formatNumber } from "./ui.tsx";
+import { AsyncContent, CardHeader, StatCard } from "./ui.tsx";
+import { formatNumber } from "../../lib/format.ts";
 import { formatDay } from "../../lib/format.ts";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -19,7 +20,7 @@ function TopCard({ title, rows, empty, rank }: { title: string; rows: TopRow[] |
       {rows?.length ? (
         <div className="top-list">
           {rows.map((row, index) => (
-            <div className="top-item" key={row.key}>
+            <div className={rank ? "top-item" : "top-item no-rank"} key={row.key}>
               {rank && <span className="top-rank">{index + 1}</span>}
               <span className="top-name">{row.name}</span>
               <span className="top-value">{formatNumber(row.value)}</span>

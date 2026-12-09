@@ -22,7 +22,8 @@ export const autoroleView = (state: AutoroleDto) => ({
 function loaded<Row, State>(load: (guildId: string) => Row | undefined, map: (row: Row) => State, fallback: () => State) {
   return (guildId: string) => {
     const row = load(guildId);
-    return { state: row ? map(row) : fallback(), exists: Boolean(row) };
+    const exists = Array.isArray(row) ? row.length > 0 : row !== undefined;
+    return { state: row ? map(row) : fallback(), exists };
   };
 }
 
@@ -86,7 +87,15 @@ export const tempchannelsState = loaded(
 );
 
 export const tempchannelsView = (state: TempPutBody) => ({
-  "Шаблоны": state.presets.map(preset => `${preset.name} (${preset.triggerChannelIds.length})`),
+  "Шаблоны": state.presets.map(preset => {
+    const config = preset.config;
+    const permissions = [
+      config.canRename ? "переименование" : "",
+      config.canManageAccess ? "доступ" : "",
+      config.canClose ? "закрытие" : "",
+    ].filter(Boolean).join(", ") || "нет";
+    return `${preset.name}: каналы [${[...preset.triggerChannelIds].sort().join(", ")}] · категория ${config.categoryId ?? "—"} · шаблон «${config.nameTemplate}» · лимит ${config.userLimit} · права: ${permissions}`;
+  }),
 });
 
 export const welcomeState = loaded(guildId => stmt.welcomeSettings.get(guildId), toDto, () => ({ ...welcomeDefaults }));

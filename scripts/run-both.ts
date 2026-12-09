@@ -15,7 +15,7 @@ function killChildren(targets: ChildProcess[], signal: NodeJS.Signals): void {
   for (const child of targets) child.kill(signal);
   setTimeout(() => {
     for (const child of targets) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-  }, 5_000).unref();
+  }, 25_000).unref();
 }
 
 let stopping = false;

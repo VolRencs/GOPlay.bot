@@ -7,7 +7,8 @@ import { userRef } from "#lib/format.ts";
 import { DEFAULT_EVENT_BUTTONS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
-import { CardHeader, channelOptions, confirmAction, EmojiPicker, EmbedComposer, formatTime, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiSend } from "./api.ts";
 import { useApiResource, useMediaField, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
@@ -103,7 +104,9 @@ export function EventsPanel() {
 
   const editing = events.find(e => e.id === editingId) ?? null;
 
-  function edit(e: EventListItemDto) {
+  async function edit(e: EventListItemDto) {
+    if (!(await confirmDiscard(dirty))) return;
+    clearSessionDraft(draftKey);
     const join = e.buttons.find(b => b.key === "join"), leave = e.buttons.find(b => b.key === "leave");
     const next: EventDraft = {
       channelId: e.channelId, scheduledAt: toLocalInput(e.scheduledAt), maxParticipants: e.maxParticipants,
@@ -121,13 +124,14 @@ export function EventsPanel() {
     image.clear(); thumbnail.clear();
   }
 
-  const reset = () => {
+  const reset = async (force = false) => {
+    if (!force && !(await confirmDiscard(dirty))) return;
     const next = defaultEventDraft();
     setEditingId(null);
     setDraft(next);
     setSavedSnapshot(eventSnapshot(null, next));
     image.clear(); thumbnail.clear();
-    try { sessionStorage.removeItem(draftKey); } catch {  }
+    clearSessionDraft(draftKey);
   };
 
   const restoreSaved = () => {
@@ -135,7 +139,7 @@ export function EventsPanel() {
       const saved = JSON.parse(savedSnapshot) as { id: string | null; draft: EventDraft };
       setEditingId(saved.id);
       setDraft(saved.draft);
-    } catch { reset(); return; }
+    } catch { void reset(true); return; }
     image.clear(); thumbnail.clear();
     try { sessionStorage.removeItem(draftKey); } catch {  }
   };
@@ -171,7 +175,7 @@ export function EventsPanel() {
         if (!requestEditingId && data.id) setEditingId(data.id);
         setDraft(d => ({ ...d, status: statusOverride ?? d.status }));
         setSavedSnapshot(eventSnapshot(nextId, { ...requestDraft, status: statusOverride ?? requestDraft.status }));
-        try { sessionStorage.removeItem(draftKey); } catch {}
+        clearSessionDraft(draftKey);
         const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label.ru ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
         return report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
       },
@@ -187,7 +191,7 @@ export function EventsPanel() {
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `events?id=${e.id}`), { method: "DELETE" }, "Не удалось удалить событие."),
       data => {
-        if (editingId === e.id) reset();
+        void reset(true);
         return { message: data.warning ?? "Событие удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
       reload,
@@ -225,14 +229,14 @@ export function EventsPanel() {
         <aside className="card workbench-list">
           <div className="workbench-side-head">
             <span className="field-label">События</span>
-            <button type="button" className="btn secondary small" onClick={reset}>Новое</button>
+            <button type="button" className="btn secondary small" onClick={() => void reset()}>Новое</button>
           </div>
           {events.length ? events.map(e => {
             const ch = channels.find(c => c.id === e.channelId);
             const meta = eventStatusMeta[e.status];
             return (
               <div className={`workbench-item${editingId === e.id ? " active" : ""}`} key={e.id}>
-                <button type="button" className="workbench-item-main" onClick={() => edit(e)}>
+                <button type="button" className="workbench-item-main" onClick={() => void edit(e)}>
                   <strong>{e.embed.title ?? "Без названия"}</strong>
                   <small><StatusPill tone={meta?.tone ?? ""}>{meta?.label.ru ?? e.status}</StatusPill> · {formatTime(e.scheduledAt)} · #{ch?.name ?? e.channelId}</small>
                 </button>

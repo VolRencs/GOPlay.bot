@@ -1,6 +1,6 @@
 import type { Bi, Locale } from "./i18n/core.ts";
 
-export type PunishmentKey = "none" | "warn" | "timeout" | "kick" | "ban" | "untimeout" | "automod";
+type PunishmentKey = "none" | "warn" | "timeout" | "kick" | "ban" | "untimeout" | "automod";
 export const punishmentLabelsM: Record<PunishmentKey, Bi> = {
   none: { ru: "Только удалить / заблокировать", en: "Delete / block only" },
   warn: { ru: "Предупреждение", en: "Warning" },

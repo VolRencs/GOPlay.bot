@@ -51,6 +51,7 @@ export function apiUpload<T>(url: string, body: FormData, failMessage: string, o
     };
     xhr.open("POST", url);
     xhr.responseType = "text";
+    xhr.timeout = 60_000;
     xhr.upload.onprogress = event => {
       if (!event.lengthComputable) return;
       total = event.total;
@@ -69,6 +70,7 @@ export function apiUpload<T>(url: string, body: FormData, failMessage: string, o
       }
     };
     xhr.onerror = () => finish({ ok: false, error: "Нет соединения с сервером." });
+    xhr.ontimeout = () => finish({ ok: false, error: "Сервер не ответил вовремя." });
     xhr.send(body);
   });
 }

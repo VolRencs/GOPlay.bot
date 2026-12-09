@@ -136,7 +136,6 @@ export function EmbedComposer({ color, onColorChange, value, onChange, image, th
   </div>;
 }
 
-export { formatNumber, formatTime } from "../../lib/format.ts";
 
 export function useAsyncAction() {
   const [busy, setBusy] = useState(false);
@@ -149,6 +148,10 @@ export function useAsyncAction() {
   };
   return { busy, run };
 }
+
+export const clearSessionDraft = (key: string): void => {
+  try { sessionStorage.removeItem(key); } catch {  }
+};
 
 const writeSessionDraft = (key: string, value: unknown) => {
   try { sessionStorage.setItem(key, JSON.stringify(value, (_key, item) => item instanceof File ? undefined : item)); } catch {  }
@@ -208,7 +211,7 @@ export function StatusPill({ tone, children }: { tone?: string; children: ReactN
   return <span className={tone ? `pill ${tone}` : "pill"}>{children}</span>;
 }
 
-export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
   return (
     <div className="empty-state">
       <div><h2>{title}</h2>{text != null && <p>{text}</p>}</div>
@@ -237,7 +240,7 @@ export function NumberField({ label, hint, value, min, max, onChange }: { label:
     <label>
       {label}
       {hint && <span className="muted"> {hint}</span>}
-      <input type="number" min={min} {...(max !== undefined ? { max } : {})} value={value} onChange={e => onChange(Number.isFinite(e.currentTarget.valueAsNumber) ? e.currentTarget.valueAsNumber : min)}/>
+      <input type="number" min={min} {...(max !== undefined ? { max } : {})} value={value} onChange={e => { const next = e.currentTarget.valueAsNumber; onChange(Number.isFinite(next) ? Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, next)) : min); }}/>
     </label>
   );
 }
@@ -565,3 +568,7 @@ export function ConfirmHost() {
     </div>
   </ModalShell>;
 }
+
+
+export const confirmDiscard = async (dirty: boolean): Promise<boolean> =>
+  !dirty || confirmAction("Несохранённые изменения будут потеряны. Продолжить?", "Продолжить");

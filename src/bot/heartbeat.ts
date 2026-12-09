@@ -28,6 +28,7 @@ function scheduleWrite(): void {
 }
 
 export function startHeartbeat() {
+  if (timer) return;
   stopped = false;
   scheduleWrite();
   timer = setInterval(scheduleWrite, 60_000).unref();

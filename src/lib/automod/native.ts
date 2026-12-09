@@ -76,7 +76,8 @@ export function isMaxRulesOfTypeError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const value = error as { code?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
   const text = [value.code, value.message, value.rawError?.code, value.rawError?.message]
-    .filter((part): part is string => typeof part === "string")
+    .filter((part): part is string | number => typeof part === "string" || typeof part === "number")
+    .map(String)
     .join(" ");
   return /AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED|maximum number of auto moderation rules of this type/i.test(text);
 }

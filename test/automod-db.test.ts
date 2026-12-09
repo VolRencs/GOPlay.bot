@@ -29,11 +29,12 @@ test("automod rules: bot and native roundtrip, sync state", () => {
   saveAutomodRule("g1", { ...keywords, enabled: true, config: { keywords: ["*bad*"], regex: [], allowList: [] } });
   const native = getNativeRules("g1").find(rule => rule.kind === "keywords");
   assert.equal(native?.syncState, "pending");
-  markNativeSynced("g1", "keywords", "123456789012349");
+  markNativeSynced("g1", "keywords", "123456789012349", native!.updatedAt);
   const synced = getNativeRules("g1").find(rule => rule.kind === "keywords");
   assert.equal(synced?.syncState, "synced");
   assert.equal(synced?.externalId, "123456789012349");
-  markNativeSyncError("g1", "keywords", "boom");
+  const beforeError = getNativeRules("g1").find(rule => rule.kind === "keywords")!;
+  markNativeSyncError("g1", "keywords", "boom", beforeError.updatedAt);
   assert.equal(getNativeRules("g1").find(rule => rule.kind === "keywords")?.syncState, "error");
 });
 
@@ -54,4 +55,15 @@ test("automod events: foreign guild cascade", () => {
   recordAutomodEvent({ guildId: "g1", engine: "bot", ruleKind: "flood", userId: "u2", channelId: null, messageId: null, action: "warn", matchedKeyword: null, detail: null, createdAt: Date.now() });
   db.prepare("DELETE FROM guilds WHERE id=?").run("g1");
   assert.equal(eventCount("g1"), 0);
+});
+
+test("automod sync: stale result does not overwrite a newer pending rule", async () => {
+  await seedGuilds(["g1"]);
+  const keywords = ruleInput(defaultRule("keywords"));
+  saveAutomodRule("g1", { ...keywords, enabled: true, config: { keywords: ["*new*"], regex: [], allowList: [] } });
+  const current = getNativeRules("g1").find(rule => rule.kind === "keywords")!;
+  markNativeSynced("g1", "keywords", "stale", current.updatedAt - 1);
+  assert.equal(getNativeRules("g1").find(rule => rule.kind === "keywords")?.syncState, "pending");
+  markNativeSynced("g1", "keywords", "fresh", current.updatedAt);
+  assert.equal(getNativeRules("g1").find(rule => rule.kind === "keywords")?.syncState, "synced");
 });

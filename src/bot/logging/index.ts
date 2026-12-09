@@ -93,7 +93,7 @@ function enqueueLog(channelId: string, embed: EmbedBuilder, priority: boolean): 
   }
   if (priority) list.unshift(embed);
   else list.push(embed);
-  void drainChannel(channelId);
+  void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов", channelId, error));
 }
 
 const EMBEDS_PER_MESSAGE = 10;
@@ -183,10 +183,10 @@ async function drainChannel(channelId: string): Promise<void> {
   }
   if (requeued) {
     if (!retryTimers.has(channelId)) {
-      const timer = setTimeout(() => { retryTimers.delete(channelId); void drainChannel(channelId); }, RETRY_DELAY).unref();
+      const timer = setTimeout(() => { retryTimers.delete(channelId); void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов", channelId, error)); }, RETRY_DELAY).unref();
       retryTimers.set(channelId, timer);
     }
-  } else void drainChannel(channelId);
+  } else void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов", channelId, error));
 }
 
 export function emitLog(event: LogEvent): void {
@@ -208,7 +208,7 @@ export async function flushLogs(timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (editLogs.size) flushEditLogs();
-    for (const channelId of queues.keys()) void drainChannel(channelId);
+    for (const channelId of queues.keys()) void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов при остановке", channelId, error));
     const pending = [...queues.values()].reduce((sum, list) => sum + list.length, 0);
     if (!pending && !draining.size && !editLogs.size) return;
     await sleep(100);

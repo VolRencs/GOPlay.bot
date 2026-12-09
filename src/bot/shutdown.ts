@@ -26,7 +26,7 @@ export async function shutdown(client: Client) {
   try { levelUps = flushLevels(); } catch (error) { logger.warn("[LEVELS] Не удалось слить XP при остановке", error); }
   try { flushMessageCache(); } catch (error) { logger.warn("[CACHE] Не удалось слить буфер при остановке", error); }
   logger.info("Остановка бота...");
-  try { await flushLogs(); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
+  try { await flushLogs(2_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
   // Events may have arrived while logs were draining; flush the final window once more.
   try { flushMetrics(); } catch (error) { logger.warn("[METRICS] Не удалось слить финальные метрики", error); }
   try { levelUps = levelUps.concat(flushLevels()); } catch (error) { logger.warn("[LEVELS] Не удалось слить финальный XP", error); }

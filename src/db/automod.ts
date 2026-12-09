@@ -59,12 +59,12 @@ ON CONFLICT(guild_id,engine,kind) DO UPDATE SET
   synced_at=NULL,
   updated_at=excluded.updated_at
 `);
-const ruleSynced = write("UPDATE automod_rules SET external_id=?,sync_state='synced',sync_error=NULL,synced_at=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=?");
-const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_error=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=?");
+const ruleSynced = write("UPDATE automod_rules SET external_id=?,sync_state='synced',sync_error=NULL,synced_at=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");
+const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_error=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");
 const rulePending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=?");
 const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord'");
 const pendingGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='pending'");
-const retryGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='error'");
+const retryGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='error' AND (sync_error IS NULL OR sync_error NOT LIKE 'Встроенное правило Discord Mention Spam%')");
 const eventInsert = write("INSERT INTO automod_events(guild_id,engine,rule_kind,user_id,channel_id,message_id,action,matched_keyword,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)");
 const eventsRecentCount = read<{ count: number }>("SELECT COUNT(*) AS count FROM automod_events WHERE guild_id=? AND user_id=? AND created_at>? AND action IN ('warn','timeout','kick','ban')");
 const punishmentRecent = read<{ id: number }>("SELECT id FROM moderation_actions WHERE guild_id=? AND user_id=? AND type=? AND created_at>? ORDER BY id DESC LIMIT 1");
@@ -87,7 +87,7 @@ function parseSettings(row: SettingsRow | undefined): AutomodSettings {
 
 function toRule(row: RuleRow): Rule | null {
   const kind = row.kind as RuleKind;
-  if (!(kind in RULES) || RULES[kind].engine !== row.engine) {
+  if (!Object.hasOwn(RULES, kind) || RULES[kind].engine !== row.engine) {
     logger.warn("[AUTOMOD] Неизвестное правило — пропускаю", row.guild_id, row.engine, row.kind);
     return null;
   }
@@ -155,12 +155,12 @@ export function saveAutomodRule(guildId: string, input: RuleInput): void {
   ruleUpsert.run(guildId, input.engine, input.kind, input.enabled ? 1 : 0, JSON.stringify(input.config), input.punishment, input.timeoutSeconds, input.escalation ? 1 : 0, syncState, Date.now());
 }
 
-export function markNativeSynced(guildId: string, kind: RuleKind, externalId: string | null): void {
-  ruleSynced.run(externalId, Date.now(), guildId, kind);
+export function markNativeSynced(guildId: string, kind: RuleKind, externalId: string | null, expectedUpdatedAt: number): void {
+  ruleSynced.run(externalId, Date.now(), guildId, kind, expectedUpdatedAt);
 }
 
-export function markNativeSyncError(guildId: string, kind: RuleKind, error: string): void {
-  ruleSyncError.run(error.slice(0, 500), guildId, kind);
+export function markNativeSyncError(guildId: string, kind: RuleKind, error: string, expectedUpdatedAt: number): void {
+  ruleSyncError.run(error.slice(0, 500), guildId, kind, expectedUpdatedAt);
 }
 
 export function markNativePending(guildId: string, kind: RuleKind): void {

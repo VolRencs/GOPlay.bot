@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import type { Channel } from "./types.ts";
 import { clampUserLimit } from "#lib/tempchannels.ts";
 import { defaultTempConfig, type TempChannelConfigDto, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-import { CardHeader, CheckList, SectionError, confirmAction, NumberField, SaveButton, Select, ToggleRow } from "./ui.tsx";
+import { CardHeader, CheckList, SectionError, confirmAction, confirmDiscard, NumberField, SaveButton, Select, ToggleRow } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -58,12 +58,14 @@ export function TemporaryChannelsSettings() {
     if (change.name !== undefined) editingNameRef.current = change.name;
     onChange({ ...value, presets: value.presets.map(p => p.id === editingId ? { ...p, ...change } : p) });
   };
-  const editPreset = (preset: TempPresetDto) => {
+  const editPreset = async (preset: TempPresetDto) => {
+    if (!(await confirmDiscard(dirty))) return;
     editingNameRef.current = preset.name;
     editingIndexRef.current = value.presets.findIndex(item => item.id === preset.id);
     setEditingId(preset.id);
   };
-  const newPreset = () => {
+  const newPreset = async () => {
+    if (!(await confirmDiscard(dirty))) return;
     const id = Math.min(0, ...value.presets.map(p => p.id)) - 1;
     editingNameRef.current = "";
     editingIndexRef.current = value.presets.length;
@@ -86,12 +88,12 @@ export function TemporaryChannelsSettings() {
         <aside className="card workbench-list">
           <div className="workbench-side-head">
             <span className="field-label">Шаблоны</span>
-            <button type="button" className="btn secondary small" onClick={newPreset}>Новый</button>
+            <button type="button" className="btn secondary small" onClick={() => void newPreset()}>Новый</button>
           </div>
           {value.presets.length ? value.presets.map(preset => {
             const active = preset.id === editingId;
             return (
-              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => editPreset(preset)}>
+              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => void editPreset(preset)}>
                 <span className="workbench-item-main">
                   <strong>{preset.name || "Без названия"}</strong>
                   <small>{preset.triggerChannelIds.length ? `${channelLabel(preset.triggerChannelIds.length)} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>

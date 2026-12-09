@@ -12,6 +12,7 @@ import { enforcePunishment, logIncident, recordIncident } from "./execute.ts";
 import { claimNative } from "./state.ts";
 
 const syncing = new Set<string>();
+const syncQueued = new Set<string>();
 const pending = new Map<string, { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; actions: Set<number>; timer: ReturnType<typeof setTimeout> }>();
 
 function toOptions(payload: NativePayload): AutoModerationRuleCreateOptions {
@@ -99,12 +100,15 @@ function actualPayload(rule: AutoModerationRule): NativePayload {
 }
 
 async function syncGuild(client: Client, guild: Guild): Promise<void> {
-  if (syncing.has(guild.id)) return;
+  if (syncing.has(guild.id)) {
+    syncQueued.add(guild.id);
+    return;
+  }
   const rules = getNativeRules(guild.id);
   if (!rules.length) return;
   const me = guild.members.me;
   if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, "Нет прав Manage Server для управления AutoMod");
+    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, "Нет прав Manage Server для управления AutoMod", rule.updatedAt);
     return;
   }
   syncing.add(guild.id);
@@ -126,14 +130,14 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
           const botRule = sameTrigger.find(value => value.creatorId === botId);
           if (botRule) current = botRule;
           else if (!payload.enabled) {
-            markNativeSynced(guild.id, rule.kind, null);
+            markNativeSynced(guild.id, rule.kind, null, rule.updatedAt);
             continue;
           } else if (rule.kind === "mentions") {
             // Discord's built-in Mention Spam rule is not editable through the API.
             // Create our own rule first; if Discord rejects the second slot, adopt an editable one.
             try {
               const created = await guild.autoModerationRules.create(toOptions(payload));
-              markNativeSynced(guild.id, rule.kind, created.id);
+              markNativeSynced(guild.id, rule.kind, created.id, rule.updatedAt);
               continue;
             } catch (error) {
               if (!isMaxRulesOfTypeError(error)) throw error;
@@ -147,39 +151,39 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
                 }
               }
               if (!adopted) {
-                markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR);
+                markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR, rule.updatedAt);
                 continue;
               }
-              markNativeSynced(guild.id, rule.kind, adopted.id);
+              markNativeSynced(guild.id, rule.kind, adopted.id, rule.updatedAt);
               continue;
             }
           } else if (payload.trigger_type !== NATIVE_TRIGGER.keyword && sameTrigger.length > 0) {
-            markNativeSyncError(guild.id, rule.kind, "В Discord уже есть правило этого типа. Отключите или удалите его в Server Settings → AutoMod.");
+            markNativeSyncError(guild.id, rule.kind, "В Discord уже есть правило этого типа. Отключите или удалите его в Server Settings → AutoMod.", rule.updatedAt);
             continue;
           } else if (payload.trigger_type === NATIVE_TRIGGER.keyword && sameTrigger.length >= 6) {
-            markNativeSyncError(guild.id, rule.kind, "В Discord уже 6 правил со своими словами. Удалите лишнее правило в Server Settings → AutoMod.");
+            markNativeSyncError(guild.id, rule.kind, "В Discord уже 6 правил со своими словами. Удалите лишнее правило в Server Settings → AutoMod.", rule.updatedAt);
             continue;
           }
         }
         const effective = current ? editablePayload(payload, current, botId) : payload;
         if (current && sameNativePayload(effective, actualPayload(current))) {
-          markNativeSynced(guild.id, rule.kind, current.id);
+          markNativeSynced(guild.id, rule.kind, current.id, rule.updatedAt);
           continue;
         }
         if (current) {
           const edited = await current.edit(toEditOptions(effective));
-          markNativeSynced(guild.id, rule.kind, edited.id);
+          markNativeSynced(guild.id, rule.kind, edited.id, rule.updatedAt);
           continue;
         }
         if (!payload.enabled) {
-          markNativeSynced(guild.id, rule.kind, null);
+          markNativeSynced(guild.id, rule.kind, null, rule.updatedAt);
           continue;
         }
         const created = await guild.autoModerationRules.create(toOptions(payload));
-        markNativeSynced(guild.id, rule.kind, created.id);
+        markNativeSynced(guild.id, rule.kind, created.id, rule.updatedAt);
       } catch (error) {
         logger.warn("[AUTOMOD] Не удалось синхронизировать правило", guild.id, rule.kind, error);
-        markNativeSyncError(guild.id, rule.kind, syncErrorMessage(error));
+        markNativeSyncError(guild.id, rule.kind, syncErrorMessage(error), rule.updatedAt);
       }
     }
     for (const value of actual.values()) {
@@ -190,9 +194,12 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
     }
   } catch (error) {
     logger.warn("[AUTOMOD] Не удалось загрузить правила Discord AutoMod", guild.id, error);
-    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, syncErrorMessage(error));
+    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, syncErrorMessage(error), rule.updatedAt);
   } finally {
     syncing.delete(guild.id);
+    if (syncQueued.delete(guild.id)) {
+      queueMicrotask(() => void syncGuild(client, guild).catch(error => logger.warn("[AUTOMOD] Ошибка повторной синхронизации", guild.id, error)));
+    }
   }
 }
 
@@ -215,7 +222,7 @@ async function retryFailed(client: Client): Promise<void> {
 }
 
 function eventKey(event: AutoModerationActionExecution): string {
-  const fingerprint = event.messageId ?? createHash("sha1").update(event.content).digest("hex");
+  const fingerprint = event.messageId ?? createHash("sha1").update(event.content ?? "").digest("hex");
   return `${event.guild.id}:${event.ruleId}:${event.userId}:${fingerprint}`;
 }
 
@@ -278,6 +285,10 @@ export function registerAutomodNative(client: Client): void {
   on(client, Events.AutoModerationActionExecution, "AUTOMOD:NATIVE_EVENT", event => handleNativeEvent(client, event));
   on(client, Events.AutoModerationRuleDelete, "AUTOMOD:RULE_DELETE", rule => {
     const kind = nativeKindFromName(rule.name);
+    if (kind) markNativePending(rule.guild.id, kind);
+  });
+  on(client, Events.AutoModerationRuleUpdate, "AUTOMOD:RULE_UPDATE", (_oldRule, rule) => {
+    const kind = nativeKindFromName(rule.name) ?? getNativeRuleByExternalId(rule.guild.id, rule.id)?.kind ?? null;
     if (kind) markNativePending(rule.guild.id, kind);
   });
   on(client, Events.ClientReady, "AUTOMOD:SYNC_READY", () => syncAll(client));

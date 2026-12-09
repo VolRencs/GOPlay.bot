@@ -62,15 +62,21 @@ export function ttlCacheSync<K, V>(loader: (key: K) => V, ttlMs: number) {
 export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: number) {
   const entries = new Map<K, Entry<V>>();
   const pending = new Map<K, Promise<V>>();
+  const generations = new Map<K, number>();
   const sweptAt = { value: 0 };
+  let epoch = 0;
   return {
     get(key: K): Promise<V> {
       const hit = entries.get(key);
       if (hit && hit.expiresAt > Date.now()) return Promise.resolve(hit.value);
       let request = pending.get(key);
       if (!request) {
+        const generation = generations.get(key) ?? 0;
+        const loadEpoch = epoch;
         request = loader(key).then(value => {
-          entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+          if (epoch === loadEpoch && (generations.get(key) ?? 0) === generation) {
+            entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+          }
           return value;
         }).catch(error => {
           entries.delete(key);
@@ -81,7 +87,16 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
       }
       return request;
     },
-    delete(key: K) { entries.delete(key); pending.delete(key); },
-    clear() { entries.clear(); pending.clear(); },
+    delete(key: K) {
+      generations.set(key, (generations.get(key) ?? 0) + 1);
+      entries.delete(key);
+      pending.delete(key);
+    },
+    clear() {
+      epoch++;
+      generations.clear();
+      entries.clear();
+      pending.clear();
+    },
   };
 }

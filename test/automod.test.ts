@@ -4,7 +4,7 @@ import { RULES, defaultRule, describeRule, evaluateEmoji, evaluateFlood, parseCo
 import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/text.ts";
 import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
 import { escalatedTimeoutMs, escalationFactor, punishmentRank, strongest } from "../src/lib/automod/rules.ts";
-import { claimEnforcement, claimNative, claimPunishment, currentWindow, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
+import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
 
 const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0, mentionCount: 0, everyone: false };
 const features = (content: string, extra: Partial<typeof base> = {}) => extractFeatures({ ...base, ...extra, content });
@@ -96,6 +96,8 @@ test("channel policy and attachments evaluators", () => {
 test("validation: defaults and strict fields", () => {
   const spam = ruleInput(defaultRule("spam"));
   assert.ok(parseRuleInput(spam).ok);
+  const prototypeKind = parseRuleInput({ kind: "toString", punishment: "none", config: {} });
+  assert.equal(prototypeKind.ok, false);
   const invalidField = parseRuleInput({ ...ruleInput(defaultRule("caps")), config: { minLetters: 10, percent: 70, unknown: 1 } });
   assert.equal(invalidField.ok, false);
   const badRange = parseRuleInput({ ...ruleInput(defaultRule("caps")), config: { minLetters: 0, percent: 70 } });
@@ -161,8 +163,8 @@ test("state: windows, claims and pruning", () => {
   resetAutomodState();
   const key = windowKey("g1", "u1", "channel", "c1");
   assert.equal(key, "g1:u1:c1");
-  recordWindow(key, { id: "1", channelId: "c1", at: Date.now(), text: "hello", amount: 1 }, 10);
-  assert.equal(currentWindow(key, 10, Date.now()).length, 1);
+  const window = recordWindow(key, { id: "1", channelId: "c1", at: Date.now(), text: "hello", amount: 1 }, 10);
+  assert.equal(window.length, 1);
   assert.equal(claimNative("event"), true);
   assert.equal(claimNative("event"), false);
   assert.equal(claimEnforcement("message"), true);
@@ -173,7 +175,6 @@ test("state: windows, claims and pruning", () => {
   assert.equal(claimPunishment("punish", 10_000), true);
   pruneAutomodState();
   resetAutomodState();
-  assert.equal(currentWindow(key, 10, Date.now()).length, 0);
 });
 
 test("native sync: detects the per-type rule limit from Discord errors", () => {

@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.27.0-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.28.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (Next.js + bot) sharing one SQLite database. Stack
 (versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.27.0**, Next.js **16.5.0**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.28.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
 
@@ -49,7 +49,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.27.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.28.0**,
 **ffmpeg with libopus**. The native `ytrust 1.6.0` module is installed by `pnpm`.
 
 ```bash

@@ -26,10 +26,11 @@ export function settingsGetRoute<T>(load: (guildId: string) => T) {
 
 const settingsLocks = createKeyedLock();
 export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
-  return guildRoute(async (request, { guildId, user }) =>
-    settingsLocks(`${guildId}:${config.section}`, async () => {
+  return guildRoute(async (request, { guildId, user }) => {
+    const body = await readJson<unknown>(request);
+    return settingsLocks(`${guildId}:${config.section}`, async () => {
       const current = config.load(guildId);
-      const parsed = config.parse(await readJson<unknown>(request), guildId, current.state);
+      const parsed = config.parse(body, guildId, current.state);
       if (!parsed.ok) return parsed.response;
       const next = parsed.value;
       const before = config.view(current.state);
@@ -44,6 +45,6 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
         recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
         return NextResponse.json({ ok: true, ...config.respond?.(guildId, next) });
       });
-    }),
-  );
+    });
+  });
 }

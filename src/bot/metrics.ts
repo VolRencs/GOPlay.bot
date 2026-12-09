@@ -10,7 +10,7 @@ type MetricKey = "joins" | "leaves" | "messages" | "moderation";
 type Counts = Record<MetricKey, number>;
 
 const pending = new Map<string, Map<string, Counts>>();
-const cleanupGate = createCleanupGate(new Set(["stats", "warns"]));
+const cleanupGate = createCleanupGate(new Set(["stats"]));
 const channelCounts = new Map<string, Map<string, number>>();
 const userCounts = new Map<string, Map<string, number>>();
 type HourlyCounts = { messages: number; joins: number; leaves: number };

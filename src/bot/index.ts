@@ -27,8 +27,8 @@ import { on } from "./events.ts";
 
 const token = process.env.DISCORD_TOKEN; if (!token) throw new Error("DISCORD_TOKEN is required");
 process.on("unhandledRejection", (reason) => { logger.error("[PROCESS] Unhandled rejection:", reason); });
-process.on("uncaughtException", (error) => { logger.error("[PROCESS] Uncaught exception:", error); process.exit(1); });
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent], partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.User, Partials.GuildMember], rest: { timeout: 10_000 } });
+process.on("uncaughtException", (error) => { logger.error("[PROCESS] Uncaught exception:", error); void shutdown(client).catch(fatal => { logger.error("[PROCESS] Shutdown failed:", fatal); process.exit(1); }); });
 client.on(Events.Error, error => logger.error("[BOT] Ошибка клиента Discord", error));
 client.on(Events.ShardError, (error, shardId) => logger.error("[BOT] Ошибка shard", shardId, error));
 client.on(Events.Warn, message => logger.warn("[BOT] Предупреждение Discord:", message));

@@ -241,7 +241,7 @@ export async function authorize(guildId: string): Promise<AuthorizeResult> {
   return request;
 }
 
-export { isSnowflake, isSnowflakeArray, isSnowflakeOrNull } from "./ids.ts";
+export { isSnowflake } from "./ids.ts";
 
 export { jsonError } from "./json.ts";
 

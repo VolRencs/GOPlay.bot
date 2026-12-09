@@ -34,6 +34,26 @@ function auditActor(entry: { executorId?: string | null } | undefined): string |
   return entry?.executorId ?? null;
 }
 
+function cleanupDeletedMessage(guildId: string, channelId: string, messageId: string): { content: string | null; panels: number } {
+  return withTransaction(() => {
+    const panels = Number(stmt.panelDelete.run(guildId, channelId, messageId).changes);
+    stmt.embedDetach.run(Date.now(), guildId, channelId, messageId);
+    stmt.sendingDeleteByMessage.run(guildId, channelId, messageId);
+    detachEventMessage(messageId);
+    return { content: forgetMessage(messageId), panels };
+  });
+}
+
+function cleanupDeletedChannel(guildId: string, channelId: string): number {
+  return withTransaction(() => {
+    const panels = Number(stmt.panelDeleteByChannel.run(guildId, channelId).changes);
+    stmt.embedDetachByChannel.run(Date.now(), guildId, channelId);
+    stmt.sendingDeleteByChannel.run(guildId, channelId);
+    stmt.eventDetachByChannel.run(Date.now(), guildId, channelId);
+    return panels;
+  });
+}
+
 export function registerLoggingEvents(client: Client): void {
   if (registered) return;
   registered = true;
@@ -110,13 +130,8 @@ export function registerLoggingEvents(client: Client): void {
     if (!message.guild) return;
     const guild = message.guild;
     cancelEditLog(guild.id, message.channelId, message.id);
-    const { content: cachedContent, deleted } = withTransaction(() => {
-      const deleted = stmt.panelDelete.run(guild.id, message.channelId, message.id);
-      stmt.embedDetach.run(Date.now(), guild.id, message.channelId, message.id);
-      detachEventMessage(message.id);
-      return { content: forgetMessage(message.id), deleted };
-    });
-    if (deleted.changes > 0) invalidateReactionPanels(guild.id);
+    const { content: cachedContent, panels } = cleanupDeletedMessage(guild.id, message.channelId, message.id);
+    if (panels > 0) invalidateReactionPanels(guild.id);
     if (isBotAction(guild.id, "message_delete", message.id)) return;
     if (!loggingCategoryEnabled(guild.id, "message_delete")) return;
     if (message.author?.bot) return;
@@ -135,6 +150,17 @@ export function registerLoggingEvents(client: Client): void {
       attachments: [...message.attachments.values()].map(file => ({ name: file.name, url: file.url })),
       at: Date.now(),
     });
+  });
+
+  on(client, Events.MessageBulkDelete, "MESSAGE_BULK_DELETE", (messages, channel) => {
+    count("events.message_bulk_delete");
+    const guild = channel.guild;
+    let panels = 0;
+    for (const message of messages.values()) {
+      cancelEditLog(guild.id, message.channelId, message.id);
+      panels += cleanupDeletedMessage(guild.id, message.channelId, message.id).panels;
+    }
+    if (panels > 0) invalidateReactionPanels(guild.id);
   });
 
   on(client, Events.GuildBanAdd, "GUILD_BAN_ADD", ban => {
@@ -167,6 +193,7 @@ export function registerLoggingEvents(client: Client): void {
   on(client, Events.ChannelDelete, "CHANNEL_DELETE_LOG", async channel => {
     if (!("guild" in channel)) return;
     invalidateLogChannel(channel.id);
+    if (cleanupDeletedChannel(channel.guild.id, channel.id) > 0) invalidateReactionPanels(channel.guild.id);
     await logChannelEvent(channel, AuditLogEvent.ChannelDelete, "channel_delete");
   });
 

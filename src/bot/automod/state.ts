@@ -6,6 +6,9 @@ const enforcedSeen = new Map<string, number>();
 const punishmentSeen = new Map<string, number>();
 const MAX_BUCKET = 500;
 const MAX_AGE_MS = 61 * 60_000;
+const NATIVE_TTL_MS = 10_000;
+const ENFORCEMENT_TTL_MS = 30_000;
+const MAX_SEEN = 50_000;
 
 export function windowKey(guildId: string, userId: string, scope: FloodScope, channelId: string): string {
   return `${guildId}:${userId}:${scope === "channel" ? channelId : "*"}`;
@@ -20,25 +23,28 @@ export function recordWindow(key: string, entry: WindowEntry, windowSeconds: num
   return values;
 }
 
-export function currentWindow(key: string, windowSeconds: number, at: number): WindowEntry[] {
-  const values = (buckets.get(key) ?? []).filter(value => value.at >= at - windowSeconds * 1000);
-  buckets.set(key, values);
-  return values;
+
+export function setBounded(map: Map<string, number>, key: string, value: number): void {
+  if (map.size >= MAX_SEEN && !map.has(key)) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
 }
 
-export function claimNative(key: string, ttlMs = 10_000): boolean {
+export function claimNative(key: string, ttlMs = NATIVE_TTL_MS): boolean {
   const now = Date.now();
   const last = nativeSeen.get(key);
   if (last !== undefined && now - last < ttlMs) return false;
-  nativeSeen.set(key, now);
+  setBounded(nativeSeen, key, now);
   return true;
 }
 
-export function claimEnforcement(key: string, ttlMs = 5_000): boolean {
+export function claimEnforcement(key: string, ttlMs = ENFORCEMENT_TTL_MS): boolean {
   const now = Date.now();
   const last = enforcedSeen.get(key);
   if (last !== undefined && now - last < ttlMs) return false;
-  enforcedSeen.set(key, now);
+  setBounded(enforcedSeen, key, now);
   return true;
 }
 
@@ -46,7 +52,7 @@ export function claimPunishment(key: string, ttlMs: number): boolean {
   const now = Date.now();
   const last = punishmentSeen.get(key);
   if (last !== undefined && now - last < ttlMs) return false;
-  punishmentSeen.set(key, now);
+  setBounded(punishmentSeen, key, now);
   return true;
 }
 
@@ -60,9 +66,10 @@ export function pruneAutomodState(): void {
     const last = values[values.length - 1];
     if (!last || last.at < cutoff) buckets.delete(key);
   }
-  for (const [key, at] of nativeSeen) if (at < cutoff) nativeSeen.delete(key);
-  for (const [key, at] of enforcedSeen) if (at < cutoff) enforcedSeen.delete(key);
-  for (const [key, at] of punishmentSeen) if (at < cutoff) punishmentSeen.delete(key);
+  const now = Date.now();
+  for (const [key, at] of nativeSeen) if (at < now - NATIVE_TTL_MS) nativeSeen.delete(key);
+  for (const [key, at] of enforcedSeen) if (at < now - ENFORCEMENT_TTL_MS) enforcedSeen.delete(key);
+  for (const [key, at] of punishmentSeen) if (at < now - MAX_AGE_MS) punishmentSeen.delete(key);
 }
 
 export function resetAutomodState(): void {

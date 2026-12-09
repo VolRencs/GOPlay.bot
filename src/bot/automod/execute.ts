@@ -62,7 +62,7 @@ export async function enforcePunishment(client: Client, guild: Guild, rule: Rule
   return { attempted, result };
 }
 
-export async function applyPunishment(client: Client, guild: Guild, rule: Rule, userId: string, reason: string, settings: AutomodSettings, nativeTimeoutApplied = false): Promise<PunishmentResult> {
+async function applyPunishment(client: Client, guild: Guild, rule: Rule, userId: string, reason: string, settings: AutomodSettings, nativeTimeoutApplied = false): Promise<PunishmentResult> {
   if (rule.punishment === "none") return { action: "none", punishmentId: null, applied: false };
   const member = await fetchMemberCached(guild, userId);
   if (member && isExemptMember(member, settings)) return { action: rule.punishment, punishmentId: null, applied: false };

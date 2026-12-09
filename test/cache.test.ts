@@ -48,3 +48,24 @@ test("createKeyedLock сериализует только одинаковые �
   assert.ok(events.indexOf("a2") < events.indexOf("a3"), "второй захват ключа ждёт первый");
   assert.ok(events.indexOf("b1") < events.indexOf("a3"), "другой ключ не ждёт");
 });
+
+test("ttlCacheAsync не кеширует результат loader-а после delete", async () => {
+  let calls = 0;
+  let resolveLoader: (value: string) => void = () => {};
+  const cache = ttlCacheAsync(async () => {
+    calls += 1;
+    return new Promise<string>(resolve => { resolveLoader = resolve; });
+  }, 1_000);
+
+  const staleRequest = cache.get("key");
+  cache.delete("key");
+  resolveLoader("stale");
+  assert.equal(await staleRequest, "stale");
+
+  const freshRequest = cache.get("key");
+  assert.equal(calls, 2);
+  resolveLoader("fresh");
+  assert.equal(await freshRequest, "fresh");
+  assert.equal(await cache.get("key"), "fresh");
+  assert.equal(calls, 2);
+});

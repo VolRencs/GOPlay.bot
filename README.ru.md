@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.27.0-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.28.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (Next.js + бот) с одной SQLite-базой. Стек
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.27.0**, Next.js **16.5.0**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.28.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
 > Полная английская версия: [README.md](README.md).
@@ -50,7 +50,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.27.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.28.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.6.0` устанавливается через `pnpm`.
 
 ```bash

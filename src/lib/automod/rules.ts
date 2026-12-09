@@ -452,7 +452,7 @@ export function parseConfig<K extends RuleKind>(kind: K, raw: unknown): ParseRes
 export function parseRuleInput(raw: unknown): ParseResult<RuleInput> {
   const object = record(raw);
   if (!object) return fail("Некорректное правило.");
-  if (typeof object.kind !== "string" || !(object.kind in RULES)) return fail("Неизвестное правило.");
+  if (typeof object.kind !== "string" || !Object.hasOwn(RULES, object.kind)) return fail("Неизвестное правило.");
   const kind = object.kind as RuleKind;
   const def = RULES[kind];
   if (object.engine !== def.engine) return fail("Движок правила не соответствует типу.");

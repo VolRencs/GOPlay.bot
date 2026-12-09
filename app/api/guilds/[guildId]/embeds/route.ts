@@ -143,7 +143,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     after(() => cleanupUnusedDraftImages(guildId));
     await persistAssets();
     const saved=JSON.stringify(payload), result=data.id
-      ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId??"",Date.now(),data.id,guildId)
+      ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,Date.now(),data.id,guildId)
       : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
     if (data.id && result.changes === 0) return jsonError("Шаблон не найден.", 404);
     if(before) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}»: `,
@@ -154,6 +154,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     return NextResponse.json({ok:true,id:data.id??Number(result.lastInsertRowid)});
   }
   const current=data.id?embedsQueries.byId.get(data.id,guildId):undefined;
+  if(data.id&&!current)return jsonError("Шаблон не найден.",404);
   if(data.updateMessage&&(!current?.channel_id||!current.message_id))return jsonError("Сначала отправьте шаблон в канал — обновлять пока нечего.");
   const channelId=data.updateMessage?current!.channel_id!:data.channelId!; const tokenError=requireBotToken(); if(tokenError)return tokenError;
   const channelCheck = await validateResources(guildId, { channels: { ids: [channelId], types: CHANNEL_TYPES.text } });

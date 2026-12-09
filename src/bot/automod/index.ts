@@ -8,6 +8,7 @@ import { clearBotAction, markBotAction } from "../logging/index.ts";
 import { purgeUserMessages, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { on } from "../events.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
+import { logger } from "../../lib/logger.ts";
 import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "./state.ts";
 import { deleteMessages, enforcePunishment, logIncident, recordIncident } from "./execute.ts";
 import { isExemptChannel, isExemptMember } from "./execute.ts";
@@ -35,7 +36,7 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
   const reason = t("trapReason");
   markBotAction(guild.id, "message_delete", message.id);
   await message.delete().catch(() => null);
-  void purgeUserMessages(guild, message.author.id, 24);
+  void purgeUserMessages(guild, message.author.id, 24).catch(error => logger.warn("[AUTOMOD] Не удалось очистить историю trap-канала", guild.id, message.author.id, error));
   let banned = false;
   if (member.bannable && guild.members.me?.permissions.has(PermissionFlagsBits.BanMembers)) {
     markBotAction(guild.id, "member_ban", member.id);
@@ -54,10 +55,10 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   if (!member) return;
   const settings = getAutomodSettings(guild.id);
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
-  if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`, 30_000)) return;
   if (settings.trapChannelId === message.channelId) return handleTrap(client, message, member);
   const rules = getEnabledBotRules(guild.id);
   if (!rules.length) return;
+  if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`)) return;
   const features = messageFeatures(message);
   const lang = guildLang(guild.id);
   const now = Date.now();
@@ -128,12 +129,12 @@ export function registerAutomod(client: Client): void {
   registered = true;
   on(client, Events.MessageCreate, "AUTOMOD", message => {
     if (!message.inGuild()) return;
-    void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, false));
+    void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, false)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки сообщения", message.guild?.id, message.id, error));
   });
   on(client, Events.MessageUpdate, "AUTOMOD:EDIT", (oldMessage, message) => {
     if (!message.inGuild() || message.author.bot) return;
     if (!oldMessage.partial && oldMessage.content === message.content) return;
-    void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true));
+    void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));
   });
   setInterval(pruneAutomodState, 10 * 60_000).unref();
   registerAutomodNative(client);

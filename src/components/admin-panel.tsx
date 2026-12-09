@@ -4,7 +4,8 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { apiGet, apiJson } from "./dashboard/api.ts";
 import { useApiResource } from "./dashboard/hooks.ts";
-import { CardHeader, ConfirmHost, confirmAction, formatNumber, ModalShell, StatCard, useAsyncAction } from "./dashboard/ui.tsx";
+import { CardHeader, ConfirmHost, confirmAction, ModalShell, StatCard, useAsyncAction } from "./dashboard/ui.tsx";
+import { formatNumber } from "../lib/format.ts";
 import type { AdminDataDto, AdminGuildDto } from "#contracts/dashboard.ts";
 
 function uptime(ms: number) {
@@ -33,7 +34,7 @@ export function AdminPanel() {
       const sent = await apiJson<{ leftOnDiscord?: boolean; wiped?: boolean; warning?: string }>(`/api/admin/guilds/${id}`, "POST", { wipe, confirm: true }, "Не удалось выполнить выход.");
       if (!sent.ok) { setLeaveTarget(null); return setActionError(sent.error); }
       const result = sent.data;
-      if (!result.leftOnDiscord && !wipe && !(await confirmAction("Бот уже не на этом сервере. Стереть оставшиеся данные?", "Стереть"))) return;
+      if (!result.leftOnDiscord && !wipe && !(await confirmAction("Бот уже не на этом сервере. Стереть оставшиеся данные?", "Стереть"))) { setLeaveTarget(null); return; }
       if (!result.leftOnDiscord && !wipe) {
         const wiped = await apiJson<{ wiped?: boolean; warning?: string }>(`/api/admin/guilds/${id}`, "POST", { wipe: true, confirm: true }, "Не удалось стереть данные.");
         if (!wiped.ok) { setLeaveTarget(null); return setActionError(wiped.error); }

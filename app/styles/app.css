@@ -865,8 +865,6 @@
 
 .variables-card h2 { margin: 0; font-size: 1.1rem; }
 
-.variables-card .btn { margin-top: .5rem; }
-
 .variables-list {
   display: grid;
   gap: .45rem;
@@ -1140,6 +1138,8 @@
   gap: .7rem;
 }
 
+.top-item.no-rank { grid-template-columns: minmax(0, 1fr) auto; }
+
 .top-rank {
   display: flex;
   align-items: center;
@@ -1347,7 +1347,7 @@ button.workbench-item-main {
 
 @media (max-width: 640px) {
   .workbench-list { grid-template-columns: 1fr; }
-  .rule-config { grid-template-columns: 1fr; }
+  .role-option { grid-template-columns: 1fr; }
 }
 
 .rule-head-actions {
@@ -2194,7 +2194,7 @@ button.workbench-item-main {
   }
   .compact-form-grid label:last-child:nth-child(3) { grid-column: auto; }
   .field-actions { flex-direction: row; }
-  .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .stat-cards { gap: .55rem; }
   .stat-card { padding: .8rem; }
   .stat-card strong { font-size: 1.3rem; }
   .cleanup-item { grid-template-columns: 1fr; }

@@ -79,6 +79,7 @@ export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
   const ignoredChannels = s.ignoredChannelIds ?? [];
   const ignoredRoles = s.ignoredRoleIds ?? [];
   if (!isSnowflakeArray(ignoredChannels) || !isSnowflakeArray(ignoredRoles)) return { ok: false, response: jsonError("Некорректные исключения каналов или ролей.") };
+  if (ignoredChannels.length > 100 || ignoredRoles.length > 100) return { ok: false, response: jsonError("Слишком много исключений: максимум 100 каналов и 100 ролей.") };
   if (!Array.isArray(raw.rewards) || raw.rewards.length > MAX_REWARDS) return { ok: false, response: jsonError("Некорректный список наград.") };
   const rewards: LevelRewardDto[] = [];
   const levels = new Set<number>();
@@ -105,8 +106,8 @@ export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
         xpPerVoiceMinute: numbers.xpPerVoiceMinute,
         baseXp: numbers.baseXp,
         growthPercent: numbers.growthPercent,
-        ignoredChannelIds: [...ignoredChannels],
-        ignoredRoleIds: [...ignoredRoles],
+        ignoredChannelIds: [...new Set(ignoredChannels)],
+        ignoredRoleIds: [...new Set(ignoredRoles)],
         notifyMode,
         notifyChannelId,
       },

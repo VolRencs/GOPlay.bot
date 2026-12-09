@@ -410,10 +410,6 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: -.01em;
 }
 
-.settings-card > .btn {
-  justify-self: start;
-}
-
 .section-title {
   display: flex;
   flex-wrap: wrap;

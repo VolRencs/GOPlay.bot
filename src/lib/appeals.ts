@@ -8,10 +8,8 @@ import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
 
-import { appealStatuses, reviewActions, type AppealListQuery, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
+import { reviewActions, type AppealListQuery, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
-export { appealStatuses, reviewActions };
-export type { AppealListQuery, AppealStatus } from "../contracts/appeals.ts";
 type ReviewAction = (typeof reviewActions)[number];
 
 export const appealPunishmentTypes = ["warn", "timeout", "ban"] as const;

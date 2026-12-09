@@ -51,13 +51,13 @@ export const PUT = settingsPutRoute<WelcomeDto>({
   saveMissing: true,
 });
 
-export const DELETE = guildRoute(async (_request, { guildId, user }) => {
+export const DELETE = guildRoute(async (_request, { guildId, user }) => welcomeUploadLock(guildId, async () => {
   const hadBackground = Boolean(welcomeState(guildId).state.backgroundPath);
   welcomeQueries.clearBackground.run(Date.now(), guildId);
   await deleteWelcomeBackgrounds(guildId);
   if (hadBackground) recordDashboardChange(guildId, user, AUDIT_SECTION.welcome, "Удалён фон картинки приветствия.");
   return NextResponse.json({ ok: true, backgroundPath: null, removed: hadBackground });
-});
+}));
 
 export const POST = guildRoute(async (request, { guildId, user }) => {
   const oversized = rejectOversized(request, 6 * 1024 * 1024);

@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { Send, Trash2 } from "lucide-react";
-import { CardHeader, channelOptions, confirmAction, EmbedComposer, SaveButton, SectionError, Select, formatTime, asFields, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmbedComposer, SaveButton, SectionError, Select, asFields, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useMediaField, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
@@ -84,7 +85,9 @@ export function EmbedsPanel() {
     );
   }
 
-  function editTemplate(item: EmbedDto) {
+  async function editTemplate(item: EmbedDto) {
+    if (!(await confirmDiscard(dirty))) return;
+    clearSessionDraft(draftKey);
     const p = item.payload;
     const next: EmbedForm = {
       id: item.id,
@@ -108,12 +111,13 @@ export function EmbedsPanel() {
     composerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function reset() {
+  async function reset(force = false) {
+    if (!force && !(await confirmDiscard(dirty))) return;
     const blank = emptyEmbedForm();
     setFormState(blank);
     setSavedForm(stableJson(blank));
     image.clear(); thumbnail.clear(); authorIcon.clear();
-    try { sessionStorage.removeItem(draftKey); } catch {}
+    clearSessionDraft(draftKey);
   }
 
   function restoreSaved() {
@@ -145,7 +149,7 @@ export function EmbedsPanel() {
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
         setFormState(current => savedId ? { ...current, id: savedId } : current);
         setSavedForm(stableJson({ ...requestForm, ...(savedId ? { id: savedId } : {}) }));
-        try { sessionStorage.removeItem(draftKey); } catch {}
+        clearSessionDraft(draftKey);
         return report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
       },
       reload,
@@ -170,7 +174,7 @@ export function EmbedsPanel() {
     await run(
       () => apiSend<unknown>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       () => {
-        if (form.id === item.id) reset();
+        void reset(true);
         return { message: "Embed-сообщение удалено." };
       },
       reload,
@@ -212,13 +216,13 @@ export function EmbedsPanel() {
         <aside className="card workbench-list">
           <div className="workbench-side-head">
             <span className="field-label">Шаблоны</span>
-            <button type="button" className="btn secondary small" onClick={reset}>Новый</button>
+            <button type="button" className="btn secondary small" onClick={() => void reset()}>Новый</button>
           </div>
           {items.length ? items.map(item => {
             const count = sendings.filter(sending => sending.embedId === item.id).length;
             return (
               <div className={`workbench-item${form.id === item.id ? " active" : ""}`} key={item.id}>
-                <button type="button" className="workbench-item-main" onClick={() => editTemplate(item)}>
+                <button type="button" className="workbench-item-main" onClick={() => void editTemplate(item)}>
                   <strong>{item.name}</strong>
                   <small>{item.messageId ? "Опубликовано" : "Черновик"}{count ? ` · отправлений: ${count}` : ""}</small>
                 </button>
@@ -234,7 +238,7 @@ export function EmbedsPanel() {
             <h2>{form.id ? "Редактирование сообщения" : "Новое сообщение"}</h2>
             <div className="row-actions">
               {selectedItem && <button type="button" className="btn success small" disabled={busy} onClick={() => void resend(selectedItem)}>Отправить</button>}
-              {form.id && <button type="button" className="btn secondary small" disabled={busy} onClick={reset}>Новый</button>}
+              {form.id && <button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новый</button>}
             </div>
           </div>
           <div className="workbench-editor-body is-simple">

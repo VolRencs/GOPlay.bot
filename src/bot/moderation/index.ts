@@ -194,9 +194,9 @@ setInterval(() => {
 async function purgeMessages(guild: Guild, userId: string, cutoff: number): Promise<number> {
   const started = performance.now();
   let deleted = 0;
-  const channels = [...guild.channels.cache.values()].filter(
+  const channels = ([...guild.channels.cache.values()].filter(
     channel => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement || channel.isThread(),
-  ) as (TextChannel | NewsChannel | ThreadChannel)[];
+  ) as (TextChannel | NewsChannel | ThreadChannel)[]).slice(0, 25);
   const CONCURRENCY = 5;
   for (let i = 0; i < channels.length; i += CONCURRENCY) {
     const chunk = channels.slice(i, i + CONCURRENCY);
@@ -204,7 +204,7 @@ async function purgeMessages(guild: Guild, userId: string, cutoff: number): Prom
       chunk.map(async channel => {
         let deletedInChannel = 0;
         let before: string | undefined;
-        for (let page = 0; page < 20; page++) {
+        for (let page = 0; page < 5; page++) {
           const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
           if (!batch || batch.size === 0) break;
           const oldest = batch.last()!;

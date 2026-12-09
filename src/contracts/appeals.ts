@@ -56,6 +56,7 @@ export type AppealDto = {
 };
 
 export type AppealsListDto = { appeals: AppealDto[] };
+export type AppealReviewDto = Pick<AppealDto, "id" | "number" | "status" | "moderatorComment" | "reviewedBy" | "reviewedAt" | "updatedAt">;
 
 export type AppealFields = {
   id: number;

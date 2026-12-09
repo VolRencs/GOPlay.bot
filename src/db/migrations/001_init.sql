@@ -21,19 +21,6 @@ CREATE TABLE IF NOT EXISTS welcome_settings (
   goodbye_message TEXT NOT NULL DEFAULT 'До встречи, {username}!'
 );
 
-CREATE TABLE IF NOT EXISTS automod_rules (
-  id INTEGER PRIMARY KEY,
-  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 0,
-  action_json TEXT NOT NULL DEFAULT '["delete","warn"]',
-  threshold_json TEXT NOT NULL DEFAULT '{}',
-  window_seconds INTEGER NOT NULL DEFAULT 10,
-  escalation INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL,
-  UNIQUE(guild_id, kind)
-);
-
 CREATE TABLE IF NOT EXISTS self_role_panels (
   id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
@@ -102,13 +89,6 @@ CREATE TABLE IF NOT EXISTS logging_settings (
   updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS guild_security_settings (
-  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
-  ignored_role_ids_json TEXT NOT NULL DEFAULT '[]',
-  protected_channel_id TEXT,
-  updated_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS guild_daily_metrics (
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   day TEXT NOT NULL,
@@ -140,6 +120,8 @@ CREATE TABLE IF NOT EXISTS guild_hourly_messages (
   day TEXT NOT NULL,
   hour INTEGER NOT NULL,
   messages INTEGER NOT NULL DEFAULT 0,
+  joins INTEGER NOT NULL DEFAULT 0,
+  leaves INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (guild_id, day, hour)
 );
 
@@ -301,7 +283,6 @@ CREATE INDEX IF NOT EXISTS idx_appeals_user ON appeals(guild_id, user_id, create
 CREATE INDEX IF NOT EXISTS idx_embeds_message ON embeds(guild_id, channel_id, message_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_appeals_number ON appeals(guild_id, number);
 CREATE INDEX IF NOT EXISTS idx_message_cache_guild_created ON message_cache(guild_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_events_guild ON events(guild_id);
 CREATE INDEX IF NOT EXISTS idx_events_series ON events(series_id);
 CREATE INDEX IF NOT EXISTS idx_event_participants_waitlist ON event_participants(event_id, waitlist, joined_at);
 CREATE INDEX IF NOT EXISTS idx_event_reminders_due ON event_reminders(due_at, sent_at);
@@ -316,3 +297,60 @@ CREATE INDEX IF NOT EXISTS idx_hourly_day ON guild_hourly_messages(day);
 CREATE INDEX IF NOT EXISTS idx_actions_created ON moderation_actions(created_at);
 CREATE INDEX IF NOT EXISTS idx_appeals_reviewer ON appeals(guild_id, reviewed_by);
 CREATE INDEX IF NOT EXISTS idx_member_levels_rank ON member_levels(guild_id, xp DESC);
+
+CREATE TABLE IF NOT EXISTS guild_security_settings (
+  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
+  exempt_role_ids_json TEXT NOT NULL DEFAULT '[]',
+  exempt_channel_ids_json TEXT NOT NULL DEFAULT '[]',
+  trap_channel_id TEXT,
+  alert_channel_id TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automod_rules (
+  id INTEGER PRIMARY KEY,
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+  engine TEXT NOT NULL CHECK(engine IN ('discord','bot')),
+  kind TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  punishment TEXT NOT NULL DEFAULT 'none' CHECK(punishment IN ('none','warn','timeout','kick','ban')),
+  timeout_seconds INTEGER NOT NULL DEFAULT 300,
+  escalation INTEGER NOT NULL DEFAULT 0,
+  external_id TEXT,
+  sync_state TEXT NOT NULL DEFAULT 'pending' CHECK(sync_state IN ('pending','synced','error')),
+  sync_error TEXT,
+  synced_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(guild_id, engine, kind)
+);
+
+CREATE TABLE IF NOT EXISTS automod_events (
+  id INTEGER PRIMARY KEY,
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+  engine TEXT NOT NULL,
+  rule_kind TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  channel_id TEXT,
+  message_id TEXT,
+  action TEXT NOT NULL,
+  matched_keyword TEXT,
+  detail TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cleanup_markers (
+  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
+  target TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_guild_scheduled ON events(guild_id, scheduled_at DESC);
+CREATE INDEX IF NOT EXISTS idx_dashboard_audit_section ON dashboard_audit(guild_id, section, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_appeals_status ON appeals(guild_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_embed_sendings_message ON embed_sendings(guild_id, channel_id, message_id);
+CREATE INDEX IF NOT EXISTS idx_event_participants_user ON event_participants(user_id, event_id);
+CREATE INDEX IF NOT EXISTS idx_automod_rules_guild_engine ON automod_rules(guild_id, engine, sync_state);
+CREATE INDEX IF NOT EXISTS idx_automod_rules_external ON automod_rules(guild_id, external_id);
+CREATE INDEX IF NOT EXISTS idx_automod_events_guild_user ON automod_events(guild_id, user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_automod_events_created ON automod_events(created_at);

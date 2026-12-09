@@ -8,7 +8,7 @@ const { stmt } = await import("../src/db/statements.ts");
 const { describeChanges } = await import("../src/lib/dashboard-audit.ts");
 const {
   autoroleState, autoroleView, levelsState, levelsView, loggingState, loggingView,
-  musicState, musicView, welcomeState, welcomeView,
+  musicState, musicView, tempchannelsState, tempchannelsView, welcomeState, welcomeView,
 } = await import("../src/lib/settings-views.ts");
 
 test("welcome state defaults and diff", () => {
@@ -86,4 +86,20 @@ test("upsert helper increments metrics instead of replacing them", async () => {
   const { db } = await import("../src/db/database.ts");
   const row = db.prepare("SELECT joins,leaves,messages,moderation FROM guild_daily_metrics WHERE guild_id=? AND day=?").get("g1", "2026-01-01") as { joins: number; leaves: number; messages: number; moderation: number };
   assert.deepEqual({ ...row }, { joins: 3, leaves: 1, messages: 5, moderation: 4 });
+});
+
+test("tempchannels view tracks every template field", () => {
+  const { state, exists } = tempchannelsState("g1");
+  assert.equal(exists, false);
+  assert.equal(state.presets.length, 0);
+  const base = {
+    name: "Room",
+    triggerChannelIds: ["2", "1"],
+    config: { categoryId: null, nameTemplate: "Room {username}", userLimit: 0, canRename: true, canManageAccess: true, canClose: true },
+  };
+  const before = tempchannelsView({ presets: [base] });
+  assert.notDeepEqual(before, tempchannelsView({ presets: [{ ...base, config: { ...base.config, userLimit: 5 } }] }));
+  assert.notDeepEqual(before, tempchannelsView({ presets: [{ ...base, config: { ...base.config, canRename: false } }] }));
+  assert.notDeepEqual(before, tempchannelsView({ presets: [{ ...base, triggerChannelIds: ["3", "1"] }] }));
+  assert.deepEqual(tempchannelsView({ presets: [{ ...base, triggerChannelIds: ["1", "2"] }] }), before);
 });

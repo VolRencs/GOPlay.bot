@@ -6,7 +6,8 @@ import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type Embed
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, EmojiPicker, SaveButton, SectionError, Select, ToggleRow, formatTime } from "./ui.tsx";
+import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, ToggleRow } from "./ui.tsx";
+import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
@@ -106,7 +107,8 @@ export function RoleSettings() {
     setTemplate(draft.template);
   };
 
-  function edit(panel: SavedRolePanel) {
+  async function edit(panel: SavedRolePanel) {
+    if (!(await confirmDiscard(dirty))) return;
     const matched = sendings.find(s => s.channelId === panel.channelId && s.messageId === panel.messageId);
     const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor ?? "primary" })) : [defaultPanelOption];
     const nextSending = matched ? String(matched.id) : "";
@@ -114,7 +116,8 @@ export function RoleSettings() {
     setSavedSnapshot(snapshot(panel.id, nextSending, nextOptions, panel.style, panel.roleLimit, panel.roleMode, panel.notifyEnabled, panel.notifyTemplate));
   }
 
-  function reset() {
+  async function reset(force = false) {
+    if (!force && !(await confirmDiscard(dirty))) return;
     applyDraft({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
     setSavedSnapshot(snapshot());
   }
@@ -126,7 +129,7 @@ export function RoleSettings() {
         roleLimit: number; roleMode: string; notifyEnabled: boolean; notifyTemplate: string;
       };
       applyDraft({ panelId: saved.panel, sendingId: saved.sending, options: saved.opts, style: saved.panelStyle, limit: saved.roleLimit, mode: saved.roleMode, notify: saved.notifyEnabled, template: saved.notifyTemplate });
-    } catch { reset(); }
+    } catch { void reset(true); }
   }
 
   async function remove(panel: SavedRolePanel) {
@@ -134,7 +137,7 @@ export function RoleSettings() {
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `roles?id=${panel.id}`), { method: "DELETE" }, "Не удалось удалить панель."),
       data => {
-        if (panelId === panel.id) reset();
+        void reset(true);
         return { message: data.warning ?? "Панель самовыдачи удалена.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
       reload,
@@ -177,11 +180,11 @@ export function RoleSettings() {
         <aside className="card workbench-list">
           <div className="workbench-side-head">
             <span className="field-label">Панели</span>
-            <button type="button" className="btn secondary small" onClick={reset}>Новая</button>
+            <button type="button" className="btn secondary small" onClick={() => void reset()}>Новая</button>
           </div>
           {panels.length ? panels.map(panel => (
             <div className={`workbench-item${panelId === panel.id ? " active" : ""}`} key={panel.id}>
-              <button type="button" className="workbench-item-main" onClick={() => edit(panel)}>
+              <button type="button" className="workbench-item-main" onClick={() => void edit(panel)}>
                 <strong>{panel.title}</strong>
                 <small>{roleStyleLabels[panel.style]} · {panel.options.length} ролей</small>
               </button>
@@ -192,7 +195,7 @@ export function RoleSettings() {
         <article className="card workbench-editor">
           <div className="workbench-editor-head">
             <h2>{panelId ? "Редактирование панели" : "Новая панель самовыдачи"}</h2>
-            {panelId && <button type="button" className="btn secondary small" disabled={busy} onClick={reset}>Новая</button>}
+            {panelId && <button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новая</button>}
           </div>
           <div className="workbench-editor-body is-simple">
             <div className="rule-config">
