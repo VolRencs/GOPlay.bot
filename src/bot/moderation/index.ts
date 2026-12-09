@@ -16,7 +16,7 @@ import { trModeration } from "../../lib/i18n/bot/moderation.ts";
 import type { LogType } from "../../lib/logging/registry.ts";
 function canTarget(actor: GuildMember, target: GuildMember) { return actor.id !== target.id && actor.roles.highest.position > target.roles.highest.position && target.manageable; }
 type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string; moderatorId: string | null };
-export function recordPunishment(input: PunishmentInput): number | null {
+function recordPunishment(input: PunishmentInput): number | null {
   try {
     const result = stmt.moderationInsert.run(input.guildId, input.userId, input.moderatorId, input.type, input.reason, Date.now());
     addMetric(input.guildId, "moderation");
@@ -26,12 +26,14 @@ export function recordPunishment(input: PunishmentInput): number | null {
     return null;
   }
 }
+function offerAppealFor(client: Client, input: PunishmentInput, punishmentId: number): void {
+  const appealType = appealPunishmentTypes.find(type => type === input.type);
+  if (appealType) void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
+}
+
 export function recordPunishmentAndOffer(client: Client, input: PunishmentInput) {
   const punishmentId = recordPunishment(input);
-  if (punishmentId === null) return;
-  const appealType = appealPunishmentTypes.find(type => type === input.type);
-  if (!appealType) return;
-  void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
+  if (punishmentId !== null) offerAppealFor(client, input, punishmentId);
 }
 export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentInput, withinMs = 10_000): { id: number; created: boolean } | null {
   try {
@@ -44,10 +46,7 @@ export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentIn
       addMetric(input.guildId, "moderation");
       return { id: Number(result.lastInsertRowid), created: true };
     });
-    if (created.created) {
-      const appealType = appealPunishmentTypes.find(type => type === input.type);
-      if (appealType) void offerAppeal(client, { punishmentId: created.id, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
-    }
+    if (created.created) offerAppealFor(client, input, created.id);
     return created;
   } catch (error) {
     logger.warn("[MOD] Не удалось записать наказание автоматизации", input.guildId, input.userId, input.type, error);

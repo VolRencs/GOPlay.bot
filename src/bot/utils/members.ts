@@ -9,6 +9,9 @@ export const fetchMember = (guild: Guild, userId: string): Promise<GuildMember |
     return null;
   });
 
+export const fetchMemberCached = async (guild: Guild, userId: string): Promise<GuildMember | null> =>
+  guild.members.cache.get(userId) ?? fetchMember(guild, userId);
+
 export function memberRoleDiff(oldRoles: Iterable<string>, newRoles: Iterable<string>, guildId: string): { added: string[]; removed: string[] } {
   const before = new Set(oldRoles);
   const after = new Set(newRoles);

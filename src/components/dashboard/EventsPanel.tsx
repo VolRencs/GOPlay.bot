@@ -7,13 +7,13 @@ import { userRef } from "#lib/format.ts";
 import { DEFAULT_EVENT_BUTTONS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
-import { CardHeader, channelOptions, confirmAction, EmojiPicker, EmbedComposer, formatTime, NumberField, SaveButton, SectionError, Select, TemplateLibrary, TemplateRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { CardHeader, channelOptions, confirmAction, EmojiPicker, EmbedComposer, formatTime, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
 import { apiGet, apiSend } from "./api.ts";
 import { useApiResource, useMediaField, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { stableJson } from "../../lib/json.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
-const EVENT_TONE: Record<string, string> = { scheduled: "pill-info", live: "pill-ok", completed: "pill-accent", cancelled: "pill-err" };
 type EventDraft = { channelId: string; scheduledAt: string; maxParticipants: number; registrationEnabled: boolean; waitlistEnabled: boolean; status: EventStatus; eventRoleId: string; reminders: string; recurrenceFreq: RecurrenceFrequency; recurrenceInterval: number; title: string; description: string; color: string; footer: string; timestamp: boolean; thumbnail: string; image: string; fields: EmbedField[]; joinLabel: string; joinEmoji: string; joinStyle: EventButtonStyle; joinEnabled: boolean; leaveLabel: string; leaveEmoji: string; leaveStyle: EventButtonStyle; leaveEnabled: boolean };
 const toLocalInput = (ts: number) => new Date(ts - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const defaultEventDraft = (): EventDraft => ({ channelId: "", scheduledAt: toLocalInput(Date.now() + 3_600_000), maxParticipants: 0, registrationEnabled: true, waitlistEnabled: true, status: "scheduled", eventRoleId: "", reminders: "", recurrenceFreq: "none", recurrenceInterval: 7, title: "", description: "", color: DEFAULT_ACCENT, footer: "", timestamp: true, thumbnail: "", image: "", fields: [], joinLabel: DEFAULT_EVENT_BUTTONS[0].label, joinEmoji: DEFAULT_EVENT_BUTTONS[0].emoji, joinStyle: DEFAULT_EVENT_BUTTONS[0].style, joinEnabled: DEFAULT_EVENT_BUTTONS[0].enabled, leaveLabel: DEFAULT_EVENT_BUTTONS[1].label, leaveEmoji: DEFAULT_EVENT_BUTTONS[1].emoji, leaveStyle: DEFAULT_EVENT_BUTTONS[1].style, leaveEnabled: DEFAULT_EVENT_BUTTONS[1].enabled });
@@ -36,7 +36,7 @@ function ButtonEditor({ title, label, emoji, style, enabled, emojis, onChange }:
         <Select value={style} onChange={style => onChange({ style })} ariaLabel="Цвет кнопки"
           options={buttonColorOptionsList}/>
       </label>
-      <label className="check-row"><input type="checkbox" checked={enabled} onChange={e => onChange({ enabled: e.target.checked })}/> Кнопка видна</label>
+      <ToggleRow label="Кнопка видна" checked={enabled} onChange={enabled => onChange({ enabled })}/>
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function EventsPanel() {
   const roles = resources?.roles ?? [];
   const emojis = resources?.emojis ?? [];
   const { data: events, reload, error, loading } = useApiResource<EventListItemDto[]>(
-    signal => apiGet<EventListDto>(`/api/guilds/${guildId}/events`, signal).then(result => result.ok
+    signal => apiGet<EventListDto>(guildEndpoint(guildId, "events"), signal).then(result => result.ok
       ? { ok: true as const, data: result.data.events }
       : { ok: false as const, error: result.error }),
     [guildId],
@@ -163,7 +163,7 @@ export function EventsPanel() {
     if (thumbnail.file) form.set("thumbnailFile", thumbnail.file);
     if (image.file) form.set("imageFile", image.file);
     const ok = await run(
-      () => apiSend<{ warning?: string; id?: string }>(`/api/guilds/${guildId}/events`, { method: "POST", body: form }, "Не удалось сохранить событие."),
+      () => apiSend<{ warning?: string; id?: string }>(guildEndpoint(guildId, "events"), { method: "POST", body: form }, "Не удалось сохранить событие."),
       data => {
         if (requestEditingId !== editingIdRef.current || stableJson(requestDraft) !== stableJson(draftRef.current)
           || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail) return undefined;
@@ -172,7 +172,7 @@ export function EventsPanel() {
         setDraft(d => ({ ...d, status: statusOverride ?? d.status }));
         setSavedSnapshot(eventSnapshot(nextId, { ...requestDraft, status: statusOverride ?? requestDraft.status }));
         try { sessionStorage.removeItem(draftKey); } catch {}
-        const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
+        const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label.ru ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
         return report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
       },
       reload,
@@ -185,7 +185,7 @@ export function EventsPanel() {
   async function remove(e: EventListItemDto) {
     if (!(await confirmAction(`Удалить событие «${e.embed.title ?? "без названия"}»? Сообщение в Discord тоже будет удалено.`, "Удалить"))) return;
     await run(
-      () => apiSend<{ warning?: string }>(`/api/guilds/${guildId}/events?id=${e.id}`, { method: "DELETE" }, "Не удалось удалить событие."),
+      () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `events?id=${e.id}`), { method: "DELETE" }, "Не удалось удалить событие."),
       data => {
         if (editingId === e.id) reset();
         return { message: data.warning ?? "Событие удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
@@ -197,7 +197,7 @@ export function EventsPanel() {
   async function removeParticipant(e: EventListItemDto, userId: string) {
     if (!(await confirmAction(`Удалить участника ${userId} из события?`, "Удалить"))) return;
     await run(
-      () => apiSend<{ promotedUserId?: string }>(`/api/guilds/${guildId}/events?id=${e.id}&participant=${userId}`, { method: "DELETE" }, "Не удалось удалить участника."),
+      () => apiSend<{ promotedUserId?: string }>(guildEndpoint(guildId, `events?id=${e.id}&participant=${userId}`), { method: "DELETE" }, "Не удалось удалить участника."),
       data => ({ message: data.promotedUserId ? `Участник удалён, ${userRef(data.promotedUserId)} переведён из очереди.` : "Участник удалён." }),
       reload,
     );
@@ -216,110 +216,116 @@ export function EventsPanel() {
 
   return (
     <section className="panel-stack">
-      <TemplateLibrary
-        items={events}
-        listClassName="event-list"
-        title="События сервера"
-        description="События публикуются сообщением с кнопками «Участвовать» и «Отказаться». Участники, очередь, статус и напоминания обновляются автоматически."
-        action={<button type="button" className="btn" disabled={busy} onClick={reset}>Новое событие</button>}
-        empty="Событий пока нет — создайте первое."
-      >
-        {e => {
-          const ch = channels.find(c => c.id === e.channelId);
-          return (
-            <TemplateRow key={e.id} className="event-item" actions={<>
-              <button type="button" className="btn secondary" disabled={busy} onClick={() => edit(e)}>Изменить</button>
-              <button type="button" className="btn danger" disabled={busy} onClick={() => void remove(e)} aria-label={`Удалить ${e.embed.title ?? "событие"}`}><Trash2 size={16}/>Удалить</button>
-            </>}>
-              <strong>{e.embed.title ?? "Без названия"}</strong>
-              <p className="muted"><span className={`pill ${EVENT_TONE[e.status] ?? ""}`}>{eventStatusMeta[e.status]?.label ?? e.status}</span> · {formatTime(e.scheduledAt)} · #{ch?.name ?? e.channelId} · {e.counts.joined}{e.maxParticipants > 0 ? ` / ${e.maxParticipants}` : ""}{e.counts.waitlist > 0 ? ` +${e.counts.waitlist} в очереди` : ""}</p>
-            </TemplateRow>
-          );
-        }}
-      </TemplateLibrary>
-      <div className="events-composer-layout">
-        <section className="card settings-card">
-          <CardHeader title={editingId ? "Редактирование события" : "Новое событие"}
-            muted="Время указывается в вашем часовом поясе; в Discord дата отображается в формате @time у каждого читателя. Сохранение сразу обновляет сообщение."/>
-          <div className="compact-form-grid">
-            <label>Канал<Select value={draft.channelId} onChange={channelId => set({ channelId })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
-            <label>Дата и время<input type="datetime-local" value={draft.scheduledAt} onChange={e => set({ scheduledAt: e.target.value })}/></label>
-            <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={100000} value={draft.maxParticipants} onChange={maxParticipants => set({ maxParticipants: Math.max(0, Math.min(100000, maxParticipants || 0)) })}/>
-            <label>Роль события (необязательно)<Select value={draft.eventRoleId} onChange={eventRoleId => set({ eventRoleId })} ariaLabel="Роль события"
-              options={[{ value: "", label: "Без роли" }, ...roles.map(r => ({ value: r.id, label: r.name }))]}/></label>
-            <label>Напоминания, минуты через запятую<input value={draft.reminders} placeholder="60, 1440, 10080" onChange={e => set({ reminders: e.target.value })}/></label>
-            <label>Повторение<Select
-              value={draft.recurrenceFreq}
-              onChange={recurrenceFreq => set({ recurrenceFreq: recurrenceFreq as RecurrenceFrequency })}
-              ariaLabel="Повторение"
-              options={[
-                { value: "none", label: "Без повторения" },
-                { value: "daily", label: "Каждый день" },
-                { value: "weekly", label: "Каждую неделю" },
-                { value: "biweekly", label: "Раз в две недели" },
-                { value: "custom", label: "Свой интервал" },
-              ]}/></label>
-            {draft.recurrenceFreq === "custom" && (
-              <NumberField label="Интервал, дней" min={1} max={365} value={draft.recurrenceInterval} onChange={recurrenceInterval => set({ recurrenceInterval: Math.max(1, Math.min(365, recurrenceInterval || 1)) })}/>
-            )}
+      <article className="card settings-card">
+        <CardHeader title="События" note={`${events.length}`}
+          action={<SaveButton saving={busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"}/>}/>
+      </article>
+
+      <div className="workbench">
+        <aside className="card workbench-list">
+          <div className="workbench-side-head">
+            <span className="field-label">События</span>
+            <button type="button" className="btn secondary small" onClick={reset}>Новое</button>
           </div>
-          <label className="check-row"><input type="checkbox" checked={draft.registrationEnabled} onChange={e => set({ registrationEnabled: e.target.checked })}/> Регистрация открыта</label>
-          <label className="check-row"><input type="checkbox" checked={draft.waitlistEnabled} onChange={e => set({ waitlistEnabled: e.target.checked })}/> Очередь, когда места закончились</label>
-          <EmbedComposer
-            color={draft.color}
-            onColorChange={color => set({ color })}
-            value={draft}
-            onChange={patch => set(patch)}
-            image={{ file: image.file, preview: image.preview, saved: Boolean(draft.image), inputRef: image.inputRef, onPick: image.setFile, onClear: clearImage }}
-            thumbnail={{ file: thumbnail.file, preview: thumbnail.preview, saved: Boolean(draft.thumbnail), inputRef: thumbnail.inputRef, onPick: thumbnail.setFile, onClear: clearThumbnail }}
-            timestamp={{ checked: draft.timestamp, onChange: timestamp => set({ timestamp }) }}
-          />
-          <div className="event-buttons-grid">
-            <ButtonEditor title="Кнопка «Участвовать»" label={draft.joinLabel} emoji={draft.joinEmoji} style={draft.joinStyle} enabled={draft.joinEnabled} emojis={emojis} onChange={setButton("join")}/>
-            <ButtonEditor title="Кнопка «Отказаться»" label={draft.leaveLabel} emoji={draft.leaveEmoji} style={draft.leaveStyle} enabled={draft.leaveEnabled} emojis={emojis} onChange={setButton("leave")}/>
+          {events.length ? events.map(e => {
+            const ch = channels.find(c => c.id === e.channelId);
+            const meta = eventStatusMeta[e.status];
+            return (
+              <div className={`workbench-item${editingId === e.id ? " active" : ""}`} key={e.id}>
+                <button type="button" className="workbench-item-main" onClick={() => edit(e)}>
+                  <strong>{e.embed.title ?? "Без названия"}</strong>
+                  <small><StatusPill tone={meta?.tone ?? ""}>{meta?.label.ru ?? e.status}</StatusPill> · {formatTime(e.scheduledAt)} · #{ch?.name ?? e.channelId}</small>
+                </button>
+                <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(e)} aria-label={`Удалить ${e.embed.title ?? "событие"}`}><Trash2 size={13}/></button>
+              </div>
+            );
+          }) : <p className="muted">Событий пока нет.</p>}
+        </aside>
+
+        <section className="card workbench-editor">
+          <div className="workbench-editor-head">
+            <h2>{editingId ? "Редактирование события" : "Новое событие"}</h2>
+            <div className="row-actions">
+              {editingId && <button type="button" className="btn success small" disabled={busy} onClick={() => void save("live")}>Начать сейчас</button>}
+              {editingId && <button type="button" className="btn danger small" disabled={busy} onClick={() => void confirmAction("Завершить событие? Запись и кнопки будут отключены.", "Завершить").then(ok => ok && save("completed"))}>Завершить</button>}
+            </div>
           </div>
-          <div className="template-actions">
-            <SaveButton saving={busy} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"}/>
-            {editingId && <button type="button" className="btn success" disabled={busy} onClick={() => void save("live")}>Начать сейчас</button>}
-            {editingId && <button type="button" className="btn danger" disabled={busy} onClick={() => void save("completed")}>Завершить</button>}
+          <div className="workbench-editor-body is-simple">
+            <div className="rule-config">
+              <div className="compact-form-grid field-wide">
+                <label>Канал<Select value={draft.channelId} onChange={channelId => set({ channelId })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
+                <label>Дата и время<input type="datetime-local" value={draft.scheduledAt} onChange={e => set({ scheduledAt: e.target.value })}/></label>
+                <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={100000} value={draft.maxParticipants} onChange={maxParticipants => set({ maxParticipants: Math.max(0, Math.min(100000, maxParticipants || 0)) })}/>
+                <label>Роль события (необязательно)<Select value={draft.eventRoleId} onChange={eventRoleId => set({ eventRoleId })} ariaLabel="Роль события"
+                  options={[{ value: "", label: "Без роли" }, ...roles.map(r => ({ value: r.id, label: r.name }))]}/></label>
+                <label>Напоминания, минуты через запятую<input value={draft.reminders} placeholder="60, 1440, 10080" onChange={e => set({ reminders: e.target.value })}/></label>
+                <label>Повторение<Select
+                  value={draft.recurrenceFreq}
+                  onChange={recurrenceFreq => set({ recurrenceFreq: recurrenceFreq as RecurrenceFrequency })}
+                  ariaLabel="Повторение"
+                  options={[
+                    { value: "none", label: "Без повторения" },
+                    { value: "daily", label: "Каждый день" },
+                    { value: "weekly", label: "Каждую неделю" },
+                    { value: "biweekly", label: "Раз в две недели" },
+                    { value: "custom", label: "Свой интервал" },
+                  ]}/></label>
+                {draft.recurrenceFreq === "custom" && (
+                  <NumberField label="Интервал, дней" min={1} max={365} value={draft.recurrenceInterval} onChange={recurrenceInterval => set({ recurrenceInterval: Math.max(1, Math.min(365, recurrenceInterval || 1)) })}/>
+                )}
+              </div>
+              <ToggleRow className="field-wide" label="Регистрация открыта" checked={draft.registrationEnabled} onChange={registrationEnabled => set({ registrationEnabled })}/>
+              <ToggleRow className="field-wide" label="Очередь, когда места закончились" checked={draft.waitlistEnabled} onChange={waitlistEnabled => set({ waitlistEnabled })}/>
+              <div className="field-wide"><EmbedComposer
+                color={draft.color}
+                onColorChange={color => set({ color })}
+                value={draft}
+                onChange={patch => set(patch)}
+                image={{ file: image.file, preview: image.preview, saved: Boolean(draft.image), inputRef: image.inputRef, onPick: image.setFile, onClear: clearImage }}
+                thumbnail={{ file: thumbnail.file, preview: thumbnail.preview, saved: Boolean(draft.thumbnail), inputRef: thumbnail.inputRef, onPick: thumbnail.setFile, onClear: clearThumbnail }}
+                timestamp={{ checked: draft.timestamp, onChange: timestamp => set({ timestamp }) }}
+              /></div>
+              <div className="event-buttons-grid field-wide">
+                <ButtonEditor title="Кнопка «Участвовать»" label={draft.joinLabel} emoji={draft.joinEmoji} style={draft.joinStyle} enabled={draft.joinEnabled} emojis={emojis} onChange={setButton("join")}/>
+                <ButtonEditor title="Кнопка «Отказаться»" label={draft.leaveLabel} emoji={draft.leaveEmoji} style={draft.leaveStyle} enabled={draft.leaveEnabled} emojis={emojis} onChange={setButton("leave")}/>
+              </div>
+              {editing && (
+                <details className="settings-details field-wide">
+                  <summary>Участники ({editing.counts.joined}{editing.maxParticipants > 0 ? ` / ${editing.maxParticipants}` : ""}{editing.counts.waitlist > 0 ? ` +${editing.counts.waitlist}` : ""})</summary>
+                  {editing.participants.length ? (
+                    <div className="event-participants">
+                      {editing.participants.map(p => (
+                        <div className={`event-participant${p.waitlist ? " waitlist" : ""}`} key={p.userId}>
+                          <div className="event-participant-main">
+                            <div className="event-participant-head">
+                              <span className="event-participant-name" title={p.userId}>{p.name ?? (p.userId.length > 14 ? `${p.userId.slice(0, 6)}…${p.userId.slice(-4)}` : p.userId)}</span>
+                              {p.waitlist && <span className="pill pill-err">В очереди</span>}
+                            </div>
+                            <time className="muted">{formatTime(p.joinedAt)}</time>
+                          </div>
+                          <button type="button" className="btn danger small" disabled={busy} onClick={() => void removeParticipant(editing, p.userId)}>Удалить</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="muted">Пока никто не записан.</p>}
+                  {editing.stats && (
+                    <div className="event-stats">
+                      <h3>Итоги события</h3>
+                      <div className="event-stats-grid">
+                        <span>Записалось<strong>{String(editing.stats.registered ?? "—")}</strong></span>
+                        <span>Участников<strong>{String(editing.stats.participants ?? "—")}</strong></span>
+                        <span>В очереди<strong>{String(editing.stats.waitlist ?? "—")}</strong></span>
+                        <span>Лимит<strong>{String(editing.stats.maxParticipants ?? "—")}</strong></span>
+                        <span>Началось<strong>{typeof editing.stats.startedAt === "number" ? formatTime(editing.stats.startedAt) : "—"}</strong></span>
+                        <span>Завершено<strong>{typeof editing.stats.completedAt === "number" ? formatTime(editing.stats.completedAt) : "—"}</strong></span>
+                      </div>
+                    </div>
+                  )}
+                </details>
+              )}
+            </div>
           </div>
         </section>
-        {editing && (
-          <aside className="card settings-card event-participants-card">
-            <CardHeader title="Участники" muted={`${editing.counts.joined} записано${editing.maxParticipants > 0 ? ` из ${editing.maxParticipants}` : ""} · ${editing.counts.waitlist} в очереди`}/>
-            {editing.participants.length ? (
-              <div className="event-participants">
-                {editing.participants.map(p => (
-                  <div className={`event-participant${p.waitlist ? " waitlist" : ""}`} key={p.userId}>
-                    <div className="event-participant-main">
-                      <div className="event-participant-head">
-                        <span className="event-participant-name" title={p.userId}>{p.name ?? (p.userId.length > 14 ? `${p.userId.slice(0, 6)}…${p.userId.slice(-4)}` : p.userId)}</span>
-                        {p.waitlist && <span className="pill pill-err">В очереди</span>}
-                      </div>
-                      <time className="muted">{formatTime(p.joinedAt)}</time>
-                    </div>
-                    <button type="button" className="btn danger small" disabled={busy} onClick={() => void removeParticipant(editing, p.userId)}>Удалить</button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted">Пока никто не записан.</p>
-            )}
-            {editing.stats && (
-              <div className="event-stats">
-                <h3>Итоги события</h3>
-                <div className="event-stats-grid">
-                  <span>Записалось<strong>{String(editing.stats.registered ?? "—")}</strong></span>
-                  <span>Участников<strong>{String(editing.stats.participants ?? "—")}</strong></span>
-                  <span>В очереди<strong>{String(editing.stats.waitlist ?? "—")}</strong></span>
-                  <span>Лимит<strong>{String(editing.stats.maxParticipants ?? "—")}</strong></span>
-                  <span>Началось<strong>{typeof editing.stats.startedAt === "number" ? formatTime(editing.stats.startedAt) : "—"}</strong></span>
-                  <span>Завершено<strong>{typeof editing.stats.completedAt === "number" ? formatTime(editing.stats.completedAt) : "—"}</strong></span>
-                </div>
-              </div>
-            )}
-          </aside>
-        )}
       </div>
     </section>
   );

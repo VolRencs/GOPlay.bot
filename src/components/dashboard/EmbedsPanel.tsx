@@ -1,14 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
-import { CardHeader, channelOptions, confirmAction, EmbedComposer, SaveButton, SectionError, Select, TemplateLibrary, TemplateRow, formatTime, asFields, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { Send, Trash2 } from "lucide-react";
+import { CardHeader, channelOptions, confirmAction, EmbedComposer, SaveButton, SectionError, Select, formatTime, asFields, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useMediaField, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { stableJson } from "../../lib/json.ts";
 import { colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type EmbedPayload } from "./types.ts";
 import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 const INHERIT_CHANNEL = "Использовать исходный канал";
 
@@ -34,7 +35,7 @@ export function EmbedsPanel() {
   const { guildId, resources, notify: onDone, fail: onError } = useDashboard();
   const channels = resources?.channels ?? [];
   const { data, setData, reload, error, loading } = useApiResource<EmbedsGetDto>(
-    signal => apiGet<EmbedsGetDto>(`/api/guilds/${guildId}/embeds`, signal),
+    signal => apiGet<EmbedsGetDto>(guildEndpoint(guildId, "embeds"), signal),
     [guildId],
     { embeds: [], sendings: [] },
   );
@@ -78,7 +79,7 @@ export function EmbedsPanel() {
 
   function verifySendings() {
     void runVerify(
-      () => apiSend<EmbedsGetDto>(`/api/guilds/${guildId}/embeds`, { method: "PATCH" }, "Не удалось проверить отправления."),
+      () => apiSend<EmbedsGetDto>(guildEndpoint(guildId, "embeds"), { method: "PATCH" }, "Не удалось проверить отправления."),
       next => { setData(next); return { message: "Список отправлений проверен." }; },
     );
   }
@@ -137,7 +138,7 @@ export function EmbedsPanel() {
     if (thumbnail.file) upload.set("thumbnailFile", thumbnail.file);
     if (authorIcon.file) upload.set("authorFile", authorIcon.file);
     const ok = await run(
-      () => apiSend<{ id?: number }>(`/api/guilds/${guildId}/embeds`, { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
+      () => apiSend<{ id?: number }>(guildEndpoint(guildId, "embeds"), { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
       data => {
         if (stableJson(formRef.current) !== stableJson(requestForm)
           || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail || authorIcon.file !== requestFiles.author) return undefined;
@@ -158,7 +159,7 @@ export function EmbedsPanel() {
     const targetChannel = channel || item.channelId;
     if (!targetChannel) return onError("Выберите канал для первого отправления шаблона.");
     await run(
-      () => apiJson<unknown>(`/api/guilds/${guildId}/embeds`, "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
+      () => apiJson<unknown>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
       () => ({ message: "Шаблон отправлен." }),
       reload,
     );
@@ -167,7 +168,7 @@ export function EmbedsPanel() {
   async function remove(item: EmbedDto) {
     if (!(await confirmAction(`Удалить «${item.name}» из Discord и списка шаблонов?`, "Удалить"))) return;
     await run(
-      () => apiSend<unknown>(`/api/guilds/${guildId}/embeds?id=${item.id}`, { method: "DELETE" }, "Не удалось удалить сообщение."),
+      () => apiSend<unknown>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       () => {
         if (form.id === item.id) reset();
         return { message: "Embed-сообщение удалено." };
@@ -179,7 +180,7 @@ export function EmbedsPanel() {
   async function removeSending(s: EmbedSendingDto) {
     if (!(await confirmAction("Удалить это отправленное сообщение из Discord?", "Удалить"))) return;
     await run(
-      () => apiSend<unknown>(`/api/guilds/${guildId}/embeds?sendingId=${s.id}`, { method: "DELETE" }, "Не удалось удалить сообщение."),
+      () => apiSend<unknown>(guildEndpoint(guildId, `embeds?sendingId=${s.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       () => ({ message: "Отправленное сообщение удалено." }),
       reload,
     );
@@ -188,91 +189,103 @@ export function EmbedsPanel() {
   if (error) return <SectionError message={error} onRetry={reload}/>;
   if (loading && !items.length) return <p className="muted">Загрузка сообщений…</p>;
 
+  const selectedItem = items.find(item => item.id === form.id) ?? null;
+  const selectedSendings = form.id ? sendings.filter(sending => sending.embedId === form.id) : [];
+
   return (
     <section className="panel-stack">
-      <TemplateLibrary
-        items={items}
-        title="Сохранённые сообщения"
-        description="Сохраните шаблон, затем отправьте его в исходный канал или выберите другой. Последняя отправленная копия доступна для обновления."
-        action={(
-          <div className="template-actions">
-            <button type="button" className="btn secondary" disabled={verifying} onClick={() => void verifySendings()}>{verifying ? "Проверяем…" : "Проверить актуальность"}</button>
+      <article className="card settings-card">
+        <CardHeader title="Embeds" note={`${items.length} шаблонов`}
+          action={<div className="row-actions">
+            <button type="button" className="btn secondary" disabled={verifying} onClick={() => void verifySendings()}>{verifying ? "Проверяем…" : "Проверить"}</button>
+            <SaveButton saving={busy} disabled={!dirty} onClick={() => void submit("save")} label="Сохранить шаблон"/>
+            {form.published && <SaveButton saving={busy} disabled={!dirty} onClick={() => void submit("update")} label="Обновить" savingLabel="Обновляем…"/>}
+          </div>}/>
+        <label>
+          Канал для отправки
+          <Select value={channel} onChange={setChannel} ariaLabel="Канал для отправки"
+            placeholder={INHERIT_CHANNEL} options={channelOptions(channels, INHERIT_CHANNEL)}/>
+        </label>
+      </article>
+
+      <div className="workbench">
+        <aside className="card workbench-list">
+          <div className="workbench-side-head">
+            <span className="field-label">Шаблоны</span>
+            <button type="button" className="btn secondary small" onClick={reset}>Новый</button>
           </div>
-        )}
-        extra={(
-          <label>
-            Канал для отправки
-            <Select value={channel} onChange={setChannel} ariaLabel="Канал для отправки"
-              placeholder={INHERIT_CHANNEL} options={channelOptions(channels, INHERIT_CHANNEL)}/>
-          </label>
-        )}
-        empty="Сохранённых сообщений пока нет."
-      >
-        {item => {
-          const itemSendings = sendings.filter(s => s.embedId === item.id);
-          return (
-            <TemplateRow key={item.id} actions={<>
-              <button className="btn secondary" type="button" disabled={busy} onClick={() => editTemplate(item)}>Изменить</button>
-              <button className="btn success" type="button" disabled={busy} onClick={() => void resend(item)}>{item.messageId ? "Отправить ещё раз" : "Отправить"}</button>
-              <button className="btn danger" type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={16}/>Удалить</button>
-            </>}>
-              <strong>{item.name}</strong>
-              <p className="muted">{item.messageId ? "Опубликовано — можно обновить" : "Черновик"}{itemSendings.length > 0 ? ` · Отправлено раз: ${itemSendings.length}` : ""}</p>
-              {itemSendings.length > 0 && (
-                <div className="sending-list">
-                  {itemSendings.map(s => {
-                    const ch = channels.find(c => c.id === s.channelId);
-                    return (
-                      <span key={s.id} className="sending-item">#{ch?.name ?? s.channelId} — {formatTime(s.sentAt)}
-                        {" "}
-                        <button type="button" className="btn danger small icon-only" aria-label={`Удалить отправленную копию от ${formatTime(s.sentAt)}`} disabled={busy} onClick={() => void removeSending(s)}><Trash2 size={12}/></button>
-                      </span>
-                    );
-                  })}
-                </div>
+          {items.length ? items.map(item => {
+            const count = sendings.filter(sending => sending.embedId === item.id).length;
+            return (
+              <div className={`workbench-item${form.id === item.id ? " active" : ""}`} key={item.id}>
+                <button type="button" className="workbench-item-main" onClick={() => editTemplate(item)}>
+                  <strong>{item.name}</strong>
+                  <small>{item.messageId ? "Опубликовано" : "Черновик"}{count ? ` · отправлений: ${count}` : ""}</small>
+                </button>
+                <button type="button" className="btn success small icon-only" disabled={busy} onClick={() => void resend(item)} aria-label={`Отправить ${item.name}`}><Send size={13}/></button>
+                <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={13}/></button>
+              </div>
+            );
+          }) : <p className="muted">Сохранённых сообщений пока нет.</p>}
+        </aside>
+
+        <section className="card workbench-editor" ref={composerRef}>
+          <div className="workbench-editor-head">
+            <h2>{form.id ? "Редактирование сообщения" : "Новое сообщение"}</h2>
+            <div className="row-actions">
+              {selectedItem && <button type="button" className="btn success small" disabled={busy} onClick={() => void resend(selectedItem)}>Отправить</button>}
+              {form.id && <button type="button" className="btn secondary small" disabled={busy} onClick={reset}>Новый</button>}
+            </div>
+          </div>
+          <div className="workbench-editor-body is-simple">
+            <div className="rule-config">
+              <div className="compact-form-grid field-wide">
+                <label>Название<input value={form.name} maxLength={100} onChange={e => setForm({ name: e.target.value })}/></label>
+                <label>Тип
+                  <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения"
+                    options={[{ value: "embed", label: "Embed" }, { value: "text", label: "Текст" }]}/>
+                </label>
+              </div>
+              {form.mode === "embed" ? (
+                <div className="field-wide"><EmbedComposer
+                  color={form.color}
+                  onColorChange={color => setForm({ color })}
+                  value={form}
+                  onChange={patch => setForm(patch)}
+                  image={{ file: image.file, preview: image.preview, saved: Boolean(form.image), inputRef: image.inputRef, onPick: image.setFile, onClear: clearImage }}
+                  thumbnail={{ file: thumbnail.file, preview: thumbnail.preview, saved: Boolean(form.thumbnail), inputRef: thumbnail.inputRef, onPick: thumbnail.setFile, onClear: clearThumbnail }}
+                  author={{
+                    name: form.author,
+                    url: form.authorUrl,
+                    icon: { file: authorIcon.file, preview: authorIcon.preview, saved: Boolean(form.authorIcon), inputRef: authorIcon.inputRef, onPick: authorIcon.setFile, onClear: clearAuthor },
+                    onChange: patch => setForm({
+                      ...(patch.name !== undefined ? { author: patch.name } : {}),
+                      ...(patch.url !== undefined ? { authorUrl: patch.url } : {}),
+                    }),
+                  }}
+                /></div>
+              ) : (
+                <label className="field-wide">Текст<textarea rows={7} value={form.description} maxLength={2000} onChange={e => setForm({ description: e.target.value })}/></label>
               )}
-            </TemplateRow>
-          );
-        }}
-      </TemplateLibrary>
-      <div ref={composerRef} className="embed-composer-layout">
-        <section className="card settings-card">
-          <CardHeader title={form.id ? "Редактирование сообщения" : "Новое сообщение"}
-            muted="Сохранение не публикует сообщение. Канал выбирается в списке сохранённых шаблонов."
-            action={form.id && <button type="button" className="btn secondary" disabled={busy} onClick={reset}>Новый</button>}/>
-          <div className="compact-form-grid">
-            <label>Название<input value={form.name} maxLength={100} onChange={e => setForm({ name: e.target.value })}/></label>
-            <label>Тип
-              <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения"
-                options={[{ value: "embed", label: "Embed" }, { value: "text", label: "Текст" }]}/>
-            </label>
+              {form.id && !form.published && <p className="hint field-wide">Шаблон сохранён. Отправьте его кнопкой «Отправить».</p>}
+              {selectedSendings.length > 0 && (
+                <details className="settings-details field-wide">
+                  <summary>Отправления ({selectedSendings.length})</summary>
+                  <div className="sending-list">
+                    {selectedSendings.map(sending => {
+                      const ch = channels.find(c => c.id === sending.channelId);
+                      return (
+                        <span key={sending.id} className="sending-item">#{ch?.name ?? sending.channelId} — {formatTime(sending.sentAt)}
+                          {" "}
+                          <button type="button" className="btn danger small icon-only" aria-label={`Удалить отправленную копию от ${formatTime(sending.sentAt)}`} disabled={busy} onClick={() => void removeSending(sending)}><Trash2 size={12}/></button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </details>
+              )}
+            </div>
           </div>
-          {form.mode === "embed" ? (
-            <EmbedComposer
-              color={form.color}
-              onColorChange={color => setForm({ color })}
-              value={form}
-              onChange={patch => setForm(patch)}
-              image={{ file: image.file, preview: image.preview, saved: Boolean(form.image), inputRef: image.inputRef, onPick: image.setFile, onClear: clearImage }}
-              thumbnail={{ file: thumbnail.file, preview: thumbnail.preview, saved: Boolean(form.thumbnail), inputRef: thumbnail.inputRef, onPick: thumbnail.setFile, onClear: clearThumbnail }}
-              author={{
-                name: form.author,
-                url: form.authorUrl,
-                icon: { file: authorIcon.file, preview: authorIcon.preview, saved: Boolean(form.authorIcon), inputRef: authorIcon.inputRef, onPick: authorIcon.setFile, onClear: clearAuthor },
-                onChange: patch => setForm({
-                  ...(patch.name !== undefined ? { author: patch.name } : {}),
-                  ...(patch.url !== undefined ? { authorUrl: patch.url } : {}),
-                }),
-              }}
-            />
-          ) : (
-            <label>Текст<textarea rows={7} value={form.description} maxLength={2000} onChange={e => setForm({ description: e.target.value })}/></label>
-          )}
-          <div className="template-actions">
-            <SaveButton saving={busy} onClick={() => void submit("save")} label="Сохранить шаблон"/>
-            {form.published && <SaveButton saving={busy} onClick={() => void submit("update")} label="Обновить опубликованное" savingLabel="Обновляем…"/>}
-          </div>
-          {form.id && !form.published && <p className="hint">Шаблон сохранён. Отправьте его из блока «Сохранённые сообщения».</p>}
         </section>
       </div>
     </section>

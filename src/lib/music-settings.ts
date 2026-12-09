@@ -1,7 +1,7 @@
 import { stmt } from "../db/statements.ts";
 import { ttlCacheSync } from "./cache.ts";
 import { parseStringArray } from "./json.ts";
-import { clampMusicSeconds } from "./labels.ts";
+import { clampMusicSeconds } from "./constants.ts";
 import { DEFAULT_MUSIC_LEAVE_SECONDS } from "./constants.ts";
 import type { MusicDomain } from "../contracts/music.ts";
 import type { MusicSettingsRow } from "../db/rows.ts";

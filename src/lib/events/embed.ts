@@ -1,7 +1,7 @@
 import { safeJson } from "../json.ts";
 import { buttonStyleId } from "../constants.ts";
 import { fitEmbed, normalizeEmbedContent, toDiscordEmbed } from "../../contracts/embeds.ts";
-import { eventStatusMetaM } from "../labels.ts";
+import { eventStatusMeta } from "../labels.ts";
 import type { Locale } from "../i18n/core.ts";
 import { eventsTr, trFor } from "../i18n/bot.ts";
 import {
@@ -68,7 +68,7 @@ export function renderEventEmbed(lang: Locale, event: RenderableEvent, embed: Ev
     const unix = Math.floor(event.scheduledAt / 1000);
     added.push({ name: tr("fldDate"), value: `<t:${unix}:d> (<t:${unix}:R>)`, inline: true });
   }
-  if (event.status !== "scheduled") added.push({ name: tr("fldStatus"), value: eventStatusMetaM[event.status]?.label[lang] ?? event.status, inline: true });
+  if (event.status !== "scheduled") added.push({ name: tr("fldStatus"), value: eventStatusMeta[event.status]?.label[lang] ?? event.status, inline: true });
   if (event.registrationEnabled || counts.joined > 0) added.push({ name: tr("fldParticipants"), value: event.maxParticipants > 0 ? tr("joinedOf", { a: String(counts.joined), b: String(event.maxParticipants) }) : String(counts.joined), inline: true });
   if (counts.waitlist > 0) added.push({ name: tr("fldWaitlist"), value: String(counts.waitlist), inline: true });
   const fields = [...userFields.slice(0, Math.max(0, 25 - added.length)), ...added];

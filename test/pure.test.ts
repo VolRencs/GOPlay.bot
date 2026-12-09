@@ -11,7 +11,7 @@ const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
-const { cleanupTargets } = await import("../src/lib/labels.ts");
+const { cleanupTargetsM } = await import("../src/lib/labels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -90,7 +90,7 @@ test("schema: создаёт прикладные таблицы и не сод�
 });
 
 test("очистка данных сервера не удаляет настройки музыки", () => {
-  const keys: string[] = cleanupTargets.map(target => target.key);
+  const keys: string[] = cleanupTargetsM.map(target => target.key);
   assert.equal(keys.includes("music"), false);
 });
 

@@ -2,10 +2,10 @@ import { NextResponse } from "next/server.js";
 import { mkdir } from "node:fs/promises";
 import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
-import { guildRoute, isSnowflake, jsonError } from "#lib/guild-access.ts";
+import { guildRoute, jsonError } from "#lib/guild-access.ts";
 import { welcomeQueries } from "#db/queries.ts";
-import { fromDto, welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
-import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS, parseImageConfig } from "#lib/welcome.ts";
+import { fromDto, parseWelcomeInput, welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
+import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "#lib/welcome.ts";
 import { normalizeWelcomeImage } from "#lib/welcome-render.ts";
 import { deleteWelcomeBackgrounds, rejectOversized, WELCOME_IMAGE_EXTENSIONS, WELCOME_UPLOAD_PREFIX, welcomeUploadsDir, writeFileAtomic } from "#lib/uploads.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
@@ -22,31 +22,7 @@ export const GET = settingsGetRoute(guildId => welcomeState(guildId).state);
 
 export const PUT = settingsPutRoute<WelcomeDto>({
   load: guildId => welcomeState(guildId),
-  parse: body => {
-    const value = body as Partial<WelcomeDto> | null;
-    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректный запрос.") };
-    if (typeof value.message !== "string" || typeof value.goodbyeMessage !== "string" || value.message.length > 2000 || value.goodbyeMessage.length > 2000) return { ok: false, response: jsonError("Текст сообщения не должен превышать 2000 символов.") };
-    if (typeof value.enabled !== "boolean" || typeof value.goodbyeEnabled !== "boolean" || typeof value.imageEnabled !== "boolean") return { ok: false, response: jsonError("Некорректный запрос.") };
-    if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) return { ok: false, response: jsonError("Для включённого события выберите канал.") };
-    if ((value.channelId && (typeof value.channelId !== "string" || !isSnowflake(value.channelId))) || (value.goodbyeChannelId && (typeof value.goodbyeChannelId !== "string" || !isSnowflake(value.goodbyeChannelId)))) {
-      return { ok: false, response: jsonError("Некорректный канал.") };
-    }
-    const channelId = value.channelId || null, goodbyeChannelId = value.goodbyeChannelId || null;
-    return {
-      ok: true,
-      value: {
-        enabled: value.enabled,
-        channelId,
-        message: value.message,
-        imageEnabled: value.imageEnabled,
-        imageConfig: parseImageConfig(value.imageConfig),
-        goodbyeEnabled: value.goodbyeEnabled,
-        goodbyeChannelId,
-        goodbyeMessage: value.goodbyeMessage,
-        backgroundPath: null,
-      },
-    };
-  },
+  parse: body => parseWelcomeInput(body),
   validate: async (guildId, value) => {
     const result = await validateResources(guildId, {
       channels: { ids: [value.channelId, value.goodbyeChannelId], types: CHANNEL_TYPES.text },

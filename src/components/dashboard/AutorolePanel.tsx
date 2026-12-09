@@ -1,13 +1,13 @@
 "use client";
 
-import { CardHeader, SaveButton, SectionError, Select } from "./ui.tsx";
+import { CardHeader, SaveButton, SectionError, Select, ToggleRow } from "./ui.tsx";
 import type { AutoroleDto } from "#contracts/roles.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
 export function AutoroleSettings() {
   const { resources } = useDashboard();
-  const { value, setValue, saved, loadError, reload, saving, saveNow } = useSettingsTab<AutoroleDto, AutoroleDto>({
+  const { value, setValue, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<AutoroleDto, AutoroleDto>({
     initial: { enabled: false, roleId: null },
     fromGet: data => data,
     toBody: value => value,
@@ -21,11 +21,8 @@ export function AutoroleSettings() {
   const roles = resources?.roles ?? [];
   return (
     <section className="card settings-card">
-      <CardHeader title="Автороль при входе" muted="Роль, которую бот выдаёт участнику сразу после присоединения к серверу." action={<SaveButton saving={saving} disabled={value.enabled && !value.roleId} onClick={saveNow} />} />
-      <label className="check-row">
-        <input type="checkbox" checked={value.enabled} onChange={e => setValue({ ...value, enabled: e.target.checked })} disabled={saving} />
-        <span>Выдавать роль при входе</span>
-      </label>
+      <CardHeader title="Автороль при входе" action={<SaveButton saving={saving} disabled={!dirty || (value.enabled && !value.roleId)} onClick={saveNow} />} />
+      <ToggleRow label="Выдавать роль при входе" checked={value.enabled} onChange={enabled => setValue({ ...value, enabled })} disabled={saving}/>
       {value.enabled && (
         <label>
           Роль

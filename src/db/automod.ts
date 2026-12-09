@@ -28,19 +28,6 @@ type SettingsRow = {
   updated_at: number;
 };
 
-type EventRow = {
-  id: number;
-  engine: Engine;
-  rule_kind: string;
-  user_id: string;
-  channel_id: string | null;
-  message_id: string | null;
-  action: string;
-  matched_keyword: string | null;
-  detail: string | null;
-  created_at: number;
-};
-
 const RULE_COLUMNS = "id,guild_id,engine,kind,enabled,config_json,punishment,timeout_seconds,escalation,external_id,sync_state,sync_error,updated_at";
 const rulesAll = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? ORDER BY engine,kind`);
 const rulesBot = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine='bot' AND enabled=1 ORDER BY kind`);
@@ -79,7 +66,6 @@ const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_e
 const pendingGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='pending'");
 const retryGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='error'");
 const eventInsert = write("INSERT INTO automod_events(guild_id,engine,rule_kind,user_id,channel_id,message_id,action,matched_keyword,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)");
-const eventsRecent = read<EventRow>("SELECT id,engine,rule_kind,user_id,channel_id,message_id,action,matched_keyword,detail,created_at FROM automod_events WHERE guild_id=? ORDER BY created_at DESC,id DESC LIMIT ?");
 const eventsRecentCount = read<{ count: number }>("SELECT COUNT(*) AS count FROM automod_events WHERE guild_id=? AND user_id=? AND created_at>? AND action IN ('warn','timeout','kick','ban')");
 const punishmentRecent = read<{ id: number }>("SELECT id FROM moderation_actions WHERE guild_id=? AND user_id=? AND type=? AND created_at>? ORDER BY id DESC LIMIT 1");
 const eventsPrune = write("DELETE FROM automod_events WHERE created_at < ?");
@@ -195,21 +181,6 @@ export function retryNativeGuildIds(): string[] {
 
 export function recordAutomodEvent(input: Omit<AutomodEvent, "id"> & { guildId: string }): void {
   eventInsert.run(input.guildId, input.engine, input.ruleKind, input.userId, input.channelId, input.messageId, input.action, input.matchedKeyword, input.detail, input.createdAt);
-}
-
-export function recentAutomodEvents(guildId: string, limit = 20): AutomodEvent[] {
-  return eventsRecent.all(guildId, Math.min(100, Math.max(1, limit))).map(row => ({
-    id: row.id,
-    engine: row.engine,
-    ruleKind: row.rule_kind,
-    userId: row.user_id,
-    channelId: row.channel_id,
-    messageId: row.message_id,
-    action: row.action,
-    matchedKeyword: row.matched_keyword,
-    detail: row.detail,
-    createdAt: row.created_at,
-  }));
 }
 
 export function countRecentAutomodPunishments(guildId: string, userId: string, since: number): number {

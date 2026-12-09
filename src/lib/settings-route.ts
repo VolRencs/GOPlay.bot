@@ -3,16 +3,16 @@ import { createKeyedLock } from "./cache.ts";
 import { withTransaction } from "../db/database.ts";
 import { guildRoute, readJson } from "./guild-access.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
-import { stableJson } from "./json.ts";
+import { stableJson, type ParseResult } from "./json.ts";
 
 type Loaded<T> = { state: T; exists: boolean };
-type ParseResult<T> = { ok: true; value: T } | { ok: false; response: Response };
 
 type SettingsPutConfig<T> = {
   load(guildId: string): Loaded<T>;
   parse(body: unknown, guildId: string, current: T): ParseResult<T>;
   validate?: (guildId: string, value: T) => Promise<Response | null>;
   view(state: T): Record<string, unknown>;
+  respond?(guildId: string, state: T): Record<string, unknown>;
   save(guildId: string, state: T): void;
   section: string;
   prefix: string;
@@ -35,14 +35,14 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
       const before = config.view(current.state);
       const after = config.view(next);
       if ((current.exists || !config.saveMissing) && stableJson(before) === stableJson(after)) {
-        return NextResponse.json({ ok: true, unchanged: true });
+        return NextResponse.json({ ok: true, unchanged: true, ...config.respond?.(guildId, next) });
       }
       const invalid = config.validate ? await config.validate(guildId, next) : null;
       if (invalid) return invalid;
       return withTransaction(() => {
         config.save(guildId, next);
         recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
-        return NextResponse.json({ ok: true });
+        return NextResponse.json({ ok: true, ...config.respond?.(guildId, next) });
       });
     }),
   );

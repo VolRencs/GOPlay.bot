@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, PUNISHMENT_LABELS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
+import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
+import { punishmentLabelsM } from "#lib/labels.ts";
 import { STARTER_WORDS } from "#lib/automod/starter-words.ts";
 import { MAX_TIMEOUT_SECONDS } from "#lib/constants.ts";
 import { stableJson } from "#lib/json.ts";
@@ -9,7 +10,8 @@ import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { useApiLoad } from "./hooks.ts";
 import type { Channel } from "./types.ts";
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions, useAsyncAction } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, channelOptions, useAsyncAction } from "./ui.tsx";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 function configOf(rule: Rule): Record<string, unknown> {
   return rule.config as Record<string, unknown>;
@@ -24,7 +26,7 @@ function markNativePending(rules: Record<string, Rule>): Record<string, Rule> {
 }
 
 function punishmentLabel(rule: Rule): string {
-  return rule.punishment === "none" ? "без наказания" : PUNISHMENT_LABELS[rule.punishment].ru.toLowerCase();
+  return rule.punishment === "none" ? "без наказания" : punishmentLabelsM[rule.punishment].ru.toLowerCase();
 }
 
 function summaryOf(rule: Rule): string {
@@ -51,9 +53,9 @@ function summaryOf(rule: Rule): string {
 
 function SyncBadge({ rule }: { rule: Rule }) {
   if (rule.engine !== "discord") return null;
-  if (rule.syncState === "error") return <span className="pill pill-err" title={rule.syncError ?? ""}>Ошибка</span>;
-  if (rule.syncState === "pending") return <span className="pill pill-info">Синхронизация</span>;
-  return <span className="pill pill-ok">Готово</span>;
+  if (rule.syncState === "error") return <StatusPill tone="pill-err">Ошибка</StatusPill>;
+  if (rule.syncState === "pending") return <StatusPill tone="pill-info">Синхронизация</StatusPill>;
+  return <StatusPill tone="pill-ok">Готово</StatusPill>;
 }
 
 function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: unknown; channels: Channel[]; onChange: (value: unknown) => void }) {
@@ -61,7 +63,7 @@ function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: un
     return <NumberField label={<>{spec.label.ru}{spec.suffix ? <span className="muted"> ({spec.suffix})</span> : null}</>} min={spec.min} max={spec.max} value={Number(value ?? spec.default)} onChange={onChange}/>;
   }
   if (spec.type === "toggle") {
-    return <label className="check-row"><input type="checkbox" checked={Boolean(value ?? spec.default)} onChange={event => onChange(event.currentTarget.checked)}/> {spec.label.ru}</label>;
+    return <ToggleRow label={spec.label.ru} checked={Boolean(value ?? spec.default)} onChange={onChange}/>;
   }
   if (spec.type === "enum") {
     return (
@@ -105,9 +107,9 @@ function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: un
 
 function RuleRow({ def, rule, active, onSelect }: { def: RuleDefinition; rule: Rule; active: boolean; onSelect: () => void }) {
   return (
-    <button type="button" className={`automod-rule-item${active ? " active" : ""}`} aria-pressed={active} onClick={onSelect}>
-      <span className={`automod-dot${rule.enabled ? " on" : ""}`}/>
-      <span className="automod-rule-item-main">
+    <button type="button" className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={onSelect}>
+      <span className={`workbench-dot${rule.enabled ? " on" : ""}`}/>
+      <span className="workbench-item-main">
         <strong>{def.title.ru}</strong>
         <small>{summaryOf(rule)}</small>
       </span>
@@ -125,8 +127,8 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
     setConfig("keywords", [...new Set([...current.filter(Boolean), ...STARTER_WORDS[lang]])]);
   };
   return (
-    <article className="card automod-editor">
-      <div className="automod-editor-head">
+    <article className="card workbench-editor">
+      <div className="workbench-editor-head">
         <div>
           <h2>{def.title.ru}</h2>
         </div>
@@ -138,7 +140,7 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
           </label>
         </div>
       </div>
-      <div className={`automod-editor-body${def.fields.length === 0 ? " is-simple" : ""}`}>
+      <div className={`workbench-editor-body${def.fields.length === 0 ? " is-simple" : ""}`}>
         {def.fields.length > 0 && (
           <div className="rule-config">
             {def.fields.filter(field => !field.showWhen || field.showWhen(config)).map(field => <Field key={field.key} spec={field} value={config[field.key]} channels={channels} onChange={value => setConfig(field.key, value)}/>)}
@@ -154,16 +156,17 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
           <span className="field-label">Наказание</span>
           <label>
             Действие
-            <Select value={rule.punishment} onChange={value => onChange({ ...rule, punishment: value as Punishment, escalation: value === "timeout" ? rule.escalation : false })} ariaLabel="Наказание" options={PUNISHMENTS.map(value => ({ value, label: PUNISHMENT_LABELS[value].ru }))}/>
+            <Select value={rule.punishment} onChange={value => onChange({ ...rule, punishment: value as Punishment, escalation: value === "timeout" ? rule.escalation : false })} ariaLabel="Наказание" options={PUNISHMENTS.map(value => ({ value, label: punishmentLabelsM[value].ru }))}/>
           </label>
           {rule.punishment === "timeout" && (
             <NumberField label="Тайм-аут, минут" min={1} max={Math.floor(MAX_TIMEOUT_SECONDS / 60)} value={Math.max(1, Math.round(rule.timeoutSeconds / 60))} onChange={minutes => onChange({ ...rule, timeoutSeconds: Math.min(MAX_TIMEOUT_SECONDS, Math.max(1, minutes) * 60) })}/>
           )}
           {rule.punishment === "timeout" && def.supportsEscalation && (
-            <label className="check-row"><input type="checkbox" checked={rule.escalation} onChange={event => onChange({ ...rule, escalation: event.currentTarget.checked })}/> Усиливать при повторах</label>
+            <ToggleRow label="Усиливать при повторах" checked={rule.escalation} onChange={escalation => onChange({ ...rule, escalation })}/>
           )}
         </aside>
       </div>
+      {rule.kind === "mentions" && <p className="hint">Встроенное правило Discord Mention Spam не изменяется ботом. Бот создаёт отдельное правило; если Discord не разрешит второй слот, покажет ошибку синхронизации.</p>}
       {rule.engine === "discord" && rule.syncState === "error" && rule.syncError && <p className="hint">{rule.syncError}</p>}
     </article>
   );
@@ -179,7 +182,7 @@ export function AutomodTab() {
   const { busy: saving, run } = useAsyncAction();
 
   const { error: loadError, reload } = useApiLoad<AutomodGet>({
-    request: signal => apiSend<AutomodGet>(`/api/guilds/${guildId}/automod`, { signal }, "Не удалось загрузить автомодерацию."),
+    request: signal => apiSend<AutomodGet>(guildEndpoint(guildId, "automod"), { signal }, "Не удалось загрузить автомодерацию."),
     onData: data => {
       const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
       setRules(next);
@@ -205,7 +208,7 @@ export function AutomodTab() {
   async function saveRule(kind: string): Promise<boolean> {
     if (savedRules === null) return false;
     const current = rules[kind] ?? defaultRule(kind as RuleKind);
-    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(`/api/guilds/${guildId}/automod`, "PUT", { scope: "rule", rule: current }, "Не удалось сохранить правило.");
+    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "rule", rule: current }, "Не удалось сохранить правило.");
     if (!sent.ok) { fail(sent.error); return false; }
     const saved = { ...current, ...(sent.data.syncState ? { syncState: sent.data.syncState } : {}) } as Rule;
     setRules(value => stableJson(value[kind] ?? defaultRule(kind as RuleKind)) === stableJson(current) ? { ...value, [kind]: saved } : value);
@@ -214,7 +217,7 @@ export function AutomodTab() {
   }
 
   async function saveSettings(): Promise<boolean> {
-    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(`/api/guilds/${guildId}/automod`, "PUT", { scope: "settings", settings }, "Не удалось сохранить общие настройки.");
+    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "settings", settings }, "Не удалось сохранить общие настройки.");
     if (!sent.ok) { fail(sent.error); return false; }
     setSavedSettings(settings);
     if (sent.data.syncState === "pending") {
@@ -252,8 +255,8 @@ export function AutomodTab() {
         <CardHeader
           title="Автомодерация"
           note={`${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}`}
-          action={<SaveButton saving={saving} onClick={() => run(save)} label="Сохранить"/>}/>
-        <details className="automod-details">
+          action={<SaveButton saving={saving} disabled={!dirty} onClick={() => run(save)} label="Сохранить"/>}/>
+        <details className="settings-details">
           <summary>Исключения и служебные каналы</summary>
           <div className="automod-global-grid">
             <div>
@@ -278,11 +281,11 @@ export function AutomodTab() {
         </details>
       </article>
 
-      <div className="automod-workbench">
-        <aside className="card automod-rule-list">
-          <span className="automod-group-title">Discord AutoMod</span>
+      <div className="workbench">
+        <aside className="card workbench-list">
+          <span className="workbench-group-title">Discord AutoMod</span>
           {NATIVE_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
-          <span className="automod-group-title">Фильтры бота</span>
+          <span className="workbench-group-title">Фильтры бота</span>
           {BOT_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
         </aside>
         <RuleEditor rule={selectedRule} channels={channels} onChange={rule => setRules(value => ({ ...value, [rule.kind]: rule }))}/>

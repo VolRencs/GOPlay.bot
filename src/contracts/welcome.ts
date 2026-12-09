@@ -1,3 +1,5 @@
+import { isSnowflake } from "../lib/ids.ts";
+import { jsonError, type ParseResult } from "../lib/json.ts";
 import { parseImageConfig, type WelcomeImageConfig } from "../lib/welcome.ts";
 
 export type WelcomeDomain = {
@@ -49,6 +51,32 @@ export function toDto(domain: WelcomeDomain): WelcomeDto {
     goodbyeEnabled: Boolean(domain.goodbye_enabled),
     goodbyeChannelId: domain.goodbye_channel_id,
     goodbyeMessage: domain.goodbye_message,
+  };
+}
+
+export function parseWelcomeInput(body: unknown): ParseResult<WelcomeDto> {
+  const value = body as Partial<WelcomeDto> | null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректный запрос.") };
+  if (typeof value.message !== "string" || typeof value.goodbyeMessage !== "string" || value.message.length > 2000 || value.goodbyeMessage.length > 2000) return { ok: false, response: jsonError("Текст сообщения не должен превышать 2000 символов.") };
+  if (typeof value.enabled !== "boolean" || typeof value.goodbyeEnabled !== "boolean" || typeof value.imageEnabled !== "boolean") return { ok: false, response: jsonError("Некорректный запрос.") };
+  if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) return { ok: false, response: jsonError("Для включённого события выберите канал.") };
+  if ((value.channelId && (typeof value.channelId !== "string" || !isSnowflake(value.channelId))) || (value.goodbyeChannelId && (typeof value.goodbyeChannelId !== "string" || !isSnowflake(value.goodbyeChannelId)))) {
+    return { ok: false, response: jsonError("Некорректный канал.") };
+  }
+  const channelId = value.channelId || null, goodbyeChannelId = value.goodbyeChannelId || null;
+  return {
+    ok: true,
+    value: {
+      enabled: value.enabled,
+      channelId,
+      message: value.message,
+      imageEnabled: value.imageEnabled,
+      imageConfig: parseImageConfig(value.imageConfig),
+      goodbyeEnabled: value.goodbyeEnabled,
+      goodbyeChannelId,
+      goodbyeMessage: value.goodbyeMessage,
+      backgroundPath: null,
+    },
   };
 }
 

@@ -8,8 +8,8 @@ const FILE_TLDS = new Set(["md", "js", "ts", "tsx", "jsx", "json", "txt", "css",
 const HOMOGLYPHS: Record<string, string> = { "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g" };
 const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "g");
 
-export type AttachmentFeature = { name: string; extension: string; contentType: string | null };
-export type FeatureInput = {
+type AttachmentFeature = { name: string; extension: string; contentType: string | null };
+type FeatureInput = {
   channelId: string;
   content: string;
   attachments: readonly { name: string; contentType: string | null }[];
@@ -88,7 +88,7 @@ export function similarity(a: string, b: string): number {
   return shared / (left.size + right.size - shared);
 }
 
-export function extensionOf(name: string): string {
+function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
 }

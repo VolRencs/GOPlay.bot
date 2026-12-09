@@ -8,7 +8,7 @@ export type LogType =
 
 export type LogGroupKey = "members" | "messages" | "channels" | "moderation";
 export type RoleSnapshot = { id: string; name: string };
-export type AttachmentSnapshot = { name: string; url: string };
+type AttachmentSnapshot = { name: string; url: string };
 
 export type LogEvent = {
   type: LogType;
@@ -45,7 +45,7 @@ export type LogEvent = {
   automodFailed?: boolean;
 };
 
-export type LogDefinition = {
+type LogDefinition = {
   group: LogGroupKey;
   title: Bi;
   color: number;

@@ -1,17 +1,16 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, type BotConfigs, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
-import { strongest } from "../../lib/automod/policy.ts";
+import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type BotConfigs, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
 import { extractFeatures } from "../../lib/automod/text.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
 import { clearBotAction, markBotAction } from "../logging/index.ts";
 import { purgeUserMessages, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { on } from "../events.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
-import { claimEnforcement, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, windowKey } from "./state.ts";
-import { applyPunishment, deleteMessages, logIncident, recordIncident } from "./execute.ts";
-import { isExemptChannel, isExemptMember } from "./access.ts";
+import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "./state.ts";
+import { deleteMessages, enforcePunishment, logIncident, recordIncident } from "./execute.ts";
+import { isExemptChannel, isExemptMember } from "./execute.ts";
 import { registerAutomodNative, stopPendingNativeEvents } from "./sync.ts";
 
 const locks = createKeyedLock();
@@ -97,11 +96,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     : primary.kind === "emoji"
       ? (primary.config as BotConfigs["emoji"]).windowSeconds * 1000
       : 10_000;
-  const punishmentKey = `${guild.id}:${message.author.id}:${primary.kind}`;
-  const attemptPunishment = punishment !== "none" && claimPunishment(punishmentKey, windowMs);
-  let result = { action: "none" as Punishment, punishmentId: null as number | null, applied: false };
-  if (attemptPunishment) result = await applyPunishment(client, guild, primary, message.author.id, reason, settings);
-  if (attemptPunishment && !result.applied) releasePunishment(punishmentKey);
+  const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, primary, message.author.id, reason, settings, windowMs);
   const deleted = await deleteMessages(guild, [...burst.values()]);
   recordIncident({
     guildId: guild.id,

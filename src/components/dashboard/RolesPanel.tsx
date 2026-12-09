@@ -6,11 +6,12 @@ import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type Embed
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, EmojiPicker, SaveButton, SectionError, Select, TemplateLibrary, TemplateRow, formatTime } from "./ui.tsx";
+import { CardHeader, confirmAction, EmojiPicker, SaveButton, SectionError, Select, ToggleRow, formatTime } from "./ui.tsx";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { stableJson } from "../../lib/json.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
 const defaultPanelOption = { roleId: "", label: "", emoji: "", buttonColor: "primary" };
@@ -57,8 +58,8 @@ export function RoleSettings() {
   const { data: { embeds, sendings, panels }, reload, error, loading } = useApiResource(
     async (signal) => {
       const [embedResult, rowsResult] = await Promise.all([
-        apiGet<EmbedsGetDto>(`/api/guilds/${guildId}/embeds`, signal),
-        apiGet<RolePanelRowDto[]>(`/api/guilds/${guildId}/roles`, signal),
+        apiGet<EmbedsGetDto>(guildEndpoint(guildId, "embeds"), signal),
+        apiGet<RolePanelRowDto[]>(guildEndpoint(guildId, "roles"), signal),
       ]);
       if (!embedResult.ok) return { ok: false as const, error: embedResult.error };
       if (!rowsResult.ok) return { ok: false as const, error: rowsResult.error };
@@ -131,7 +132,7 @@ export function RoleSettings() {
   async function remove(panel: SavedRolePanel) {
     if (!(await confirmAction(`Удалить панель «${panel.title}»? Бот постарается снять кнопки и реакции с сообщения в Discord.`, "Удалить"))) return;
     await run(
-      () => apiSend<{ warning?: string }>(`/api/guilds/${guildId}/roles?id=${panel.id}`, { method: "DELETE" }, "Не удалось удалить панель."),
+      () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `roles?id=${panel.id}`), { method: "DELETE" }, "Не удалось удалить панель."),
       data => {
         if (panelId === panel.id) reset();
         return { message: data.warning ?? "Панель самовыдачи удалена.", ...(data.warning ? { tone: "warn" as const } : {}) };
@@ -147,7 +148,7 @@ export function RoleSettings() {
     if (!options.some(o => o.roleId)) { onError("Добавьте хотя бы одну роль."); return false; }
     const requestSnapshot = currentSnapshotRef.current;
     const ok = await run(
-      () => apiJson<{ panelId?: number }>(`/api/guilds/${guildId}/roles`, "POST", { panelId, embedId: sending.embedId, channelId: sending.channelId, messageId: sending.messageId, style, roleLimit: limit, roleMode: mode, notifyEnabled: notify, notifyTemplate: template, options }, "Не удалось сохранить панель."),
+      () => apiJson<{ panelId?: number }>(guildEndpoint(guildId, "roles"), "POST", { panelId, embedId: sending.embedId, channelId: sending.channelId, messageId: sending.messageId, style, roleLimit: limit, roleMode: mode, notifyEnabled: notify, notifyTemplate: template, options }, "Не удалось сохранить панель."),
       data => {
         if (currentSnapshotRef.current !== requestSnapshot) return undefined;
         const nextPanelId = panelId ?? data.panelId;
@@ -168,76 +169,79 @@ export function RoleSettings() {
 
   return (
     <section className="panel-stack">
-      <TemplateLibrary
-        items={panels}
-        title="Панели самовыдачи"
-        description="Готовые панели работают в Discord: кнопки, меню выбора или реакции на одном сообщении."
-        empty="Панелей пока нет — создайте первую ниже."
-      >
-        {panel => (
-          <TemplateRow key={panel.id} actions={<>
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => edit(panel)}>Изменить</button>
-            <button type="button" className="btn danger" disabled={busy} onClick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={16}/>Удалить</button>
-          </>}>
-            <strong>{panel.title}</strong>
-            <p className="muted">{roleStyleLabels[panel.style]} · {panel.options.length} ролей</p>
-          </TemplateRow>
-        )}
-      </TemplateLibrary>
-      <section className="card settings-card">
-        <CardHeader title={panelId ? "Редактирование панели" : "Новая панель самовыдачи"}
-          muted="Выберите сообщение, добавьте роли и эмодзи. Для кнопок можно задать цвет, для меню выбора — несколько ролей, для реакций подпись не нужна."
-          action={panelId && <button type="button" className="btn secondary" disabled={busy} onClick={reset}>Новый</button>}/>
-        <label>Отправленное сообщение<Select
-          value={sendingId}
-          onChange={setSendingId}
-          ariaLabel="Отправленное сообщение"
-          placeholder="Выберите сообщение"
-          options={[{ value: "", label: "Выберите сообщение" }, ...sendings.map(s => {
-            const embed = embeds.find(e => e.id === s.embedId);
-            const ch = channels.find(c => c.id === s.channelId);
-            return { value: String(s.id), label: `${embed?.name ?? "Embed"} · #${ch?.name ?? s.channelId} · ${formatTime(s.sentAt)}` };
-          })]}/></label>
-        <label>Тип<Select
-          value={style}
-          onChange={value => setStyle(value as typeof style)}
-          ariaLabel="Тип панели"
-          options={[{ value: "buttons", label: "Кнопка" }, { value: "select", label: "Меню выбора" }, { value: "reaction", label: "Реакция" }]}/></label>
-        <div>
-          <span className="field-label">Роли</span>
-          <div className="role-options">
-            {options.map((option, index) => (
-              <RoleOptionRow
-                key={index}
-                option={option}
-                index={index}
-                roles={roles}
-                emojis={emojis}
-                style={style}
-                onChange={change => updateOption(index, change)}
-                onRemove={() => setOptions(options.filter((_, n) => n !== index))}
-                removable={options.length > 1}
-              />
-            ))}
+      <article className="card settings-card">
+        <CardHeader title="Панели самовыдачи" note={`${panels.length} панелей`}
+          action={<SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"}/>}/>
+      </article>
+      <div className="workbench">
+        <aside className="card workbench-list">
+          <div className="workbench-side-head">
+            <span className="field-label">Панели</span>
+            <button type="button" className="btn secondary small" onClick={reset}>Новая</button>
           </div>
-          <button type="button" className="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onClick={() => setOptions([...options, defaultPanelOption])}>Добавить роль</button>
-        </div>
-        <label>Лимит ролей: {limit || "без лимита"}<input type="range" min="0" max="25" value={limit} onChange={e => setLimit(Number(e.target.value))} aria-label="Лимит ролей"/></label>
-        <p className="hint">Лимит определяет, сколько ролей из этой панели участник может иметь одновременно (0 — без лимита).</p>
-        <label>Режим<Select
-          value={mode}
-          onChange={setMode}
-          ariaLabel="Режим выдачи"
-          options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}/></label>
-        <label className="check-row"><input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)}/> Уведомлять пользователя</label>
-        {notify && (
-          <label>Текст уведомления<input value={template} onChange={e => setTemplate(e.target.value)}/></label>
-        )}
-        <div className="template-actions">
-          <SaveButton saving={busy} disabled={!roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"}/>
-          {panelId && <button type="button" className="btn secondary" disabled={busy} onClick={reset}>Новая панель</button>}
-        </div>
-      </section>
+          {panels.length ? panels.map(panel => (
+            <div className={`workbench-item${panelId === panel.id ? " active" : ""}`} key={panel.id}>
+              <button type="button" className="workbench-item-main" onClick={() => edit(panel)}>
+                <strong>{panel.title}</strong>
+                <small>{roleStyleLabels[panel.style]} · {panel.options.length} ролей</small>
+              </button>
+              <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={14}/></button>
+            </div>
+          )) : <p className="muted">Панелей пока нет.</p>}
+        </aside>
+        <article className="card workbench-editor">
+          <div className="workbench-editor-head">
+            <h2>{panelId ? "Редактирование панели" : "Новая панель самовыдачи"}</h2>
+            {panelId && <button type="button" className="btn secondary small" disabled={busy} onClick={reset}>Новая</button>}
+          </div>
+          <div className="workbench-editor-body is-simple">
+            <div className="rule-config">
+              <label>Отправленное сообщение<Select
+                value={sendingId}
+                onChange={setSendingId}
+                ariaLabel="Отправленное сообщение"
+                placeholder="Выберите сообщение"
+                options={[{ value: "", label: "Выберите сообщение" }, ...sendings.map(s => {
+                  const embed = embeds.find(e => e.id === s.embedId);
+                  const ch = channels.find(c => c.id === s.channelId);
+                  return { value: String(s.id), label: `${embed?.name ?? "Embed"} · #${ch?.name ?? s.channelId} · ${formatTime(s.sentAt)}` };
+                })]}/></label>
+              <label>Тип<Select
+                value={style}
+                onChange={value => setStyle(value as typeof style)}
+                ariaLabel="Тип панели"
+                options={[{ value: "buttons", label: "Кнопка" }, { value: "select", label: "Меню выбора" }, { value: "reaction", label: "Реакция" }]}/></label>
+              <div className="field-wide">
+                <span className="field-label">Роли</span>
+                <div className="role-options">
+                  {options.map((option, index) => (
+                    <RoleOptionRow
+                      key={index}
+                      option={option}
+                      index={index}
+                      roles={roles}
+                      emojis={emojis}
+                      style={style}
+                      onChange={change => updateOption(index, change)}
+                      onRemove={() => setOptions(options.filter((_, n) => n !== index))}
+                      removable={options.length > 1}
+                    />
+                  ))}
+                </div>
+                <button type="button" className="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onClick={() => setOptions([...options, defaultPanelOption])}>Добавить роль</button>
+              </div>
+              <label>Лимит ролей: {limit || "без лимита"}<input type="range" min="0" max="25" value={limit} onChange={e => setLimit(Number(e.target.value))} aria-label="Лимит ролей"/></label>
+              <label>Режим<Select
+                value={mode}
+                onChange={setMode}
+                ariaLabel="Режим выдачи"
+                options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}/></label>
+              <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={setNotify}/>
+              {notify && <label>Текст уведомления<input value={template} onChange={e => setTemplate(e.target.value)}/></label>}
+            </div>
+          </div>
+        </article>
+      </div>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { guildRoute, jsonError, readJson } from "#lib/guild-access.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { createKeyedLock } from "#lib/cache.ts";
+import { withTransaction } from "#db/database.ts";
 import { recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { stableJson } from "#lib/json.ts";
 import { RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type AutomodGet, type AutomodSettings, type RuleInput } from "#lib/automod/rules.ts";
@@ -33,10 +34,12 @@ async function saveSettings(guildId: string, user: { id: string; name: string },
   if (!channelCheck.ok) return resourceError(channelCheck);
   const roleCheck = after.exemptRoleIds.length ? await validateResources(guildId, { roles: { ids: after.exemptRoleIds } }) : { ok: true as const };
   if (!roleCheck.ok) return resourceError(roleCheck);
-  saveAutomodSettings(guildId, after);
   const nativeRules = getNativeRules(guildId).length;
-  markAllNativePending(guildId);
-  recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, "Общие настройки: ", describeSettings(before), describeSettings(after));
+  withTransaction(() => {
+    saveAutomodSettings(guildId, after);
+    markAllNativePending(guildId);
+    recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, "Общие настройки: ", describeSettings(before), describeSettings(after));
+  });
   return NextResponse.json({ ok: true, ...(nativeRules ? { syncState: "pending" } : {}) });
 }
 
@@ -49,8 +52,10 @@ async function saveRule(guildId: string, user: { id: string; name: string }, raw
   const invalid = await validateRuleChannels(guildId, input);
   if (invalid) return invalid;
   const before = current ? ruleInput(current) : ruleInput(defaultRule(input.kind));
-  saveAutomodRule(guildId, input);
-  recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, `Правило «${RULES[input.kind].title.ru}»: `, describeRule(before, "ru"), describeRule(input, "ru"));
+  withTransaction(() => {
+    saveAutomodRule(guildId, input);
+    recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, `Правило «${RULES[input.kind].title.ru}»: `, describeRule(before, "ru"), describeRule(input, "ru"));
+  });
   return NextResponse.json({ ok: true, syncState: input.engine === "discord" ? "pending" : "synced" });
 }
 

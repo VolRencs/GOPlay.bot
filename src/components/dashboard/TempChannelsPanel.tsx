@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import type { Channel } from "./types.ts";
 import { clampUserLimit } from "#lib/tempchannels.ts";
 import { defaultTempConfig, type TempChannelConfigDto, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-import { CardHeader, CheckList, SectionError, confirmAction, NumberField, SaveButton, Select, TemplateLibrary, TemplateRow } from "./ui.tsx";
+import { CardHeader, CheckList, SectionError, confirmAction, NumberField, SaveButton, Select, ToggleRow } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -17,9 +17,9 @@ function TempChannelConfigForm({ categories, value, onChange }: { categories: Ch
       <label>Шаблон названия<input value={value.nameTemplate} maxLength={100} onChange={e => onChange({ ...value, nameTemplate: e.target.value })}/></label>
       <p className="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>
       <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit: clampUserLimit(userLimit || 0) })}/>
-      <label className="check-row"><input type="checkbox" checked={value.canRename} onChange={e => onChange({ ...value, canRename: e.target.checked })}/> Владелец может переименовывать канал</label>
-      <label className="check-row"><input type="checkbox" checked={value.canManageAccess} onChange={e => onChange({ ...value, canManageAccess: e.target.checked })}/> Владелец может управлять доступом и передавать владение</label>
-      <label className="check-row"><input type="checkbox" checked={value.canClose} onChange={e => onChange({ ...value, canClose: e.target.checked })}/> Владелец может закрывать и открывать канал</label>
+      <ToggleRow label="Владелец может переименовывать канал" checked={value.canRename} onChange={canRename => onChange({ ...value, canRename })}/>
+      <ToggleRow label="Владелец может управлять доступом и передавать владение" checked={value.canManageAccess} onChange={canManageAccess => onChange({ ...value, canManageAccess })}/>
+      <ToggleRow label="Владелец может закрывать и открывать канал" checked={value.canClose} onChange={canClose => onChange({ ...value, canClose })}/>
     </>
   );
 }
@@ -78,45 +78,50 @@ export function TemporaryChannelsSettings() {
 
   return (
     <section className="panel-stack">
-      <TemplateLibrary
-        items={value.presets}
-        title="Сохранённые шаблоны"
-        description="Каждый шаблон — свой набор каналов-триггеров и настроек. Сохранённый шаблон можно изменить позже, а новый — создать в любой момент."
-        empty="Сохранённых шаблонов пока нет."
-      >
-        {preset => (
-          <TemplateRow key={preset.id} actions={<>
-            <button type="button" className="btn secondary" onClick={() => editPreset(preset)}>Изменить</button>
-            <button type="button" className="btn danger" onClick={() => void removePreset(preset)} aria-label={`Удалить ${preset.name || "шаблон"}`}><Trash2 size={16}/>Удалить</button>
-          </>}>
-            <strong>{preset.name || "Без названия"}</strong>
-            <p className="muted">{preset.triggerChannelIds.length ? `${channelLabel(preset.triggerChannelIds.length)} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</p>
-          </TemplateRow>
-        )}
-      </TemplateLibrary>
       <article className="card settings-card">
-        <CardHeader title={editing ? `Шаблон «${editing.name || "без названия"}»` : "Новый шаблон"}
-          muted="Выберите каналы-триггеры и настройте их, затем сохраните — шаблон появится в списке выше."
-          action={<div className="template-actions">
-            <button type="button" className="btn secondary" onClick={newPreset}>Новый шаблон</button>
-            {(editing || dirty) && (
-              <SaveButton saving={saving} onClick={saveNow} label="Сохранить настройки"/>
-            )}
-          </div>}/>
-        {editing ? (
-          <>
-            <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>
-            <div>
-              <span className="field-label">Голосовые каналы-триггеры</span>
-              <CheckList channel items={voiceChannels} selected={editing.triggerChannelIds} onChange={ids => update({ triggerChannelIds: ids })} label={`Каналы-триггеры шаблона «${editing.name || "без названия"}»`}/>
-              <span className="hint">Можно выбрать несколько. При входе в любой из них будет создан временный канал.</span>
-            </div>
-            <TempChannelConfigForm categories={categories} value={editing.config} onChange={config => update({ config })}/>
-          </>
-        ) : (
-          <p className="muted">Нажмите «Новый шаблон», чтобы выбрать каналы и настроить их, или «Изменить» у сохранённого шаблона выше.</p>
-        )}
+        <CardHeader title="Временные каналы" note={`${value.presets.length} шаблонов`}
+          action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
       </article>
+      <div className="workbench">
+        <aside className="card workbench-list">
+          <div className="workbench-side-head">
+            <span className="field-label">Шаблоны</span>
+            <button type="button" className="btn secondary small" onClick={newPreset}>Новый</button>
+          </div>
+          {value.presets.length ? value.presets.map(preset => {
+            const active = preset.id === editingId;
+            return (
+              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => editPreset(preset)}>
+                <span className="workbench-item-main">
+                  <strong>{preset.name || "Без названия"}</strong>
+                  <small>{preset.triggerChannelIds.length ? `${channelLabel(preset.triggerChannelIds.length)} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>
+                </span>
+              </button>
+            );
+          }) : <p className="muted">Шаблонов пока нет.</p>}
+        </aside>
+        <article className="card workbench-editor">
+          {editing ? (
+            <>
+              <div className="workbench-editor-head">
+                <h2>Шаблон «{editing.name || "без названия"}»</h2>
+                <button type="button" className="btn danger small icon-only" onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
+              </div>
+              <div className="workbench-editor-body is-simple">
+                <div className="rule-config">
+                  <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>
+                  <div>
+                    <span className="field-label">Голосовые каналы-триггеры</span>
+                    <CheckList channel items={voiceChannels} selected={editing.triggerChannelIds} onChange={ids => update({ triggerChannelIds: ids })} label={`Каналы-триггеры шаблона «${editing.name || "без названия"}»`}/>
+                    <span className="hint">Можно выбрать несколько. При входе в любой из них будет создан временный канал.</span>
+                  </div>
+                  <TempChannelConfigForm categories={categories} value={editing.config} onChange={config => update({ config })}/>
+                </div>
+              </div>
+            </>
+          ) : <p className="muted">Выберите шаблон слева или создайте новый.</p>}
+        </article>
+      </div>
     </section>
   );
 }

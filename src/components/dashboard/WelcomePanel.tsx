@@ -5,11 +5,12 @@ import { parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
-import { CardHeader, SectionError, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, useObjectUrl } from "./ui.tsx";
+import { CardHeader, SectionError, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, ToggleRow, useObjectUrl } from "./ui.tsx";
 import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 import type { Channel } from "./types.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 const welcomeVariables: [string, string][] = [["{user}", "упоминание"], ["{username}", "имя пользователя"], ["{displayName}", "имя на сервере"], ["{server}", "сервер"], ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"]];
@@ -18,7 +19,7 @@ const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 
 
 export function WelcomeSettings() {
   const { guildId, resources, notify, fail } = useDashboard();
-  const { value, setValue, patch, saved, loadError, reload, saving, saveNow } = useSettingsTab<WelcomeDto, WelcomeDto>({
+  const { value, setValue, patch, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<WelcomeDto, WelcomeDto>({
     initial: { ...welcomeDefaults },
     fromGet: data => ({ ...welcomeDefaults, ...data }),
     toBody: value => value,
@@ -36,7 +37,7 @@ export function WelcomeSettings() {
   if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
   if (saved === null) return <p className="muted">Загрузка…</p>;
   const channels = resources?.channels ?? [];
-  const endpoint = `/api/guilds/${guildId}/welcome`;
+  const endpoint = guildEndpoint(guildId, "welcome");
 
   async function upload(file: File) {
     if (!ALLOWED_BACKGROUND_TYPES.has(file.type)) {
@@ -76,13 +77,18 @@ export function WelcomeSettings() {
     notify("Фон удалён.");
   }
 
-  return <div className="welcome-layout">
+  return <section className="panel-stack">
+    <article className="card settings-card">
+      <CardHeader title="Приветствие и прощание" action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
+    </article>
+    <div className="welcome-layout">
     <div className="event-settings">
       <MemberEvent title="Приветствие новых участников" event="welcome" channels={channels} value={value} onChange={setValue} onUpload={upload} onRemove={removeBackground} bgTimestamp={bgTimestamp} previewBackground={localPreview || null} uploadProgress={uploadState} removing={removing}/>
       <MemberEvent title="Прощание с участником" event="goodbye" channels={channels} value={value} onChange={setValue} onUpload={upload} onRemove={removeBackground} bgTimestamp={bgTimestamp} previewBackground={localPreview || null} uploadProgress={uploadState} removing={removing}/>
     </div>
-    <aside className="card variables-card floating-preview"><h2>Переменные</h2><div className="variables-list">{welcomeVariables.map(([token, help]) => <span key={token}><code>{token}</code> {help}</span>)}</div><SaveButton saving={saving} onClick={saveNow}/></aside>
-  </div>;
+    <aside className="card variables-card floating-preview"><h2>Переменные</h2><div className="variables-list">{welcomeVariables.map(([token, help]) => <span key={token}><code>{token}</code> {help}</span>)}</div></aside>
+    </div>
+  </section>;
 }
 
 type MemberEventProps = {
@@ -113,13 +119,13 @@ function MemberEvent({ title, event, channels, value, onChange, onUpload, onRemo
     ? { ...value, goodbyeEnabled: patch.enabled ?? enabled, goodbyeChannelId: patch.channel === undefined ? channel : patch.channel, goodbyeMessage: patch.message ?? message }
     : { ...value, enabled: patch.enabled ?? enabled, channelId: patch.channel === undefined ? channel : patch.channel, message: patch.message ?? message, imageEnabled: patch.imageEnabled ?? imageEnabled, imageConfig: patch.config ?? value.imageConfig });
   return <section className="card">
-    <CardHeader title={title} muted={goodbye ? "Канал и текст прощального сообщения." : "Отдельные канал, текст, фон и персональная картинка."} action={<label className="switch"><input type="checkbox" aria-label={goodbye ? "Включить прощание" : "Включить приветствие"} checked={Boolean(enabled)} onChange={e => set({ enabled: e.target.checked })}/><span/></label>}/>
+    <CardHeader title={title} action={<label className="switch"><input type="checkbox" aria-label={goodbye ? "Включить прощание" : "Включить приветствие"} checked={Boolean(enabled)} onChange={e => set({ enabled: e.target.checked })}/><span/></label>}/>
     <div className="event-grid">
       <div className="settings-card">
         <label>Канал<Select value={channel ?? ""} onChange={v => set({ channel: v || null })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
         <label>Текст сообщения<textarea rows={4} maxLength={2000} value={message} onChange={e => set({ message: e.target.value })}/></label>
         {!goodbye && <>
-          <label className="check-row"><input type="checkbox" checked={Boolean(imageEnabled)} onChange={e => set({ imageEnabled: e.target.checked })}/> Отправлять персональную картинку</label>
+          <ToggleRow label="Отправлять персональную картинку" checked={Boolean(imageEnabled)} onChange={imageEnabled => set({ imageEnabled })}/>
           {Boolean(imageEnabled) && <>
             <div>
               <span className="field-label">Фон картинки</span>

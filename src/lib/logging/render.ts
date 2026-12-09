@@ -2,7 +2,7 @@ import { EmbedBuilder } from "discord.js";
 import type { Bi, Locale } from "../i18n/core.ts";
 import { LOG_DEFS, type LogEvent, type RoleSnapshot } from "./registry.ts";
 
-export type RenderContext = { lang: Locale; guildName: string; guildIcon?: string | null };
+type RenderContext = { lang: Locale; guildName: string; guildIcon?: string | null };
 
 const STR = {
   member: { ru: "Участник", en: "Member" },

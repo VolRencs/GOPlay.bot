@@ -5,7 +5,7 @@ import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, logGroupEvents, type LogGroupKey, type
 import { loggingDefaults, fromDto, type LoggingDto } from "#contracts/logging.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
-import { CardHeader, SaveButton, SectionError, Select, channelOptions } from "./ui.tsx";
+import { CardHeader, SaveButton, SectionError, Select, ToggleRow, channelOptions } from "./ui.tsx";
 
 export function LoggingSettings() {
   const { resources } = useDashboard();
@@ -49,15 +49,15 @@ export function LoggingSettings() {
         </label>
       </article>
 
-      <div className="automod-workbench">
-        <aside className="card automod-rule-list">
+      <div className="workbench">
+        <aside className="card workbench-list">
           {LOG_GROUPS.map(group => {
             const events = logGroupEvents(group.key);
             const enabled = events.filter(type => categories[type]).length;
             return (
-              <button type="button" key={group.key} className={`automod-rule-item${selectedGroup === group.key ? " active" : ""}`} aria-pressed={selectedGroup === group.key} onClick={() => setSelectedGroup(group.key)}>
-                <span className={`automod-dot${enabled ? " on" : ""}`}/>
-                <span className="automod-rule-item-main">
+              <button type="button" key={group.key} className={`workbench-item${selectedGroup === group.key ? " active" : ""}`} aria-pressed={selectedGroup === group.key} onClick={() => setSelectedGroup(group.key)}>
+                <span className={`workbench-dot${enabled ? " on" : ""}`}/>
+                <span className="workbench-item-main">
                   <strong>{group.title.ru}</strong>
                   <small>{enabled} из {events.length}</small>
                 </span>
@@ -66,8 +66,8 @@ export function LoggingSettings() {
           })}
         </aside>
 
-        <article className="card automod-editor">
-          <div className="automod-editor-head">
+        <article className="card workbench-editor">
+          <div className="workbench-editor-head">
             <div>
               <h2>{group.title.ru}</h2>
               <p className="muted">{groupEnabled} из {groupEvents.length}</p>
@@ -79,13 +79,7 @@ export function LoggingSettings() {
           </div>
           <div className="log-group">
             {groupEvents.map(type => (
-              <div className="event-toggle" key={type}>
-                <span className="event-toggle-label" id={`log-label-${type}`}>{LOG_DEFS[type].title.ru}</span>
-                <label className="switch">
-                  <input type="checkbox" aria-labelledby={`log-label-${type}`} checked={Boolean(categories[type])} onChange={event => setCategory(type, event.currentTarget.checked)}/>
-                  <span/>
-                </label>
-              </div>
+              <ToggleRow key={type} label={LOG_DEFS[type].title.ru} checked={Boolean(categories[type])} onChange={checked => setCategory(type, checked)}/>
             ))}
           </div>
         </article>

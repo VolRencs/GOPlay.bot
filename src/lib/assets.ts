@@ -5,9 +5,15 @@ import { MAX_UPLOAD_BYTES } from "./constants.ts";
 
 const imageMimeTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
+const extensionOf = (filename: string): string => filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+
 function extMime(filename: string): string {
-  const ext = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
-  return UPLOAD_CONTENT_TYPES[ext] ?? "image/jpeg";
+  return UPLOAD_CONTENT_TYPES[extensionOf(filename)] ?? "image/jpeg";
+}
+
+export function setEmbedAsset(embed: { thumbnail?: { url?: string }; image?: { url?: string } }, target: "thumbnail" | "image", url: string): void {
+  if (target === "thumbnail") embed.thumbnail = { url };
+  else embed.image = { url };
 }
 
 export class AssetError extends Error {}
@@ -27,8 +33,7 @@ export function discordMessageBody(bodyData: unknown, files: readonly { file: Bl
 const safeName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "image";
 
 function extMatchesMime(filename: string, mime: string): boolean {
-  const ext = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
-  return UPLOAD_CONTENT_TYPES[ext] === mime;
+  return UPLOAD_CONTENT_TYPES[extensionOf(filename)] === mime;
 }
 
 async function collectNewUploads<T extends string>(form: FormData | null, specs: readonly { formKey: string; target: T }[], setAsset: (target: T, url: string) => void): Promise<StoredAsset<T>[]> {

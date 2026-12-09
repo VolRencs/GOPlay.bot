@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
+import { jsonError } from "./json.ts";
 
 export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
 export const embedUploadPrefix = (guildId: string) => `/uploads/embeds/${guildId}/`;
@@ -94,9 +95,9 @@ export async function deleteGuildFiles(guildId: string): Promise<string[]> {
 // formData()/json() buffer the whole body before per-file limits, so reject early.
 export function rejectOversized(request: Request, limitBytes = 32 * 1024 * 1024): Response | null {
   const raw = request.headers.get("content-length");
-  if (raw === null) return Response.json({ error: "Не удалось определить размер запроса." }, { status: 411 });
+  if (raw === null) return jsonError("Не удалось определить размер запроса.", 411);
   const len = Number(raw);
-  if (!Number.isFinite(len) || len < 0 || !Number.isInteger(len)) return Response.json({ error: "Некорректный размер запроса." }, { status: 400 });
-  if (len > limitBytes) return Response.json({ error: "Запрос слишком большой." }, { status: 413 });
+  if (!Number.isFinite(len) || len < 0 || !Number.isInteger(len)) return jsonError("Некорректный размер запроса.");
+  if (len > limitBytes) return jsonError("Запрос слишком большой.", 413);
   return null;
 }

@@ -2,6 +2,7 @@ import { MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS } from "../constants.ts";
 import type { Locale } from "../i18n/core.ts";
 import type { Bi } from "../i18n/core.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
+import { punishmentLabelsM } from "../labels.ts";
 import { channelRef } from "../format.ts";
 import { matchDomain, similarity, type MessageFeatures } from "./text.ts";
 
@@ -9,14 +10,13 @@ export type Engine = "discord" | "bot";
 export type Punishment = "none" | "warn" | "timeout" | "kick" | "ban";
 export type SyncState = "pending" | "synced" | "error";
 export type Preset = "profanity" | "sexual" | "slurs";
-export type LinkMode = "block_all" | "allowlist" | "blocklist";
-export type MediaMode = "any" | "image" | "video";
+type LinkMode = "block_all" | "allowlist" | "blocklist";
+type MediaMode = "any" | "image" | "video";
 export type FloodScope = "channel" | "guild";
-export type NativeTriggerKind = "keyword" | "preset" | "spam" | "mentions" | "profile";
 export type WindowEntry = { id: string; channelId: string; at: number; text: string; amount: number };
-export type DetectionData = { evidence: string; burst?: WindowEntry[] };
+type DetectionData = { evidence: string; burst?: WindowEntry[] };
 
-export type NativeConfigs = {
+type NativeConfigs = {
   presets: { presets: Preset[]; allowList: string[] };
   keywords: { keywords: string[]; regex: string[]; allowList: string[] };
   spam: Record<string, never>;
@@ -31,12 +31,12 @@ export type BotConfigs = {
   channelPolicy: { linkOnly: string[]; mediaOnly: string[]; media: MediaMode };
   attachments: { extensions: string[]; mimeTypes: string[] };
 };
-export type ConfigByKind = NativeConfigs & BotConfigs;
+type ConfigByKind = NativeConfigs & BotConfigs;
 export type RuleKind = keyof ConfigByKind;
-export type RuleConfig = ConfigByKind[RuleKind];
-export type EngineOf<K extends RuleKind> = K extends keyof NativeConfigs ? "discord" : "bot";
+type RuleConfig = ConfigByKind[RuleKind];
+type EngineOf<K extends RuleKind> = K extends keyof NativeConfigs ? "discord" : "bot";
 
-export type RuleOf<K extends RuleKind> = {
+type RuleOf<K extends RuleKind> = {
   id: number | null;
   guildId: string;
   engine: EngineOf<K>;
@@ -86,13 +86,6 @@ export type AutomodGet = { settings: AutomodSettings; rules: Rule[] };
 
 export const PUNISHMENTS: readonly Punishment[] = ["none", "warn", "timeout", "kick", "ban"];
 export const PRESETS: readonly Preset[] = ["profanity", "sexual", "slurs"];
-export const PUNISHMENT_LABELS: Record<Punishment, Bi> = {
-  none: { ru: "Только удалить / заблокировать", en: "Delete / block only" },
-  warn: { ru: "Предупреждение", en: "Warning" },
-  timeout: { ru: "Тайм-аут", en: "Timeout" },
-  kick: { ru: "Кик", en: "Kick" },
-  ban: { ru: "Бан", en: "Ban" },
-};
 export const PRESET_LABELS: Record<Preset, Bi> = {
   profanity: { ru: "Мат", en: "Profanity" },
   sexual: { ru: "Сексуальный контент", en: "Sexual content" },
@@ -103,12 +96,12 @@ export const LINK_MODE_LABELS: Record<LinkMode, Bi> = {
   allowlist: { ru: "Разрешать только домены из списка", en: "Allow only listed domains" },
   blocklist: { ru: "Блокировать домены из списка", en: "Block listed domains" },
 };
-export const MEDIA_LABELS: Record<MediaMode, Bi> = {
+const MEDIA_LABELS: Record<MediaMode, Bi> = {
   any: { ru: "Фото и видео", en: "Images and videos" },
   image: { ru: "Только фото", en: "Images only" },
   video: { ru: "Только видео", en: "Videos only" },
 };
-export const SCOPE_LABELS: Record<FloodScope, Bi> = {
+const SCOPE_LABELS: Record<FloodScope, Bi> = {
   channel: { ru: "В одном канале", en: "Per channel" },
   guild: { ru: "На всём сервере", en: "Server-wide" },
 };
@@ -130,9 +123,7 @@ export type RuleDefinition = {
   fields: readonly FieldSpec[];
   defaults: RuleConfig;
   defaultPunishment: Punishment;
-  supportsTimeout: boolean;
   supportsEscalation: boolean;
-  nativeTrigger?: NativeTriggerKind;
   evaluate?: (config: RuleConfig, features: MessageFeatures) => DetectionData | null;
   validate?: (config: RuleConfig) => string | null;
 };
@@ -197,9 +188,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { presets: ["profanity", "sexual", "slurs"], allowList: [] },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
-    nativeTrigger: "preset",
     validate: config => (config as NativeConfigs["presets"]).presets.length ? null : "Выберите хотя бы один готовый список.",
   },
   keywords: {
@@ -213,9 +202,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { keywords: [], regex: [], allowList: [] },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
-    nativeTrigger: "keyword",
     validate: config => {
       const c = config as NativeConfigs["keywords"];
       return c.keywords.length || c.regex.length ? null : "Добавьте хотя бы одно слово или regex-паттерн.";
@@ -228,9 +215,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     fields: [],
     defaults: {},
     defaultPunishment: "none",
-    supportsTimeout: true,
     supportsEscalation: true,
-    nativeTrigger: "spam",
   },
   mentions: {
     kind: "mentions", engine: "discord", order: 13,
@@ -239,9 +224,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     fields: [int("limit", { ru: "Лимит упоминаний", en: "Mention limit" }, 1, 50, 5), toggle("raidProtection", { ru: "Защита от mention-рейдов", en: "Mention raid protection" }, true)],
     defaults: { limit: 5, raidProtection: true },
     defaultPunishment: "timeout",
-    supportsTimeout: true,
     supportsEscalation: true,
-    nativeTrigger: "mentions",
   },
   profiles: {
     kind: "profiles", engine: "discord", order: 14,
@@ -253,9 +236,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { keywords: [], allowList: [] },
     defaultPunishment: "none",
-    supportsTimeout: true,
     supportsEscalation: true,
-    nativeTrigger: "profile",
     validate: config => (config as NativeConfigs["profiles"]).keywords.length ? null : "Добавьте хотя бы одно слово для профиля.",
   },
   flood: {
@@ -271,7 +252,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { messages: 5, duplicates: 3, windowSeconds: 10, scope: "channel", fuzzy: true },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
   },
   caps: {
@@ -281,7 +261,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     fields: [int("minLetters", { ru: "Минимум букв", en: "Minimum letters" }, 1, 1000, 10), int("percent", { ru: "Заглавных, %", en: "Uppercase, %" }, 1, 100, 70, "%")],
     defaults: { minLetters: 10, percent: 70 },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
     evaluate: evaluateCaps,
   },
@@ -292,7 +271,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     fields: [int("maxPerMessage", { ru: "Эмодзи в сообщении", en: "Emojis per message" }, 1, 100, 8), int("maxInWindow", { ru: "Эмодзи в окне", en: "Emojis in window" }, 1, 1000, 20), int("windowSeconds", { ru: "Окно, сек", en: "Window, sec" }, 1, 3600, 10)],
     defaults: { maxPerMessage: 8, maxInWindow: 20, windowSeconds: 10 },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
   },
   links: {
@@ -309,7 +287,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { blockLinks: true, mode: "block_all", domains: [], blockInvites: true, allowInviteCodes: [], channels: [] },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
     evaluate: evaluateLinks,
     validate: config => {
@@ -329,7 +306,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { linkOnly: [], mediaOnly: [], media: "any" },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
     evaluate: evaluateChannelPolicy,
     validate: config => {
@@ -349,7 +325,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { extensions: ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], mimeTypes: ["application/x-msdownload", "application/x-msdos-program", "application/x-executable", "application/java-archive"] },
     defaultPunishment: "warn",
-    supportsTimeout: true,
     supportsEscalation: true,
     evaluate: evaluateAttachments,
     validate: config => {
@@ -360,7 +335,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
 };
 
 export const RULE_LIST: readonly RuleDefinition[] = Object.values(RULES).sort((a, b) => a.order - b.order);
-export const RULE_KINDS: readonly RuleKind[] = RULE_LIST.map(rule => rule.kind);
 export const NATIVE_RULES: readonly RuleDefinition[] = RULE_LIST.filter(rule => rule.engine === "discord");
 export const BOT_RULES: readonly RuleDefinition[] = RULE_LIST.filter(rule => rule.engine === "bot");
 
@@ -400,7 +374,7 @@ export function ruleChannelIds(input: Pick<RuleInput, "kind" | "config">): strin
   return RULES[input.kind].fields.filter(field => field.type === "channelList").flatMap(field => Array.isArray(config[field.key]) ? config[field.key] as string[] : []);
 }
 
-export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
+type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 const fail = (error: string): ParseResult<never> => ({ ok: false, error });
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -530,7 +504,7 @@ export function describeRule(input: Pick<RuleInput, "kind" | "enabled" | "config
   const config = input.config as Record<string, unknown>;
   const result: Record<string, unknown> = { "Включено": input.enabled ? "Да" : "Нет" };
   for (const field of def.fields) result[field.label[lang]] = displayValue(field, config[field.key], lang);
-  result["Наказание"] = PUNISHMENT_LABELS[input.punishment][lang];
+  result["Наказание"] = punishmentLabelsM[input.punishment][lang];
   if (input.punishment === "timeout") result["Тайм-аут"] = `${input.timeoutSeconds} с`;
   result["Эскалация"] = input.escalation ? "Да" : "Нет";
   return result;
@@ -561,4 +535,19 @@ export function evaluateEmoji(config: RuleConfig, features: MessageFeatures, ent
   if (features.emojiCount > c.maxPerMessage) return { evidence: `Эмодзи: ${features.emojiCount}` };
   const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
   return total > c.maxInWindow ? { evidence: `Эмодзи в окне: ${total}`, burst: [...entries] } : null;
+}
+
+export const punishmentRank: Record<Punishment, number> = { none: 0, warn: 1, timeout: 2, kick: 3, ban: 4 };
+
+export function strongest(left: Punishment, right: Punishment): Punishment {
+  return punishmentRank[right] > punishmentRank[left] ? right : left;
+}
+
+export function escalationFactor(count: number): number {
+  return 2 ** Math.min(4, Math.max(0, count));
+}
+
+export function escalatedTimeoutMs(baseSeconds: number, count: number, escalation: boolean, maxMs: number): number {
+  const base = Math.max(1, baseSeconds) * 1000;
+  return Math.min(maxMs, escalation ? base * escalationFactor(count) : base);
 }

@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { apiSend } from "./api.ts";
 import { useApiLoad } from "./hooks.ts";
 import type { PanelFail, PanelNotify, ResourcesGet } from "./types.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type ChangeEntry = { dirty: boolean; save: (report?: boolean) => Promise<boolean>; discard: () => void };
 type ChangeRef = { current: ChangeEntry };
@@ -56,7 +57,7 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
   useEffect(() => { setResources(null); }, [guildId]);
 
   const { error: resourcesError, reload: reloadResources } = useApiLoad<ResourcesGet>({
-    request: signal => apiSend<ResourcesGet>(`/api/guilds/${guildId}/resources`, { signal }, "Не удалось загрузить настройки. Проверьте вход в Discord и доступ бота к серверу."),
+    request: signal => apiSend<ResourcesGet>(guildEndpoint(guildId, "resources"), { signal }, "Не удалось загрузить настройки. Проверьте вход в Discord и доступ бота к серверу."),
     onData: setResources,
   }, [guildId]);
 

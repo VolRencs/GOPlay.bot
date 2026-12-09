@@ -7,7 +7,7 @@ import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { eventUploadPrefix, eventUploadsDir } from "../../lib/uploads.ts";
-import { reattachStoredAssets } from "../../lib/assets.ts";
+import { reattachStoredAssets, setEmbedAsset } from "../../lib/assets.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { onInteraction } from "../events.ts";
 import { eventsTr, guildLang, guildTr } from "../../lib/i18n/bot.ts";
@@ -18,7 +18,7 @@ const withEventRoleLock = createKeyedLock();
 const publishRetryAt = new Map<string, number>();
 
 async function attachLocalImages(guildId: string, embed: EventEmbedPayload) {
-  const setAsset = (target: "thumbnail" | "image", url: string) => { if (target === "thumbnail") embed.thumbnail = { url }; else embed.image = { url }; };
+  const setAsset = (target: "thumbnail" | "image", url: string) => setEmbedAsset(embed, target, url);
   const { assets } = await reattachStoredAssets<"thumbnail" | "image">({
     targets: ["thumbnail", "image"],
     urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,

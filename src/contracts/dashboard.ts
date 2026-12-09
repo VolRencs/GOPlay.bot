@@ -1,4 +1,5 @@
 import type { ServerEmoji as GoEmoji } from "goemoji";
+import { jsonError, type ParseResult } from "../lib/json.ts";
 
 export type Channel = { id: string; name: string };
 export type Role = { id: string; name: string };
@@ -39,11 +40,18 @@ export const SETTINGS_ENDPOINTS = {
 
 export type SettingsKey = keyof typeof SETTINGS_ENDPOINTS;
 
-export const settingsEndpoint = (guildId: string, key: SettingsKey): string =>
-  `/api/guilds/${guildId}/${SETTINGS_ENDPOINTS[key]}`;
+export const guildEndpoint = (guildId: string, path: string): string => `/api/guilds/${guildId}/${path}`;
+
+export const settingsEndpoint = (guildId: string, key: SettingsKey): string => guildEndpoint(guildId, SETTINGS_ENDPOINTS[key]);
 
 export type LangCode = "ru" | "en";
 export type LangDto = { lang: LangCode };
+
+export function parseLangInput(body: unknown): ParseResult<LangCode> {
+  const value = body as Partial<LangDto> | null;
+  if (value?.lang !== "ru" && value?.lang !== "en") return { ok: false, response: jsonError("Некорректный язык.") };
+  return { ok: true, value: value.lang };
+}
 
 export type AdminGuildDto = {
   id: string;

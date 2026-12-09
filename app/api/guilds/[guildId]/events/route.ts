@@ -4,16 +4,16 @@ import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { channelRef, formatTime, roleRef, userRef } from "#lib/format.ts";
 import { safeJson, stableJson } from "#lib/json.ts";
-import { eventStatusMetaM } from "#lib/labels.ts";
+import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
-import { eventQueries } from "#db/queries.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
-import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
 import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
 import type { EventInputDto, EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { stmt } from "#db/statements.ts";
 
 type EventImageTarget = "thumbnail" | "image";
 
@@ -23,10 +23,10 @@ function eventImageNames(embedJson: string, guildId: string) {
 }
 
 async function cleanupUnusedEventImages(guildId: string) {
-  await cleanupUnusedUploads(eventUploadsDir(guildId), eventQueries.embeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
+  await cleanupUnusedUploads(eventUploadsDir(guildId), stmt.eventEmbeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
 }
 
-const statusLabel = (status: string) => eventStatusMetaM[status]?.label.ru ?? status;
+const statusLabel = (status: string) => eventStatusMeta[status]?.label.ru ?? status;
 
 function auditView(event: EventRow | EventInputDto) {
   if ("scheduled_at" in event) return {
@@ -121,7 +121,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   if (tokenError) return tokenError;
 
   const embed = input.embed;
-  const setAsset = (target: EventImageTarget, url: string) => { if (target === "thumbnail") embed.thumbnail = { url }; else embed.image = { url }; };
+  const setAsset = (target: EventImageTarget, url: string) => setEmbedAsset(embed, target, url);
   const fieldUrl = (target: EventImageTarget) => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url;
   let uploads: UploadAssetSet<EventImageTarget>;
   try {

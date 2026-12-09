@@ -195,6 +195,35 @@ export function SaveButton({ saving, onClick, label = "Сохранить", disa
   return <button type="button" className="btn success" disabled={disabled || saving} onClick={onClick}>{saving ? savingLabel : label}</button>;
 }
 
+export function ToggleRow({ label, checked, onChange, hint, disabled = false, className }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; hint?: ReactNode; disabled?: boolean; className?: string }) {
+  return (
+    <label className={className ? `toggle-row ${className}` : "toggle-row"}>
+      <span className="toggle-row-text"><span>{label}</span>{hint != null && <small>{hint}</small>}</span>
+      <span className="switch"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)}/><span/></span>
+    </label>
+  );
+}
+
+export function StatusPill({ tone, children }: { tone?: string; children: ReactNode }) {
+  return <span className={tone ? `pill ${tone}` : "pill"}>{children}</span>;
+}
+
+export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="empty-state">
+      <div><h2>{title}</h2>{text != null && <p>{text}</p>}</div>
+      {action}
+    </div>
+  );
+}
+
+export function AsyncContent({ loading, error, onRetry, empty, emptyText, children }: { loading: boolean; error: string | null; onRetry: () => void; empty?: boolean; emptyText?: string; children: ReactNode }) {
+  if (loading) return <p className="muted">Загрузка…</p>;
+  if (error) return <SectionError message={error} onRetry={onRetry}/>;
+  if (empty) return <EmptyState title={emptyText ?? "Нет данных"}/>;
+  return <>{children}</>;
+}
+
 type CheckListProps = {
   items: { id: string; name: string }[];
   selected: string[];
@@ -363,25 +392,6 @@ export function CardHeader({ title, note, muted, action }: { title: ReactNode; n
       </div>
       {action}
     </div>
-  );
-}
-
-export function TemplateRow({ children, actions, className }: { children: ReactNode; actions: ReactNode; className?: string }) {
-  return (
-    <article className={className ? `template-item ${className}` : "template-item"}>
-      <div>{children}</div>
-      <div className="template-actions">{actions}</div>
-    </article>
-  );
-}
-
-export function TemplateLibrary<T>({ title, description, action, extra, empty, items, listClassName = "template-list", children }: { title: string; description: string; action?: ReactNode; extra?: ReactNode; empty: string; items: readonly T[]; listClassName?: string; children: (item: T) => ReactNode }) {
-  return (
-    <article className="card settings-card">
-      <CardHeader title={title} note={items.length ? String(items.length) : undefined} muted={description} action={action}/>
-      {extra}
-      {items.length > 0 ? <div className={listClassName}>{items.map(children)}</div> : <p className="muted">{empty}</p>}
-    </article>
   );
 }
 

@@ -2,14 +2,13 @@ import { NextResponse } from "next/server.js";
 import { guildMemberNamesFor, guildRoute } from "#lib/guild-access.ts";
 import { statsQueries } from "#db/queries.ts";
 import { guildResourceSnapshot } from "#lib/guild-resources.ts";
-import { moderationLabel } from "#lib/labels.ts";
+import { moderationCountLabel } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { DAY_MS } from "#lib/constants.ts";
-import { formatDay } from "#lib/format.ts";
+import { formatDay, isoDay } from "#lib/format.ts";
 import { ttlCacheAsync } from "#lib/cache.ts";
 import type { StatsGet } from "#contracts/dashboard.ts";
 
-const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
 type StatsPeriod = "24h" | "7d" | "30d";
 
 async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet> {
@@ -17,12 +16,12 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
   const windowDays = ({"24h":1,"7d":7,"30d":30} as const)[period];
   const nowMs = Date.now();
   // Day buckets include today; 7d must mean today + the previous six days, not eight.
-  const cutoff = iso(nowMs - (windowDays - 1) * DAY_MS);
+  const cutoff = isoDay(nowMs - (windowDays - 1) * DAY_MS);
   // Daily aggregates cannot express a rolling 24h window exactly; include today and yesterday for tops.
-  const topCutoff = period === "24h" ? iso(nowMs - DAY_MS) : cutoff;
+  const topCutoff = period === "24h" ? isoDay(nowMs - DAY_MS) : cutoff;
   const snapshotPromise = guildResourceSnapshot(guildId).catch(() => null);
 
-  const days = period === "24h" ? [] : Array.from({ length: windowDays }, (_, i) => iso(nowMs - (windowDays - 1 - i) * DAY_MS));
+  const days = period === "24h" ? [] : Array.from({ length: windowDays }, (_, i) => isoDay(nowMs - (windowDays - 1 - i) * DAY_MS));
   const byDay = new Map((days.length ? statsQueries.daily.all(guildId, cutoff) : []).map(row => [row.day, row]));
   const totals = days.reduce((sum, day) => {
     const row = byDay.get(day);
@@ -32,12 +31,12 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
   let points: { label: string; messages: number }[];
   let peakInWindow: { day: string; hour: number; messages: number } | null = null;
   if (period === "24h") {
-    const rows = statsQueries.hourly.all(guildId, iso(nowMs - DAY_MS));
+    const rows = statsQueries.hourly.all(guildId, isoDay(nowMs - DAY_MS));
     const byHour = new Map(rows.map(row => [`${row.day}:${row.hour}`, row]));
     let joins = 0, leaves = 0;
     points = Array.from({ length: 24 }, (_, i) => {
       const t = new Date(nowMs - (23 - i) * 3_600_000);
-      const day = iso(t.getTime());
+      const day = isoDay(t.getTime());
       const hour = t.getUTCHours();
       const row = byHour.get(`${day}:${hour}`);
       joins += row?.joins ?? 0;
@@ -51,7 +50,7 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
     points = days.map(day => ({ label: formatDay(day), messages: byDay.get(day)?.messages ?? 0 }));
   }
 
-  const moderation = statsQueries.moderation.all(guildId, nowMs - windowDays * DAY_MS).map(row => ({ type: row.type, label: moderationLabel(lang, row.type), count: row.count }));
+  const moderation = statsQueries.moderation.all(guildId, nowMs - windowDays * DAY_MS).map(row => ({ type: row.type, label: moderationCountLabel(lang, row.type), count: row.count }));
 
   if (period === "24h") {
     totals.messages = points.reduce((sum, point) => sum + point.messages, 0);

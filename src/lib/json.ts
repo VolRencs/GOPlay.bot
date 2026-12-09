@@ -1,3 +1,7 @@
+export const jsonError = (message: string, status = 400): Response => Response.json({ error: message }, { status });
+
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; response: Response };
+
 export function safeJson<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -16,9 +20,12 @@ export function parseStringArray(raw: string | null | undefined): string[] {
   return Array.isArray(parsed) ? parsed.filter(value => typeof value === "string") : [];
 }
 
-export function stableJson(value: unknown): string {
+export function stableJson(value: unknown, sortArrays = false): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (Array.isArray(value)) {
+    const items = value.map(item => stableJson(item, sortArrays));
+    return `[${(sortArrays ? items.toSorted() : items).join(",")}]`;
+  }
   const entries = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v, sortArrays)}`).join(",")}}`;
 }

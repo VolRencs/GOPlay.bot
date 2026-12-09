@@ -1,16 +1,29 @@
-import { ChannelType, PermissionFlagsBits, type Client, type Guild, type NewsChannel, type TextChannel, type ThreadChannel } from "discord.js";
+import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type NewsChannel, type TextChannel, type ThreadChannel } from "discord.js";
 import { MAX_TIMEOUT_SECONDS } from "../../lib/constants.ts";
-import { PUNISHMENT_LABELS, type AutomodSettings, type Punishment, type Rule } from "../../lib/automod/rules.ts";
-import { escalatedTimeoutMs } from "../../lib/automod/policy.ts";
+import { escalatedTimeoutMs, type AutomodSettings, type Punishment, type Rule } from "../../lib/automod/rules.ts";
+import { punishmentLabel } from "../../lib/labels.ts";
 import { countRecentAutomodPunishments, recordAutomodEvent } from "../../db/automod.ts";
 import { addMetric } from "../metrics.ts";
 import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
 import { recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
-import { isExemptMember } from "./access.ts";
+import { fetchMemberCached } from "../utils/members.ts";
 
-export type DeleteRef = { id: string; channelId: string };
+export function isExemptMember(member: GuildMember, settings: AutomodSettings): boolean {
+  if (member.user.bot) return true;
+  if (member.id === member.guild.ownerId) return true;
+  if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
+  if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return true;
+  return settings.exemptRoleIds.some(roleId => member.roles.cache.has(roleId));
+}
+
+export function isExemptChannel(channelId: string, settings: AutomodSettings): boolean {
+  return settings.exemptChannelIds.includes(channelId);
+}
+import { claimPunishment, releasePunishment } from "./state.ts";
+
+type DeleteRef = { id: string; channelId: string };
 
 export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): Promise<number> {
   let deleted = 0;
@@ -38,11 +51,20 @@ export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): 
   return deleted;
 }
 
-export type PunishmentResult = { action: Punishment; punishmentId: number | null; applied: boolean };
+type PunishmentResult = { action: Punishment; punishmentId: number | null; applied: boolean };
+
+export async function enforcePunishment(client: Client, guild: Guild, rule: Rule, userId: string, reason: string, settings: AutomodSettings, windowMs: number, nativeTimeoutApplied = false): Promise<{ attempted: boolean; result: PunishmentResult }> {
+  const key = `${guild.id}:${userId}:${rule.kind}`;
+  const attempted = rule.punishment !== "none" && claimPunishment(key, windowMs);
+  let result: PunishmentResult = { action: "none", punishmentId: null, applied: false };
+  if (attempted) result = await applyPunishment(client, guild, rule, userId, reason, settings, nativeTimeoutApplied);
+  if (attempted && !result.applied) releasePunishment(key);
+  return { attempted, result };
+}
 
 export async function applyPunishment(client: Client, guild: Guild, rule: Rule, userId: string, reason: string, settings: AutomodSettings, nativeTimeoutApplied = false): Promise<PunishmentResult> {
   if (rule.punishment === "none") return { action: "none", punishmentId: null, applied: false };
-  const member = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
+  const member = await fetchMemberCached(guild, userId);
   if (member && isExemptMember(member, settings)) return { action: rule.punishment, punishmentId: null, applied: false };
   const bot = guild.members.me;
   if (rule.punishment === "timeout") {
@@ -115,7 +137,7 @@ export function recordIncident(input: { guildId: string; engine: Rule["engine"];
 
 export function logIncident(input: { guildId: string; userId: string; ruleTitle: string; source: "native" | "bot"; action: Punishment; channelId: string | null; messageId?: string | null; keyword?: string | null; content?: string | null; deleted?: number; failed?: boolean }): void {
   const lang = guildLang(input.guildId);
-  const action = input.action === "none" ? trFor(automodTr, lang)("noActions") : PUNISHMENT_LABELS[input.action][lang];
+  const action = input.action === "none" ? trFor(automodTr, lang)("noActions") : punishmentLabel(lang, input.action);
   emitLog({
     type: "automod",
     guildId: input.guildId,

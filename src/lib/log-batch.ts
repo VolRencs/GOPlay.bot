@@ -1,3 +1,5 @@
+import { hasDiscordError } from "./errors.ts";
+
 export function takeLogBatch<T extends { length: number }>(queue: T[], maxEmbeds: number, maxChars: number): T[] {
   const batch: T[] = [];
   let chars = 0;
@@ -12,7 +14,5 @@ export function takeLogBatch<T extends { length: number }>(queue: T[], maxEmbeds
 }
 
 export function isEmbedLimitError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const value = error as { code?: unknown; status?: unknown };
-  return value.status === 400 && Number(value.code) === 50035;
+  return hasDiscordError(error, { status: 400, codes: [50035], mode: "and" });
 }

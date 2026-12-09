@@ -5,8 +5,9 @@ import type { StatsGet } from "./types.ts";
 import { apiGet } from "./api.ts";
 import { useApiResource } from "./hooks.ts";
 import { useDashboard } from "./DashboardContext.tsx";
-import { CardHeader, SectionError, StatCard, formatNumber } from "./ui.tsx";
+import { AsyncContent, CardHeader, StatCard, formatNumber } from "./ui.tsx";
 import { formatDay } from "../../lib/format.ts";
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type TopRow = { key: string; name: string; value: number };
 const PERIODS = [["24h", "24 часа"], ["7d", "7 дней"], ["30d", "30 дней"]] as const;
@@ -34,13 +35,11 @@ export function ServerStatistics() {
   const { guildId, resources } = useDashboard();
   const stats = resources?.stats ?? { members: null, online: null };
   const [period, setPeriod] = useState<"24h" | "7d" | "30d">("7d");
-  const { data, error, reload } = useApiResource<StatsGet | null>(
-    signal => apiGet<StatsGet | null>(`/api/guilds/${guildId}/stats?period=${period}`, signal),
+  const { data, error, loading, reload } = useApiResource<StatsGet | null>(
+    signal => apiGet<StatsGet | null>(guildEndpoint(guildId, `stats?period=${period}`), signal),
     [guildId, period],
     null,
   );
-  if (error) return <SectionError message={error} onRetry={reload}/>;
-
   const totals = data?.totals ?? { joins: 0, leaves: 0, messages: 0, moderation: 0 };
   const points = data?.points ?? [];
   const peakHour = data?.peakHour ?? null;
@@ -56,6 +55,7 @@ export function ServerStatistics() {
           <button type="button" key={key} className={period === key ? "active" : ""} onClick={() => setPeriod(key)}>{label}</button>
         ))}
       </div>
+      <AsyncContent loading={loading} error={error} onRetry={reload} empty={!loading && !error && data === null} emptyText="Нет данных за период">
       <div className="stat-cards">
         <StatCard label="Участники" value={stats.members != null ? formatNumber(stats.members) : "—"} hint="сейчас на сервере"/>
         <StatCard label="Онлайн" value={stats.online != null ? formatNumber(stats.online) : "—"} hint="в сети сейчас"/>
@@ -87,6 +87,7 @@ export function ServerStatistics() {
           <p className="muted">{peakHour ? `${formatDay(peakHour.day)} ${String(peakHour.hour).padStart(2, "0")}:00 UTC` : "Час с наибольшим числом сообщений."}</p>
         </article>
       </div>
+      </AsyncContent>
     </section>
   );
 }

@@ -4,16 +4,15 @@ import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { appealStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
-import { applyAppealReversal, claimAppeal, getAppeal, notifyAppealStatus, reviewActions, reviewAppeal, reversalFor } from "#lib/appeals.ts";
+import { applyAppealReversal, claimAppeal, getAppeal, notifyAppealStatus, reviewAppeal, reversalFor } from "#lib/appeals.ts";
+import { parseAppealReviewInput } from "#contracts/appeals.ts";
 
 export const POST = guildRoute<{ guildId: string; appealId: string }>(async (request, { guildId, user, params }) => {
   const appealId = Number(params.appealId);
   if (!Number.isInteger(appealId) || appealId <= 0) return jsonError("Некорректный номер апелляции.");
-  const body = await readJson<{ action?: unknown; comment?: unknown }>(request);
-  const rawAction = body?.action;
-  const action = typeof rawAction === "string" ? reviewActions.find(candidate => candidate === rawAction) : undefined;
-  if (!action) return jsonError("Некорректное действие.");
-  const comment = typeof body?.comment === "string" ? body.comment.trim().slice(0, 500) || null : null;
+  const parsed = parseAppealReviewInput(await readJson<{ action?: unknown; comment?: unknown }>(request));
+  if (!parsed.ok) return parsed.response;
+  const { action, comment } = parsed.value;
   const discordAccount = discordAccountOf(user.id);
   const reviewerId = discordAccount?.accountId ?? user.id;
 
@@ -39,7 +38,7 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
   const { appeal } = result.value;
   const finalAppeal = appeal;
   const notified = await notifyAppealStatus(finalAppeal, reversalResult);
-  const statusLabel = (status: string) => appealStatusMeta[status]?.label ?? status;
+  const statusLabel = (status: string) => appealStatusMeta[status]?.label.ru ?? status;
   recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(finalAppeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
 
   return NextResponse.json({ ok: true, appeal: finalAppeal, reversal: reversalResult ? { ...reversalResult, failed: !reversalResult.ok } : null, notified });

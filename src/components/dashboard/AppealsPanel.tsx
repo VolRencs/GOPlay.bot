@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { appealStatusMeta, punishmentLabels } from "#lib/labels.ts";
+import { appealStatusMeta, punishmentLabel } from "#lib/labels.ts";
 import type { AppealsListDto, AppealDto } from "#contracts/appeals.ts";
-import { formatTime, CardHeader, SectionError, Select, useAsyncAction } from "./ui.tsx";
+import { AsyncContent, confirmAction, formatTime, CardHeader, Select, useAsyncAction } from "./ui.tsx";
 import { apiGet, apiJson } from "./api.ts";
 import { usePanelAction } from "./hooks.ts";
 import { useDashboard } from "./DashboardContext.tsx";
-
-const APPEAL_TONE: Record<string, string> = { pending: "pill-info", reviewing: "pill-accent", approved: "pill-ok", rejected: "pill-err", closed: "", declined: "pill-dim" };
+import { guildEndpoint } from "#contracts/dashboard.ts";
 
 export function AppealsPanel() {
   const { guildId, notify, fail } = useDashboard();
@@ -25,13 +24,13 @@ export function AppealsPanel() {
   const { busy, run } = usePanelAction({ onDone: notify, onError: fail });
   const { busy: moreBusy, run: runMore } = useAsyncAction();
   const query=(nextOffset:number, f = debouncedFilters)=>{const params=new URLSearchParams({status:f.status,limit:"100",offset:String(nextOffset)});if(f.userId.trim())params.set("userId",f.userId.trim());if(f.moderatorId.trim())params.set("moderatorId",f.moderatorId.trim());if(f.from)params.set("from",String(new Date(`${f.from}T00:00:00`).getTime()));if(f.to)params.set("to",String(new Date(`${f.to}T23:59:59`).getTime()));return params;};
-  const loadPage=(nextOffset:number)=>apiGet<AppealsListDto>(`/api/guilds/${guildId}/appeals?${query(nextOffset)}`);
+  const loadPage=(nextOffset:number)=>apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset)}`));
   useEffect(()=>{if(!guildId)return;let active=true;const gen=++loadGen.current;setAppeals(null);setError("");setExpanded(null);setComment("");setHasMore(false);void loadPage(0).then(result=>{if(!active||gen!==loadGen.current)return;if(!result.ok){setError(result.error);setAppeals([]);return;}const rows=result.data.appeals;setAppeals(rows);setHasMore(rows.length>=100);});return()=>{active=false;};},[guildId,debouncedFilters,refresh]);
   const more=()=>{const gen=loadGen.current;void runMore(async()=>{const result=await loadPage(appeals?.length ?? 0);if(gen!==loadGen.current)return;if(!result.ok){setError(result.error);return;}const rows=result.data.appeals;if(!rows.length){setHasMore(false);return;}setAppeals(value=>[...(value??[]),...rows]);setHasMore(rows.length>=100);});};
   const review=(row:AppealDto,action:string)=>run(
-    () => apiJson<{appeal?:{status:string};notified?:boolean;reversal?:{failed:boolean;label:string}}>(`/api/guilds/${guildId}/appeals/${row.id}`,"POST",{action,comment:comment.trim()||undefined},"Не удалось изменить статус апелляции."),
+    () => apiJson<{appeal?:{status:string};notified?:boolean;reversal?:{failed:boolean;label:string}}>(guildEndpoint(guildId, `appeals/${row.id}`),"POST",{action,comment:comment.trim()||undefined},"Не удалось изменить статус апелляции."),
     data => {
-      const label=appealStatusMeta[data.appeal?.status ?? ""]?.label??action;const dmNote=data.notified===false?" · личное сообщение пользователю не доставлено":"";const revNote=data.reversal?` · ${data.reversal.failed?"Снять не удалось":"Снят"}: ${data.reversal.label}.`:"";const failed = Boolean(data.reversal?.failed);
+      const label=appealStatusMeta[data.appeal?.status ?? ""]?.label.ru??action;const dmNote=data.notified===false?" · личное сообщение пользователю не доставлено":"";const revNote=data.reversal?` · ${data.reversal.failed?"Снять не удалось":"Снят"}: ${data.reversal.label}.`:"";const failed = Boolean(data.reversal?.failed);
       setComment("");
       setExpanded(null);
       return { message: data.reversal
@@ -44,12 +43,12 @@ export function AppealsPanel() {
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader title="Апелляции на наказания" muted="Пользователям приходит личное сообщение с предложением подать апелляцию при выдаче наказания. Возьмите апелляцию в работу, одобрите, отклоните или закройте — при изменении статуса пользователю уходит личное сообщение с комментарием."/>
+        <CardHeader title="Апелляции на наказания" muted="При смене статуса пользователь получает личное сообщение с комментарием."/>
       </article>
       <article className="card settings-card">
         <div className="appeals-filters">
           <label>Статус
-            <Select value={filters.status} onChange={status=>setFilters({...filters,status})} ariaLabel="Статус апелляции" options={[{value:"all",label:"Все"},...Object.entries(appealStatusMeta).map(([key,meta])=>({value:key,label:meta.label}))]}/>
+            <Select value={filters.status} onChange={status=>setFilters({...filters,status})} ariaLabel="Статус апелляции" options={[{value:"all",label:"Все"},...Object.entries(appealStatusMeta).map(([key,meta])=>({value:key,label:meta.label.ru}))]}/>
           </label>
           <label>Пользователь (ID)
             <input value={filters.userId} placeholder="ID в Discord" onChange={e=>setFilters({...filters,userId:e.target.value})}/>
@@ -66,19 +65,18 @@ export function AppealsPanel() {
         </div>
       </article>
       <article className="card appeal-list">
-        {error ? (
-          <SectionError message={error} onRetry={() => setRefresh(value => value + 1)}/>
-        ) : appeals===null ? null : appeals.length ? appeals.map(row=>{
-          const meta=appealStatusMeta[row.status]??{label:row.status},activeAppeal=row.status==="pending"||row.status==="reviewing";
+        <AsyncContent loading={appeals===null && !error} error={error} onRetry={() => setRefresh(value => value + 1)} empty={appeals?.length === 0} emptyText="Апелляций не найдено">
+        {appeals?.map(row=>{
+          const meta=appealStatusMeta[row.status]??{label:{ru:row.status},tone:""},activeAppeal=row.status==="pending"||row.status==="reviewing";
           return (
             <div className="appeal-item" key={row.id}>
               <button type="button" className="appeal-toggle" onClick={()=>{setExpanded(expanded===row.id?null:row.id);setComment("");}} aria-expanded={expanded===row.id}>
                 <span className="appeal-head">
                   <strong>#{row.number}</strong>
-                  <span className={`pill ${APPEAL_TONE[row.status] ?? ""}`}>{meta.label}</span>
+                  <span className={`pill ${meta.tone}`}>{meta.label.ru}</span>
                 </span>
                 <span className="appeal-user">{row.userId}</span>
-                <span className="appeal-punishment">{punishmentLabels[row.type]??row.type} · {(row.punishmentReason??row.reason).slice(0,60)}</span>
+                <span className="appeal-punishment">{punishmentLabel("ru",row.type)} · {(row.punishmentReason??row.reason).slice(0,60)}</span>
                 <time dateTime={new Date(row.createdAt).toISOString()}>{formatTime(row.createdAt)}</time>
                 <span className="appeal-expand">{expanded===row.id?"▲":"▼"}</span>
               </button>
@@ -90,7 +88,7 @@ export function AppealsPanel() {
                   </div>
                   <div>
                     <span className="field-label">Наказание</span>
-                    <p>{punishmentLabels[row.type]??row.type} — {row.punishmentReason??"причина не указана"} · <time dateTime={new Date(row.punishmentCreatedAt).toISOString()}>{formatTime(row.punishmentCreatedAt)}</time></p>
+                    <p>{punishmentLabel("ru",row.type)} — {row.punishmentReason??"причина не указана"} · <time dateTime={new Date(row.punishmentCreatedAt).toISOString()}>{formatTime(row.punishmentCreatedAt)}</time></p>
                   </div>
                   {row.reviewedBy&&<div>
                     <span className="field-label">Рассмотрел</span>
@@ -107,18 +105,17 @@ export function AppealsPanel() {
                   </label>
                   <div className="appeal-buttons">
                     {row.status==="pending"&&<button type="button" className="btn secondary" disabled={busy} onClick={()=>void review(row,"reviewing")}>Взять в работу</button>}
-                    <button type="button" className="btn success" disabled={busy} onClick={()=>void review(row,"approved")}>Одобрить</button>
-                    <button type="button" className="btn danger" disabled={busy} onClick={()=>void review(row,"rejected")}>Отклонить</button>
-                    <button type="button" className="btn secondary" disabled={busy} onClick={()=>void review(row,"closed")}>Закрыть</button>
+                    <button type="button" className="btn success" disabled={busy} onClick={()=>void confirmAction("Одобрить апелляцию и снять наказание в Discord?", "Одобрить").then(ok => ok && review(row,"approved"))}>Одобрить</button>
+                    <button type="button" className="btn danger" disabled={busy} onClick={()=>void confirmAction("Отклонить апелляцию?", "Отклонить").then(ok => ok && review(row,"rejected"))}>Отклонить</button>
+                    <button type="button" className="btn secondary" disabled={busy} onClick={()=>void confirmAction("Закрыть апелляцию без изменения наказания?", "Закрыть").then(ok => ok && review(row,"closed"))}>Закрыть</button>
                   </div>
                 </div>:<p className="muted">Апелляция завершена — её статус больше нельзя изменить.</p>}
               </div>}
             </div>
           );
-        }) : (
-          <p className="muted">Апелляций не найдено. Попробуйте изменить фильтры.</p>
-        )}
+        })}
         {appeals&&hasMore&&<button type="button" className="btn secondary" disabled={moreBusy} onClick={more}>{moreBusy?"Загружаем…":"Показать ещё"}</button>}
+        </AsyncContent>
       </article>
     </section>
   );

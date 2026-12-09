@@ -1,10 +1,11 @@
 import { MAX_TIMEOUT_SECONDS } from "../constants.ts";
+import { stableJson } from "../json.ts";
 import type { AutomodSettings, Preset, Rule, RuleKind } from "./rules.ts";
 
-export const MANAGED_PREFIX = "GoPlay AutoMod:";
+const MANAGED_PREFIX = "GoPlay AutoMod:";
 export const NATIVE_TRIGGER = { keyword: 1, spam: 3, preset: 4, mentions: 5, profile: 6 } as const;
 export const NATIVE_ACTION = { block: 1, alert: 2, timeout: 3, blockInteraction: 4 } as const;
-export const NATIVE_PRESET: Record<Preset, number> = { profanity: 1, sexual: 2, slurs: 3 };
+const NATIVE_PRESET: Record<Preset, number> = { profanity: 1, sexual: 2, slurs: 3 };
 
 type NativeAction = { type: number; metadata?: { channel_id?: string; duration_seconds?: number; custom_message?: string } };
 export type NativePayload = {
@@ -61,20 +62,21 @@ export function buildNativePayload(rule: Rule, settings: AutomodSettings, blockM
   };
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, canonical(entry)]));
-  }
-  return value;
-}
-
 export function sameNativePayload(left: NativePayload, right: NativePayload): boolean {
-  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+  return stableJson(left, true) === stableJson(right, true);
 }
 
 export function nativeKindFromName(name: string): RuleKind | null {
   if (!name.startsWith(`${MANAGED_PREFIX} `)) return null;
   const kind = name.slice(MANAGED_PREFIX.length).trim();
   return ["presets", "keywords", "spam", "mentions", "profiles"].includes(kind) ? kind as RuleKind : null;
+}
+
+export function isMaxRulesOfTypeError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
+  const text = [value.code, value.message, value.rawError?.code, value.rawError?.message]
+    .filter((part): part is string => typeof part === "string")
+    .join(" ");
+  return /AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED|maximum number of auto moderation rules of this type/i.test(text);
 }

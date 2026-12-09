@@ -1,6 +1,6 @@
 "use client";
 
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, ToggleRow, channelOptions } from "./ui.tsx";
 import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
 import { formatLeaveAfter } from "#lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
@@ -15,7 +15,7 @@ const leavePresets = [
 
 export function MusicSettingsCard() {
   const { resources } = useDashboard();
-  const { value, setValue, saved, loadError, reload, saving, saveNow } = useSettingsTab<MusicDto, MusicDto>({
+  const { value, setValue, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<MusicDto, MusicDto>({
     initial: musicDefaults,
     fromGet: normalize,
     toBody: normalize,
@@ -37,8 +37,8 @@ export function MusicSettingsCard() {
         <CardHeader
           title="Музыка"
           note={`автовыход: ${leaveLabel}`}
-          muted="YouTube в голосовом канале: очередь, плейлисты и управление из панели."
-          action={<SaveButton saving={saving} onClick={saveNow}/>}
+
+          action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}
         />
         <div className="music-settings-grid">
           <section className="music-section">
@@ -74,11 +74,7 @@ export function MusicSettingsCard() {
               <span className="field-label">Плейлисты и миксы</span>
               <p className="hint">Если выключено, из плейлиста будет добавлен только первый трек.</p>
             </div>
-            <label className="check-row">
-              <input type="checkbox" checked={value.playlistsEnabled}
-                onChange={e => setValue({ ...value, playlistsEnabled: e.target.checked })}/>
-              Разрешать добавление плейлистов
-            </label>
+            <ToggleRow label="Разрешать добавление плейлистов" checked={value.playlistsEnabled} onChange={playlistsEnabled => setValue({ ...value, playlistsEnabled })}/>
             {value.playlistsEnabled && (
               <div>
                 <span className="field-label">Кому разрешены плейлисты</span>

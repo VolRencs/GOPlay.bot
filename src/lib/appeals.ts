@@ -8,11 +8,10 @@ import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
 
-import { appealStatuses, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
+import { appealStatuses, reviewActions, type AppealListQuery, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
-export { appealStatuses };
-export type { AppealStatus } from "../contracts/appeals.ts";
-export const reviewActions = ["reviewing", "approved", "rejected", "closed"] as const;
+export { appealStatuses, reviewActions };
+export type { AppealListQuery, AppealStatus } from "../contracts/appeals.ts";
 type ReviewAction = (typeof reviewActions)[number];
 
 export const appealPunishmentTypes = ["warn", "timeout", "ban"] as const;
@@ -117,12 +116,6 @@ export function reversalFor(type: string): "unban" | "untimeout" | null {
   return null;
 }
 
-/** Keep an approved appeal retryable when Discord rejected the reversal. */
-export function reopenAppeal(guildId: string, appealId: number, reviewerId: string): boolean {
-  const at = Date.now();
-  return stmt.appealReopen.run(at, reviewerId, at, appealId, guildId).changes === 1;
-}
-
 export async function applyAppealReversal(lang: Locale, guildId: string, userId: string, reversal: "unban" | "untimeout"): Promise<{ ok: boolean; label: string }> {
   const label = punishmentLabel(lang, reversal === "unban" ? "ban" : "timeout");
   if (!process.env.DISCORD_TOKEN) return { ok: false, label };
@@ -154,7 +147,6 @@ export async function notifyAppealStatus(appeal: Appeal, reversal?: { ok: boolea
   return sendDiscordDM(appeal.user_id, content);
 }
 
-export type AppealListQuery = { guildId: string; status?: AppealStatus | "all"; userId?: string; moderatorId?: string; from?: number; to?: number; limit?: number; offset?: number };
 const listAppealCache = new Map<string, ReadStatement<AppealView>>();
 
 export function listAppeals(query: AppealListQuery): AppealView[] {

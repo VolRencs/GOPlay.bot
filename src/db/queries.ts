@@ -109,7 +109,3 @@ export const tempchannelQueries = {
   delete: write("DELETE FROM temp_channel_presets WHERE guild_id=?"),
   insert: write("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"),
 };
-
-export const eventQueries = {
-  embeds: read<{ embed_json: string }>("SELECT embed_json FROM events WHERE guild_id=?"),
-};

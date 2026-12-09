@@ -1,13 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toDto as toAppeal } from "../src/contracts/appeals.ts";
-import { SETTINGS_ENDPOINTS, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
+import { parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appeals.ts";
+import { SETTINGS_ENDPOINTS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
 import { toDto as toEmbed, sendingToDto } from "../src/contracts/embeds.ts";
-import { fromDto as fromLevels, toDto as toLevels } from "../src/contracts/levels.ts";
-import { fromDto as fromMusic, toDto as toMusic } from "../src/contracts/music.ts";
-import { toDto as toRole } from "../src/contracts/roles.ts";
-import { toDto as toTempPreset } from "../src/contracts/tempchannels.ts";
-import { fromDto as fromWelcome, toDto as toWelcome } from "../src/contracts/welcome.ts";
+import { parseLoggingInput } from "../src/contracts/logging.ts";
+import { stableJson } from "../src/lib/json.ts";
+import { fromDto as fromLevels, levelDefaultsDto, parseLevelsInput, toDto as toLevels } from "../src/contracts/levels.ts";
+import { fromDto as fromMusic, musicDefaults, parseMusicInput, toDto as toMusic } from "../src/contracts/music.ts";
+import { parseAutoroleInput, toDto as toRole } from "../src/contracts/roles.ts";
+import { parseTempchannelsInput, toDto as toTempPreset } from "../src/contracts/tempchannels.ts";
+import { fromDto as fromWelcome, parseWelcomeInput, toDto as toWelcome, welcomeDefaults } from "../src/contracts/welcome.ts";
 
 test("welcome DTO converts booleans and image config", () => {
   const dto = toWelcome({ enabled: 1, channel_id: "1", message: "Hi", image_enabled: 0, background_path: null, image_config_json: "{}", goodbye_enabled: 1, goodbye_channel_id: null, goodbye_message: "Bye" });
@@ -75,4 +77,28 @@ test("settings registry maps every key to a unique endpoint", () => {
   for (const [key, segment] of Object.entries(SETTINGS_ENDPOINTS)) {
     assert.equal(settingsEndpoint("g1", key as keyof typeof SETTINGS_ENDPOINTS), `/api/guilds/g1/${segment}`);
   }
+});
+
+test("contract parsers accept valid input and reject invalid values", () => {
+  assert.equal(parseLoggingInput({ channelId: null, categories: { member_join: false } }).ok, true);
+  assert.equal(parseLoggingInput({ channelId: "bad" }).ok, false);
+  assert.equal(parseLangInput({ lang: "en" }).ok, true);
+  assert.equal(parseLangInput({ lang: "fr" }).ok, false);
+  assert.equal(parseAutoroleInput({ enabled: true, roleId: "123456789012345" }).ok, true);
+  assert.equal(parseAutoroleInput({ enabled: true, roleId: "bad" }).ok, false);
+  assert.equal(parseMusicInput({ ...musicDefaults }, musicDefaults).ok, true);
+  assert.equal(parseMusicInput({ ...musicDefaults, voiceChannelIds: ["123456789012345", "123456789012345"] }, musicDefaults).ok, false);
+  assert.equal(parseLevelsInput({ settings: levelDefaultsDto, rewards: [] }).ok, true);
+  assert.equal(parseLevelsInput({ settings: { ...levelDefaultsDto, xpPerMessage: -1 }, rewards: [] }).ok, false);
+  assert.equal(parseWelcomeInput({ ...welcomeDefaults }).ok, true);
+  assert.equal(parseWelcomeInput({ ...welcomeDefaults, message: 1 }).ok, false);
+  assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345"], config: {} }] }).ok, true);
+  assert.equal(parseTempchannelsInput({ presets: [{ name: "", triggerChannelIds: [], config: {} }] }).ok, false);
+  assert.equal(parseAppealReviewInput({ action: "approved", comment: " ok " }).ok, true);
+  assert.equal(parseAppealReviewInput({ action: "deleted" }).ok, false);
+});
+
+test("stableJson can sort arrays for payload comparison", () => {
+  assert.equal(stableJson({ a: [2, 1] }, true), stableJson({ a: [1, 2] }, true));
+  assert.notEqual(stableJson({ a: [2, 1] }), stableJson({ a: [1, 2] }));
 });

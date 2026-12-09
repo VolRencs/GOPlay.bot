@@ -4,6 +4,7 @@ import { logger } from "../lib/logger.ts";
 import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
 import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
+import { isoDay } from "../lib/format.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
 type Counts = Record<MetricKey, number>;
@@ -40,7 +41,7 @@ function ensureTimer() {
 
 export function addMetric(guildId: string, metric: MetricKey) {
   const date = new Date();
-  const day = date.toISOString().slice(0, 10);
+  const day = isoDay(date.getTime());
   countsFor(guildId, day)[metric] += 1;
   if (metric === "joins" || metric === "leaves") {
     const hours = hourlyCounts.getOrInsertComputed(`${guildId}:${day}`, () => new Map<number, HourlyCounts>());
@@ -51,7 +52,7 @@ export function addMetric(guildId: string, metric: MetricKey) {
 
 export function addMessage(guildId: string, channelId: string, userId: string, at = Date.now()) {
   const date = new Date(at);
-  const day = date.toISOString().slice(0, 10);
+  const day = isoDay(at);
   const hour = date.getUTCHours();
   const key = `${guildId}:${day}`;
   countsFor(guildId, day).messages += 1;
@@ -132,7 +133,7 @@ function evictDeadGuildKeys(): Set<string> {
 
 cleanupTimer = setInterval(() => {
   try {
-    const cutoff = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const cutoff = isoDay(Date.now() - RETENTION_DAYS * 86_400_000);
     withTransaction(() => {
       for (const cleanup of [stmt.cleanupChannelStats, stmt.cleanupUserStats, stmt.cleanupHourlyStats, stmt.cleanupDailyStats]) cleanup.run(cutoff);
       stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * 86_400_000);

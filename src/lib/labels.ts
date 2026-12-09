@@ -1,7 +1,8 @@
 import type { Bi, Locale } from "./i18n/core.ts";
-import { MAX_MUSIC_LEAVE_SECONDS, MIN_MUSIC_LEAVE_SECONDS } from "./constants.ts";
 
-export const punishmentLabelsM: Record<string, Bi> = {
+export type PunishmentKey = "none" | "warn" | "timeout" | "kick" | "ban" | "untimeout" | "automod";
+export const punishmentLabelsM: Record<PunishmentKey, Bi> = {
+  none: { ru: "Только удалить / заблокировать", en: "Delete / block only" },
   warn: { ru: "Предупреждение", en: "Warning" },
   timeout: { ru: "Тайм-аут", en: "Timeout" },
   kick: { ru: "Кик", en: "Kick" },
@@ -9,13 +10,9 @@ export const punishmentLabelsM: Record<string, Bi> = {
   untimeout: { ru: "Снятие тайм-аута", en: "Timeout removal" },
   automod: { ru: "Автомодерация", en: "AutoMod" },
 };
-export const punishmentLabels: Record<string, string> = Object.fromEntries(Object.entries(punishmentLabelsM).map(([k, v]) => [k, v.ru]));
-export const punishmentLabel = (lang: Locale, key: string): string => punishmentLabelsM[key]?.[lang] ?? key;
+export const punishmentLabel = (lang: Locale, key: string): string => (punishmentLabelsM as Record<string, Bi>)[key]?.[lang] ?? key;
 
-export const roleStyleLabels: Record<string, string> = { buttons: "Кнопки", select: "Меню выбора", reaction: "Реакции" };
-export const roleModeLabels: Record<string, string> = { toggle: "Переключение", add: "Только выдача", remove: "Только снятие" };
-
-const moderationLabelsM: Record<string, Bi> = {
+const moderationCountLabelsM: Record<string, Bi> = {
   warn: { ru: "Предупреждения", en: "Warnings" },
   timeout: { ru: "Тайм-ауты", en: "Timeouts" },
   kick: { ru: "Кики", en: "Kicks" },
@@ -23,25 +20,26 @@ const moderationLabelsM: Record<string, Bi> = {
   untimeout: { ru: "Снятие тайм-аута", en: "Timeout removals" },
   automod: { ru: "Автомодерация", en: "AutoMod" },
 };
-export const moderationLabel = (lang: Locale, key: string): string => moderationLabelsM[key]?.[lang] ?? key;
+export const moderationCountLabel = (lang: Locale, key: string): string => moderationCountLabelsM[key]?.[lang] ?? key;
 
-const appealStatusMetaM: Record<string, { label: Bi }> = {
-  pending: { label: { ru: "Ожидает", en: "Pending" } },
-  reviewing: { label: { ru: "На рассмотрении", en: "Reviewing" } },
-  approved: { label: { ru: "Одобрена", en: "Approved" } },
-  rejected: { label: { ru: "Отклонена", en: "Rejected" } },
-  closed: { label: { ru: "Закрыта", en: "Closed" } },
-  declined: { label: { ru: "Отказался пользователь", en: "Declined by user" } },
-};
-export const appealStatusMeta: Record<string, { label: string }> = Object.fromEntries(Object.entries(appealStatusMetaM).map(([k, v]) => [k, { label: v.label.ru }]));
+export const roleStyleLabels: Record<string, string> = { buttons: "Кнопки", select: "Меню выбора", reaction: "Реакции" };
+export const roleModeLabels: Record<string, string> = { toggle: "Переключение", add: "Только выдача", remove: "Только снятие" };
 
-export const eventStatusMetaM: Record<string, { label: Bi }> = {
-  scheduled: { label: { ru: "Запланировано", en: "Scheduled" } },
-  live: { label: { ru: "Идёт сейчас", en: "Live now" } },
-  completed: { label: { ru: "Завершено", en: "Completed" } },
-  cancelled: { label: { ru: "Отменено", en: "Cancelled" } },
+type StatusMeta = { label: Bi; tone: string };
+export const appealStatusMeta: Record<string, StatusMeta> = {
+  pending: { label: { ru: "Ожидает", en: "Pending" }, tone: "pill-info" },
+  reviewing: { label: { ru: "На рассмотрении", en: "Reviewing" }, tone: "pill-accent" },
+  approved: { label: { ru: "Одобрена", en: "Approved" }, tone: "pill-ok" },
+  rejected: { label: { ru: "Отклонена", en: "Rejected" }, tone: "pill-err" },
+  closed: { label: { ru: "Закрыта", en: "Closed" }, tone: "" },
+  declined: { label: { ru: "Отказался пользователь", en: "Declined by user" }, tone: "pill-dim" },
 };
-export const eventStatusMeta: Record<string, { label: string }> = Object.fromEntries(Object.entries(eventStatusMetaM).map(([k, v]) => [k, { label: v.label.ru }]));
+export const eventStatusMeta: Record<string, StatusMeta> = {
+  scheduled: { label: { ru: "Запланировано", en: "Scheduled" }, tone: "pill-info" },
+  live: { label: { ru: "Идёт сейчас", en: "Live now" }, tone: "pill-ok" },
+  completed: { label: { ru: "Завершено", en: "Completed" }, tone: "pill-accent" },
+  cancelled: { label: { ru: "Отменено", en: "Cancelled" }, tone: "pill-err" },
+};
 
 export type CleanupTarget = "audit" | "appeals" | "warns" | "stats" | "events" | "levels";
 export const cleanupTargetsM: { key: CleanupTarget; label: Bi; description: Bi; confirm: Bi; done: Bi }[] = [
@@ -52,8 +50,3 @@ export const cleanupTargetsM: { key: CleanupTarget; label: Bi; description: Bi; 
   { key: "levels", label: { ru: "Уровни и опыт", en: "Levels and XP" }, description: { ru: "Накопленный опыт и уровни всех участников.", en: "Accumulated XP and levels of all members." }, confirm: { ru: "Сбросить уровни и опыт всех участников? Это действие нельзя отменить.", en: "Reset all member levels and XP? This cannot be undone." }, done: { ru: "Уровни и опыт всех участников сброшены.", en: "All member levels and XP have been reset." } },
   { key: "events", label: { ru: "События", en: "Events" }, description: { ru: "Все события сервера, их участники и запланированные напоминания.", en: "All server events, participants and scheduled reminders." }, confirm: { ru: "Удалить все события сервера? Это действие нельзя отменить.", en: "Delete all server events? This cannot be undone." }, done: { ru: "Все события сервера удалены.", en: "All server events deleted." } },
 ];
-export const cleanupTargets: { key: CleanupTarget; label: string; description: string; confirm: string; done: string }[] = cleanupTargetsM.map(t => ({ key: t.key, label: t.label.ru, description: t.description.ru, confirm: t.confirm.ru, done: t.done.ru }));
-
-export function clampMusicSeconds(seconds: number): number {
-  return seconds === 0 ? 0 : Math.max(MIN_MUSIC_LEAVE_SECONDS, Math.min(MAX_MUSIC_LEAVE_SECONDS, seconds));
-}

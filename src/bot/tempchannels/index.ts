@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, type TempConfig } from "../../lib/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
 import { tempTr, guildTr } from "../../lib/i18n/bot.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
-import { fetchMember } from "../utils/members.ts";
+import { fetchMember, fetchMemberCached } from "../utils/members.ts";
 import { onInteraction } from "../events.ts";
 
 const SETTINGS_TTL = 10_000;
@@ -349,7 +349,7 @@ export async function cleanupTempChannels(client: Client) {
       await deleteTempChannel(guild, fetched, "[TEMP] Удаление пустого канала не удалось");
       continue;
     }
-    const owner = guild.members.cache.get(row.owner_id) ?? await guild.members.fetch(row.owner_id).catch(() => null);
+    const owner = await fetchMemberCached(guild, row.owner_id);
     if (!owner) {
       const nextOwner = nextOwnerFor(guild.id, fetched);
       if (nextOwner) stmt.tempUpdateOwner.run(nextOwner, row.channel_id);

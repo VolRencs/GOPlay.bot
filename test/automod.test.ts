@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { RULES, defaultRule, describeRule, evaluateEmoji, evaluateFlood, parseConfig, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type BotConfigs, type Rule } from "../src/lib/automod/rules.ts";
 import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/text.ts";
-import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
-import { escalatedTimeoutMs, escalationFactor, punishmentRank, strongest } from "../src/lib/automod/policy.ts";
+import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
+import { escalatedTimeoutMs, escalationFactor, punishmentRank, strongest } from "../src/lib/automod/rules.ts";
 import { claimEnforcement, claimNative, claimPunishment, currentWindow, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
 
 const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0, mentionCount: 0, everyone: false };
@@ -174,4 +174,11 @@ test("state: windows, claims and pruning", () => {
   pruneAutomodState();
   resetAutomodState();
   assert.equal(currentWindow(key, 10, Date.now()).length, 0);
+});
+
+test("native sync: detects the per-type rule limit from Discord errors", () => {
+  assert.equal(isMaxRulesOfTypeError({ code: 30035, message: "Maximum number of auto moderation rules of this type reached" }), true);
+  assert.equal(isMaxRulesOfTypeError({ rawError: { code: "AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED" } }), true);
+  assert.equal(isMaxRulesOfTypeError({ status: 404, message: "Unknown Auto Moderation Rule" }), false);
+  assert.equal(isMaxRulesOfTypeError(null), false);
 });

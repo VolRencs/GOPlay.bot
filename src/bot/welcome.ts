@@ -9,6 +9,7 @@ import { MAX_UPLOAD_BYTES } from "../lib/constants.ts";
 import { ttlCacheSync } from "../lib/cache.ts";
 import { time } from "../lib/perf.ts";
 import { userRef } from "../lib/format.ts";
+import { hasDiscordError } from "../lib/errors.ts";
 
 const welcomeSettingsCache = ttlCacheSync<string, WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null, 10_000);
 
@@ -46,9 +47,7 @@ async function renderMemberImage(member: GuildMember, setting: WelcomeDomain, ev
 }
 
 function attachmentRejected(error: unknown): boolean {
-  const status = (error as { status?: number }).status;
-  const code = (error as { code?: string | number }).code;
-  return status === 400 || status === 403 || status === 413 || code === 40005 || code === 50035 || code === 50013;
+  return hasDiscordError(error, { status: [400, 403, 413], codes: [40005, 50035, 50013] });
 }
 
 export async function sendMemberEvent(member: GuildMember, event: "welcome" | "goodbye") {

@@ -5,7 +5,7 @@ import { count } from "../../lib/perf.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { safeJson } from "../../lib/json.ts";
 import { ttlCacheAsync, ttlCacheSync } from "../../lib/cache.ts";
-import { isMissingDiscordResource } from "../../lib/errors.ts";
+import { hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { guildLang } from "../../lib/i18n/bot.ts";
 import { renderLogEvent } from "../../lib/logging/render.ts";
 import { type LogEvent, type LogType } from "../../lib/logging/registry.ts";
@@ -272,9 +272,5 @@ function flushEditLogs(): void {
 }
 
 function isPermanentSendError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const e = error as { status?: unknown; code?: unknown; rawError?: { code?: unknown } };
-  const status = Number(e.status);
-  const codes = [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);
-  return status === 403 || codes.includes(50013) || codes.includes(50001);
+  return hasDiscordError(error, { status: 403, codes: [50013, 50001] });
 }

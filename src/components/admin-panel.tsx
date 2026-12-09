@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { apiGet, apiJson } from "./dashboard/api.ts";
 import { useApiResource } from "./dashboard/hooks.ts";
-import { CardHeader, ConfirmHost, confirmAction, formatNumber, ModalShell, StatCard, TemplateLibrary, TemplateRow, useAsyncAction } from "./dashboard/ui.tsx";
+import { CardHeader, ConfirmHost, confirmAction, formatNumber, ModalShell, StatCard, useAsyncAction } from "./dashboard/ui.tsx";
 import type { AdminDataDto, AdminGuildDto } from "#contracts/dashboard.ts";
 
 function uptime(ms: number) {
@@ -62,21 +62,22 @@ export function AdminPanel() {
               <StatCard label="Участники" value={data.members !== null ? formatNumber(data.members) : "—"} hint="во всех серверах"/>
             </div>
           </article>
-          <TemplateLibrary
-            items={data.guilds}
-            title="Серверы"
-            description="Все серверы, где есть бот. Выход из сервера сохраняет настройки; стереть их можно отдельной кнопкой."
-            empty="Бот пока не добавлен ни на один сервер."
-          >
-            {g => (
-              <TemplateRow key={g.id} actions={
-                <button type="button" className="btn danger" disabled={busy} onClick={() => setLeaveTarget(g)}><LogOut size={16}/>Выйти с сервера</button>
-              }>
-                <strong>{g.name}</strong>
-                <p className="muted">{formatNumber(g.messages)} сообщений · {g.panels} панелей · {g.events} событий · ID {g.id}</p>
-              </TemplateRow>
-            )}
-          </TemplateLibrary>
+          <article className="card settings-card">
+            <CardHeader title="Серверы" muted="Все серверы, где есть бот. Выход из сервера сохраняет настройки; стереть их можно отдельной кнопкой."/>
+            {data.guilds.length ? (
+              <div className="cleanup-list">
+                {data.guilds.map(g => (
+                  <div className="cleanup-item" key={g.id}>
+                    <div>
+                      <strong>{g.name}</strong>
+                      <p>{formatNumber(g.messages)} сообщений · {g.panels} панелей · {g.events} событий · ID {g.id}</p>
+                    </div>
+                    <button type="button" className="btn danger" disabled={busy} onClick={() => setLeaveTarget(g)}><LogOut size={16}/>Выйти с сервера</button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="muted">Бот пока не добавлен ни на один сервер.</p>}
+          </article>
         </>
       )}
     </section>

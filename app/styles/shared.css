@@ -361,6 +361,26 @@ input[type="range"]::-moz-range-thumb {
   outline-offset: 2px;
 }
 
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+}
+
+.toggle-row-text {
+  display: grid;
+  gap: .15rem;
+}
+
+.toggle-row-text small {
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.toggle-row .switch { flex: none; }
+
 .card,
 .guild-card,
 .feature-card {

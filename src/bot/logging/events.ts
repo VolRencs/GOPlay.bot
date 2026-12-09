@@ -11,6 +11,7 @@ import { count } from "../../lib/perf.ts";
 import { addMetric } from "../metrics.ts";
 import { sendMemberEvent } from "../welcome.ts";
 import { memberRoleDiff } from "../utils/members.ts";
+import { normalizeReason } from "../../lib/format.ts";
 import { invalidateReactionPanels } from "../config-cache.ts";
 import { on } from "../events.ts";
 import type { RoleSnapshot } from "../../lib/logging/registry.ts";
@@ -87,7 +88,7 @@ export function registerLoggingEvents(client: Client): void {
       void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 1).then(entry => {
         const expiresAt = fullNew.communicationDisabledUntilTimestamp;
         emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: expiresAt ? Math.max(1, Math.round((expiresAt - Date.now()) / 1000)) : 0, expiresAt, at: Date.now() });
-        if (expiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: entry?.reason ?? "—", moderatorId: auditActor(entry) });
+        if (expiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason), moderatorId: auditActor(entry) });
       });
     }
   });
@@ -141,7 +142,7 @@ export function registerLoggingEvents(client: Client): void {
     if (isBotAction(ban.guild.id, "member_ban", ban.user.id)) return;
     void findAuditEntry(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id, 1).then(entry => {
       emitLog({ type: "member_ban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? ban.reason ?? null, at: Date.now() });
-      recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: entry?.reason ?? ban.reason ?? "—", moderatorId: auditActor(entry) });
+      recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: normalizeReason(entry?.reason ?? ban.reason), moderatorId: auditActor(entry) });
     });
   });
 

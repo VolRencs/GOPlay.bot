@@ -6,6 +6,7 @@ import { logger } from "./logger.ts";
 import { createLimiter, ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR, DAY_MS } from "./constants.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
+import { jsonError } from "./json.ts";
 
 export { DiscordRateLimitError, discordFetch } from "./discord-api.ts";
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
@@ -115,13 +116,13 @@ function sameOrigin(request: Request): boolean {
 
 function mutationGate(request: Request): Response | null {
   if (!MUTATION_METHODS.has(request.method)) return null;
-  if (!sameOrigin(request)) return jsonError("Cross-origin request rejected", 403);
+  if (!sameOrigin(request)) return jsonError("Запрос с другого источника отклонён.", 403);
   const declared = Number(request.headers.get("content-length") ?? "");
   const hasBody = (Number.isFinite(declared) && declared > 0) || request.headers.has("transfer-encoding");
   if (BODY_METHODS.has(request.method) && hasBody) {
     const type = request.headers.get("content-type") ?? "";
     if (!type.includes("application/json") && !type.includes("multipart/form-data")) {
-      return jsonError("Unsupported Media Type", 415);
+      return jsonError("Неподдерживаемый тип содержимого.", 415);
     }
     if (type.includes("application/json") && Number.isFinite(declared) && declared > MAX_JSON_BYTES) {
       return jsonError("Слишком большое тело запроса.", 413);
@@ -192,7 +193,7 @@ export async function resolveSession() {
 
 async function requireUser() {
   const resolved = await resolveSession();
-  if (!resolved) return { ok: false as const, error: "Unauthorized", status: 401 };
+  if (!resolved) return { ok: false as const, error: "Требуется авторизация.", status: 401 };
   const { user, discordAccount, requestHeaders } = resolved;
   if (!isAllowedAccount(discordAccount)) return { ok: false as const, error: "У этого аккаунта нет доступа к панели.", status: 403 };
   return { ok: true as const, user, discordAccount, requestHeaders };
@@ -200,7 +201,7 @@ async function requireUser() {
 
 async function requireAdmin(): Promise<Response | null> {
   const resolved = await resolveSession();
-  if (!resolved) return jsonError("Unauthorized", 401);
+  if (!resolved) return jsonError("Требуется авторизация.", 401);
   const accountId = resolved.discordAccount?.accountId;
   if (!allowedAdminIds().includes(accountId ?? "")) return jsonError("Админ-панель доступна только владельцу бота.", 403);
   return null;
@@ -242,7 +243,7 @@ export async function authorize(guildId: string): Promise<AuthorizeResult> {
 
 export { isSnowflake, isSnowflakeArray, isSnowflakeOrNull } from "./ids.ts";
 
-export const jsonError = (message: string, status = 400) => Response.json({ error: message }, { status });
+export { jsonError } from "./json.ts";
 
 export const botTokenError = () => jsonError(BOT_TOKEN_ERROR, 503);
 

@@ -9,6 +9,7 @@ import { fromDto as fromLoggingDto, type LoggingDto } from "../contracts/logging
 import { safeJson, stableJson } from "./json.ts";
 import { channelRef, formatLeaveAfter, roleRef } from "./format.ts";
 import { toDto as toMusicDto, type MusicDto } from "../contracts/music.ts";
+import { toDto as toTempPresetDto, type TempPutBody } from "../contracts/tempchannels.ts";
 import { musicSettingsFromRow } from "./music-settings.ts";
 import type { AutoroleDto } from "../contracts/roles.ts";
 export { autoroleState } from "./autorole.ts";
@@ -76,6 +77,16 @@ export const levelsView = (state: LevelsDto) => ({
   "Уведомления": notifyModeLabels[state.settings.notifyMode],
   "Канал уведомлений": state.settings.notifyChannelId ? channelRef(state.settings.notifyChannelId) : null,
   "Награды": state.rewards.map(reward => `ур. ${reward.level} → ${roleRef(reward.roleId)}`),
+});
+
+export const tempchannelsState = loaded(
+  guildId => stmt.tempPresets.all(guildId),
+  rows => ({ presets: rows.map(toTempPresetDto) }),
+  () => ({ presets: [] }),
+);
+
+export const tempchannelsView = (state: TempPutBody) => ({
+  "Шаблоны": state.presets.map(preset => `${preset.name} (${preset.triggerChannelIds.length})`),
 });
 
 export const welcomeState = loaded(guildId => stmt.welcomeSettings.get(guildId), toDto, () => ({ ...welcomeDefaults }));

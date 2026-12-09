@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
 import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions, formatNumber } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions, confirmAction, formatNumber } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -21,7 +21,7 @@ function nextRewardLevel(rewards: LevelRewardDto[]): number | null {
 
 export function LevelsPanel() {
   const { resources } = useDashboard();
-  const { value: levels, setValue, saved, loadError, reload, saving, saveNow } = useSettingsTab<LevelsDto, LevelsDto>({
+  const { value: levels, setValue, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<LevelsDto, LevelsDto>({
     initial: { settings: { ...levelDefaultsDto, ignoredChannelIds: [], ignoredRoleIds: [] }, rewards: [] },
     fromGet: normalize,
     toBody: normalize,
@@ -49,8 +49,8 @@ export function LevelsPanel() {
     <section className="panel-stack">
       <article className="card settings-card">
         <CardHeader title="Система уровней"
-          muted="Опыт начисляется за сообщения и время в голосовых каналах."
-          action={<SaveButton saving={saving} onClick={saveNow}/>}/>
+
+          action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
       </article>
       <article className={value.enabled ? "card settings-card level-card" : "card settings-card level-card is-off"}>
         <CardHeader title="Настройки"
@@ -120,7 +120,7 @@ export function LevelsPanel() {
                     <Select value={reward.roleId} placeholder="Выберите роль" ariaLabel={`Роль за ${reward.level} уровень`}
                       onChange={roleId => onRewardsChange(rewards.with(index, { ...reward, roleId }))}
                       options={roles.map(role => ({ value: role.id, label: role.name }))}/>
-                    <button type="button" className="btn danger small icon-only" onClick={() => onRewardsChange(rewards.filter((_, n) => n !== index))} aria-label={`Удалить награду за уровень ${reward.level}`}><Trash2 size={14}/></button>
+                    <button type="button" className="btn danger small icon-only" onClick={() => void confirmAction("Удалить награду за этот уровень?", "Удалить").then(ok => ok && onRewardsChange(rewards.filter((_, n) => n !== index)))} aria-label={`Удалить награду за уровень ${reward.level}`}><Trash2 size={14}/></button>
                   </div>
                 ))}
               </div>

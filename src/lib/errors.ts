@@ -17,6 +17,18 @@ export function failInteraction(message: string, i: Interaction, error: unknown,
   if (i.isRepliable()) replyInteractionError(i, content);
 }
 
+export function hasDiscordError(error: unknown, match: { status?: number | readonly number[]; codes?: readonly number[]; mode?: "and" | "or" }): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as RestLike;
+  const statuses = match.status === undefined ? null : Array.isArray(match.status) ? match.status : [match.status];
+  const status = Number(e.status);
+  const codes = [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);
+  const statusMatch = statuses ? statuses.includes(status) : false;
+  const codeMatch = match.codes ? match.codes.some(code => codes.includes(code)) : false;
+  if (statuses && match.codes) return match.mode === "and" ? statusMatch && codeMatch : statusMatch || codeMatch;
+  return statuses ? statusMatch : codeMatch;
+}
+
 export function isMissingDiscordResource(error: unknown, kind: "message" | "channel" | "member" | "any" = "any"): boolean {
   if (!error || typeof error !== "object") return false;
   const e = error as RestLike;

@@ -11,6 +11,10 @@ const day = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", t
 
 export const formatTime = (timestamp: number): string => dateTime.format(timestamp);
 
+export const isoDay = (at = Date.now()): string => new Date(at).toISOString().slice(0, 10);
+
+export const normalizeReason = (reason: string | null | undefined): string => reason?.trim() || "—";
+
 export const formatDay = (isoDay: string): string => day.format(new Date(`${isoDay}T00:00:00Z`));
 
 export const formatNumber = (value: number): string => number.format(value);

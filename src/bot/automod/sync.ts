@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { Events, PermissionFlagsBits, type AutoModerationActionExecution, type AutoModerationRule, type AutoModerationRuleCreateOptions, type AutoModerationRuleEditOptions, type AutoModerationRuleEventType, type AutoModerationRuleTriggerType, type AutoModerationActionType, type AutoModerationTriggerMetadataOptions, type Client, type Guild } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
+import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
 import { ruleTitle, type AutomodSettings, type Rule } from "../../lib/automod/rules.ts";
 import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../db/automod.ts";
 import { on } from "../events.ts";
 import { logger } from "../../lib/logger.ts";
-import { applyPunishment, logIncident, recordIncident } from "./execute.ts";
-import { claimNative, claimPunishment, releasePunishment } from "./state.ts";
+import { isMissingDiscordResource } from "../../lib/errors.ts";
+import { enforcePunishment, logIncident, recordIncident } from "./execute.ts";
+import { claimNative } from "./state.ts";
 
 const syncing = new Set<string>();
 const pending = new Map<string, { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; actions: Set<number>; timer: ReturnType<typeof setTimeout> }>();
@@ -47,14 +48,26 @@ function toEditOptions(payload: NativePayload): AutoModerationRuleEditOptions {
   return options;
 }
 
+function errorText(error: unknown): string {
+  if (!error || typeof error !== "object") return String(error);
+  const value = error as { code?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
+  return [value.code, value.message, value.rawError?.code, value.rawError?.message]
+    .filter((part): part is string => typeof part === "string")
+    .join(" ");
+}
+
+const DEFAULT_MENTION_ERROR = "Встроенное правило Discord Mention Spam нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.";
+
 function syncErrorMessage(error: unknown): string {
-  const value = error as { code?: unknown; rawError?: { code?: unknown; message?: unknown }; message?: unknown } | null;
-  const code = typeof value?.code === "string" ? value.code : typeof value?.rawError?.code === "string" ? value.rawError.code : null;
-  if (code === "AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED") {
+  if (isMaxRulesOfTypeError(error)) {
     return "В Discord уже есть максимум правил этого типа. Отключите или удалите лишнее правило в Server Settings → AutoMod.";
   }
   if (error instanceof Error) return error.message;
-  return typeof value?.message === "string" ? value.message : String(error);
+  return errorText(error) || String(error);
+}
+
+function editablePayload(payload: NativePayload, current: AutoModerationRule, botId: string): NativePayload {
+  return current.creatorId === botId ? payload : { ...payload, name: current.name };
 }
 
 function actualPayload(rule: AutoModerationRule): NativePayload {
@@ -104,16 +117,42 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
     for (const rule of rules) {
       try {
         const payload = buildNativePayload(rule, settings, t("blocked", { rule: ruleTitle(rule.kind, lang) }));
-        let current = (rule.externalId ? actual.get(rule.externalId) : undefined)
-          ?? [...actual.values()].find(value => value.name === payload.name && value.creatorId === client.user!.id);
-        if (current && current.creatorId !== client.user!.id) current = undefined;
+        const botId = client.user!.id;
+        let current = rule.externalId ? actual.get(rule.externalId) : undefined;
+        if (current && current.triggerType !== payload.trigger_type) current = undefined;
+        if (current && current.creatorId !== botId && rule.kind !== "mentions") current = undefined;
         if (!current) {
           const sameTrigger = [...actual.values()].filter(value => value.triggerType === payload.trigger_type);
-          const botRule = sameTrigger.find(value => value.creatorId === client.user!.id);
+          const botRule = sameTrigger.find(value => value.creatorId === botId);
           if (botRule) current = botRule;
           else if (!payload.enabled) {
             markNativeSynced(guild.id, rule.kind, null);
             continue;
+          } else if (rule.kind === "mentions") {
+            // Discord's built-in Mention Spam rule is not editable through the API.
+            // Create our own rule first; if Discord rejects the second slot, adopt an editable one.
+            try {
+              const created = await guild.autoModerationRules.create(toOptions(payload));
+              markNativeSynced(guild.id, rule.kind, created.id);
+              continue;
+            } catch (error) {
+              if (!isMaxRulesOfTypeError(error)) throw error;
+              let adopted: AutoModerationRule | null = null;
+              for (const candidate of sameTrigger.filter(value => value.creatorId !== botId)) {
+                try {
+                  adopted = await candidate.edit(toEditOptions({ ...payload, name: candidate.name }));
+                  break;
+                } catch (adoptError) {
+                  if (!isMissingDiscordResource(adoptError)) throw adoptError;
+                }
+              }
+              if (!adopted) {
+                markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR);
+                continue;
+              }
+              markNativeSynced(guild.id, rule.kind, adopted.id);
+              continue;
+            }
           } else if (payload.trigger_type !== NATIVE_TRIGGER.keyword && sameTrigger.length > 0) {
             markNativeSyncError(guild.id, rule.kind, "В Discord уже есть правило этого типа. Отключите или удалите его в Server Settings → AutoMod.");
             continue;
@@ -122,12 +161,13 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
             continue;
           }
         }
-        if (current && sameNativePayload(payload, actualPayload(current))) {
+        const effective = current ? editablePayload(payload, current, botId) : payload;
+        if (current && sameNativePayload(effective, actualPayload(current))) {
           markNativeSynced(guild.id, rule.kind, current.id);
           continue;
         }
         if (current) {
-          const edited = await current.edit(toEditOptions(payload));
+          const edited = await current.edit(toEditOptions(effective));
           markNativeSynced(guild.id, rule.kind, edited.id);
           continue;
         }
@@ -183,11 +223,7 @@ async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): 
   const { client, guild, rule, settings, userId, channelId, messageId, content, keyword, actions } = entry;
   const lang = guildLang(guild.id);
   const reason = trFor(automodTr, lang)("reason", { rule: ruleTitle(rule.kind, lang) });
-  const punishmentKey = `${guild.id}:${userId}:${rule.kind}`;
-  const attemptPunishment = rule.punishment !== "none" && claimPunishment(punishmentKey, 10_000);
-  let result: { action: "none" | "warn" | "timeout" | "kick" | "ban"; punishmentId: number | null; applied: boolean } = { action: "none", punishmentId: null, applied: false };
-  if (attemptPunishment) result = await applyPunishment(client, guild, rule, userId, reason, settings, actions.has(NATIVE_ACTION.timeout));
-  if (attemptPunishment && !result.applied) releasePunishment(punishmentKey);
+  const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, rule, userId, reason, settings, 10_000, actions.has(NATIVE_ACTION.timeout));
   const action = result.applied ? result.action : "none";
   const failed = attemptPunishment && !result.applied;
   recordIncident({

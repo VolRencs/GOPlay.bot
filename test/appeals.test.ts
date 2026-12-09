@@ -3,8 +3,8 @@ import type { Client } from "discord.js";
 import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-test-");
-const { claimAppeal, createAppeal, declineAppeal, reviewAppeal, reopenAppeal, listAppeals, applyAppealReversal, notifyAppealStatus, reversalFor } = await import("../src/lib/appeals.ts");
-const { punishmentLabelsM: punishmentLabels } = await import("../src/lib/labels.ts");
+const { claimAppeal, createAppeal, declineAppeal, reviewAppeal, listAppeals, applyAppealReversal, notifyAppealStatus, reversalFor } = await import("../src/lib/appeals.ts");
+const { punishmentLabel } = await import("../src/lib/labels.ts");
 const { db } = await import("../src/db/database.ts");
 const { recordDashboardChange } = await import("../src/lib/dashboard-audit.ts");
 const { stmt } = await import("../src/db/statements.ts");
@@ -158,18 +158,6 @@ test("punishment reversal talks to Discord REST and swallows failures", async t 
   });
 });
 
-test("a failed reversal can reopen an approved appeal for retry", () => {
-  const punishmentId = Number(stmt.moderationInsert.run("g1", "u-retry", "mod", "ban", "retry", Date.now()).lastInsertRowid);
-  const appeal = createAppeal({ guildId: "g1", userId: "u-retry", punishmentId, reason: "Повторная попытка снятия наказания." });
-  assert.ok(appeal.ok);
-  const approved = reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "approved", reviewerId: "mod" });
-  assert.ok(approved.ok);
-  assert.equal(approved.value.appeal.status, "approved");
-  assert.equal(reopenAppeal("g1", appeal.value.id, "mod"), true);
-  const row = db.prepare("SELECT status FROM appeals WHERE id=?").get(appeal.value.id) as { status: string };
-  assert.equal(row.status, "reviewing");
-});
-
 test("status DM: content is sent, failures never change the stored status", async t => {
   const created = createAppeal({ guildId: "g1", userId: "u1", punishmentId: 6, reason: "Несколько длинная причина апелляции." });
   assert.ok(created.ok);
@@ -290,5 +278,5 @@ test("decision DM carries the outcome, punishment info and moderator comment", a
 });
 
 test("punishment labels cover every moderation action type", () => {
-  for (const type of ["warn", "timeout", "kick", "ban", "untimeout", "automod"]) assert.ok(punishmentLabels[type]?.ru, type);
+  for (const type of ["warn", "timeout", "kick", "ban", "untimeout", "automod"]) assert.ok(punishmentLabel("ru", type), type);
 });

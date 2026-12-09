@@ -21,6 +21,10 @@ export const BUTTON_STYLE_IDS = { primary: 1, secondary: 2, success: 3, danger: 
 export type ButtonStyleName = keyof typeof BUTTON_STYLE_IDS;
 export const buttonStyleId = (name: ButtonStyleName): number => BUTTON_STYLE_IDS[name];
 
+export function clampMusicSeconds(seconds: number): number {
+  return seconds === 0 ? 0 : Math.max(MIN_MUSIC_LEAVE_SECONDS, Math.min(MAX_MUSIC_LEAVE_SECONDS, seconds));
+}
+
 export function clampNumber(value: unknown, fallback: number, min: number, max: number, mode: "exact" | "round" | "integer" = "exact"): number {
   if (value === null || value === undefined || value === "") return fallback;
   const parsed = typeof value === "number" ? value : Number(value);
