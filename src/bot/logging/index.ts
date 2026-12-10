@@ -43,6 +43,10 @@ const channelCache = ttlCacheAsync<string, SendableChannels | null>((channelId) 
   if (!client) return Promise.resolve(null);
   return client.channels.fetch(channelId).then(channel => channel && "isTextBased" in channel && channel.isTextBased() ? channel as SendableChannels : null).catch((error) => {
     if (isMissingDiscordResource(error, "channel")) return null;
+    if (hasDiscordError(error, { status: [401, 403] })) {
+      logger.warn("[LOG] Нет доступа к каналу логов, записи будут отброшены до восстановления прав", channelId, error);
+      return null;
+    }
     logger.warn("[LOG] Канал недоступен (транзиентная ошибка, не кэшируем)", channelId, error);
     throw error;
   });
@@ -70,12 +74,13 @@ const MAX_QUEUE = 1000;
 const RETRY_DELAY = 30_000;
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const DEDUPE_TTL = 5_000;
-const dedupeTypes = new Set<LogType>(["member_ban", "member_kick", "member_timeout", "message_delete", "automod"]);
+const dedupeTypes = new Set<LogType>(["member_ban", "member_kick", "member_timeout", "message_delete", "message_purge", "automod"]);
 const recentLogs = new Map<string, number>();
 
 function isDuplicate(event: LogEvent): boolean {
   if (!dedupeTypes.has(event.type)) return false;
-  const key = `${event.type}:${event.guildId}:${event.targetId ?? ""}:${event.channelId ?? ""}:${event.messageId ?? ""}`;
+  const direction = event.type === "member_timeout" ? `:${event.expiresAt ?? 0}:${event.timeoutSeconds ?? 0}` : "";
+  const key = `${event.type}:${event.guildId}:${event.targetId ?? ""}:${event.channelId ?? ""}:${event.messageId ?? ""}${direction}`;
   const now = Date.now();
   const last = recentLogs.get(key);
   if (last !== undefined && now - last <= DEDUPE_TTL) return true;

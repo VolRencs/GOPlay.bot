@@ -30,8 +30,7 @@ export function registerMusic(client: Client): void {
   setOnMusicChange(refreshPanel);
   setInterval(() => {
     for (const guildId of panels.keys()) {
-      const state = playbackStateOf(guildId);
-      if (state && !state.paused) refreshPanel(guildId);
+      if (playbackStateOf(guildId)) refreshPanel(guildId);
     }
   }, PANEL_PROGRESS_MS).unref();
   setInterval(() => {
@@ -85,7 +84,9 @@ export function registerMusic(client: Client): void {
     for (const row of rows) {
       const guild = client.guilds.cache.get(row.guild_id);
       if (!guild) { stmt.musicSessionDelete.run(row.guild_id); continue; }
-      const channel = await resolveChannel(row.channel_id);
+      let channel;
+      try { channel = await resolveChannel(row.channel_id, true); }
+      catch (error) { logger.warn("[MUSIC] Канал старой панели пока недоступен, оставляю запись", row.guild_id, error); continue; }
       if (channel) {
         await channel.messages.delete(row.message_id).catch(() => null);
         panelsRemoved++;
@@ -150,7 +151,9 @@ async function refreshPanelNow(guildId: string): Promise<void> {
   }
   const channelId = ref?.channelId ?? getSessionTextChannelId(guildId);
   if (!channelId) return;
-  const channel = await resolveChannel(channelId);
+  let channel;
+  try { channel = await resolveChannel(channelId, true); }
+  catch (error) { logger.warn("[MUSIC] Канал панели временно недоступен, повторю позже", guildId, error); return; }
   if (!channel) { forgetPanel(guildId); return; }
   const payload = renderMusicPanel(state, guildLang(guildId));
   if (ref) {

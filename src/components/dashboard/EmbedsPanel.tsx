@@ -60,9 +60,8 @@ export function EmbedsPanel() {
   const draftKey = `goplay-draft-embeds-${guildId}`;
   useSessionDraft(draftKey, Boolean(guildId) && dirty, [form], () => form);
   useSessionDraftRestore(draftKey, d => {
-    const hasContent = asString(d.title) || asString(d.description) || asString(d.name);
     const savedId = typeof d.id === "number" ? d.id : undefined;
-    if (!hasContent && savedId === undefined) return;
+    if (savedId === undefined && !Object.keys(d).length) return;
     setForm({
       ...(savedId !== undefined ? { id: savedId, published: d.published === true } : {}),
       name: asString(d.name), mode: d.mode === "text" ? "text" : "embed", title: asString(d.title), description: asString(d.description),
@@ -82,10 +81,21 @@ export function EmbedsPanel() {
     thumbnail: { url: form.thumbnail },
   };
 
+  const payloadAssets = (savedPayload: EmbedPayload | undefined) => ({
+    image: savedPayload?.image?.url ?? "",
+    thumbnail: savedPayload?.thumbnail?.url ?? "",
+    authorIcon: savedPayload?.author?.iconUrl ?? "",
+  });
+
   function verifySendings() {
     void runVerify(
       () => apiSend<EmbedsGetDto>(guildEndpoint(guildId, "embeds"), { method: "PATCH" }, "Не удалось проверить отправления."),
-      next => { setData(next); return { message: "Список отправлений проверен." }; },
+      next => {
+        setData(next);
+        const current = next.embeds.find(item => item.id === draftRef.current.value.id);
+        if (current) draftRef.current.patch(value => value.id === current.id ? { ...value, published: Boolean(current.messageId) } : value);
+        return { message: "Список отправлений проверен." };
+      },
     );
   }
 
@@ -142,17 +152,33 @@ export function EmbedsPanel() {
     if (thumbnail.file) upload.set("thumbnailFile", thumbnail.file);
     if (authorIcon.file) upload.set("authorFile", authorIcon.file);
     const ok = await run(
-      () => apiSend<{ id?: number }>(guildEndpoint(guildId, "embeds"), { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
+      () => apiSend<{ id?: number; payload?: EmbedPayload }>(guildEndpoint(guildId, "embeds"), { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
       data => {
-        if (stableJson(formRef.current) !== stableJson(requestForm)
-          || image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail || authorIcon.fileRef.current !== requestFiles.author) return undefined;
+        const message = report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
+        if (draftRef.current.value.id !== requestForm.id) return message;
+        const contentChanged = stableJson(formRef.current) !== stableJson(requestForm);
+        const filesChanged = image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail || authorIcon.fileRef.current !== requestFiles.author;
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
-        const next = { ...requestForm, ...(savedId ? { id: savedId } : {}) };
-        if (draftRef.current.value === requestForm) draftRef.current.commit(next);
-        else draftRef.current.markSaved(next);
-        image.clear(); thumbnail.clear(); authorIcon.clear();
-        clearSessionDraft(draftKey);
-        return report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
+        const assets = payloadAssets(data.payload);
+        const next = { ...requestForm, ...(savedId ? { id: savedId } : {}), ...(action === "update" ? { published: true } : {}), ...assets };
+        if (!contentChanged && !filesChanged) {
+          draftRef.current.commit(next);
+        } else {
+          draftRef.current.markSaved(next);
+          draftRef.current.setValue(current => {
+            const patch: Partial<EmbedForm> = savedId && current.id === undefined ? { id: savedId } : {};
+            if (action === "update") patch.published = true;
+            if (current.image === requestForm.image && image.fileRef.current === requestFiles.image) patch.image = assets.image;
+            if (current.thumbnail === requestForm.thumbnail && thumbnail.fileRef.current === requestFiles.thumbnail) patch.thumbnail = assets.thumbnail;
+            if (current.authorIcon === requestForm.authorIcon && authorIcon.fileRef.current === requestFiles.author) patch.authorIcon = assets.authorIcon;
+            return Object.keys(patch).length ? { ...current, ...patch } : current;
+          });
+        }
+        if (image.fileRef.current === requestFiles.image) image.clear();
+        if (thumbnail.fileRef.current === requestFiles.thumbnail) thumbnail.clear();
+        if (authorIcon.fileRef.current === requestFiles.author) authorIcon.clear();
+        if (!contentChanged && !filesChanged) clearSessionDraft(draftKey);
+        return message;
       },
       reload,
     );
@@ -165,8 +191,11 @@ export function EmbedsPanel() {
     const targetChannel = channel || item.channelId;
     if (!targetChannel) return onError("Выберите канал для первого отправления шаблона.");
     await run(
-      () => apiJson<unknown>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
-      () => ({ message: "Шаблон отправлен." }),
+      () => apiJson<{ messageId?: string }>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
+      () => {
+        draftRef.current.patch(value => value.id === item.id ? { ...value, published: true, image: item.payload.image?.url ?? value.image, thumbnail: item.payload.thumbnail?.url ?? value.thumbnail, authorIcon: item.payload.author?.iconUrl ?? value.authorIcon } : value);
+        return { message: "Шаблон отправлен." };
+      },
       reload,
     );
   }
@@ -174,10 +203,10 @@ export function EmbedsPanel() {
   async function remove(item: EmbedDto) {
     if (!(await confirmAction(`Удалить «${item.name}» из Discord и списка шаблонов?`, "Удалить"))) return;
     await run(
-      () => apiSend<unknown>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
-      () => {
+      () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
+      data => {
         if (draftRef.current.value.id === item.id) void reset(true);
-        return { message: "Embed-сообщение удалено." };
+        return { message: data.warning ?? "Embed-сообщение удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
       reload,
     );
@@ -186,8 +215,11 @@ export function EmbedsPanel() {
   async function removeSending(s: EmbedSendingDto) {
     if (!(await confirmAction("Удалить это отправленное сообщение из Discord?", "Удалить"))) return;
     await run(
-      () => apiSend<unknown>(guildEndpoint(guildId, `embeds?sendingId=${s.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
-      () => ({ message: "Отправленное сообщение удалено." }),
+      () => apiSend<{ detached?: boolean }>(guildEndpoint(guildId, `embeds?sendingId=${s.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
+      data => {
+        if (data.detached) draftRef.current.patch(value => value.id === s.embedId ? { ...value, published: false } : value);
+        return { message: "Отправленное сообщение удалено." };
+      },
       reload,
     );
   }
@@ -215,7 +247,7 @@ export function EmbedsPanel() {
       </article>
 
       <Workbench list={<>
-        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" onClick={() => void reset()}>Новый</button>}/>
+        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новый</button>}/>
         {items.length ? items.map(item => {
           const count = sendings.filter(sending => sending.embedId === item.id).length;
           return (

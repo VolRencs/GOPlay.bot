@@ -21,6 +21,7 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
     if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
     const has = fresh.roles.cache.has(roleId);
     const action = panel.role_mode === "add" ? "add" : panel.role_mode === "remove" ? "remove" : has ? "remove" : "add";
+    if ((action === "add" && has) || (action === "remove" && !has)) return { text: "", notify: false };
     if (action === "add" && !has && panel.role_limit > 0) {
       if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(guildLang(guildId), "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
     }

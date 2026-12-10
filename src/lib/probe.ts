@@ -1,5 +1,6 @@
 /** Caches a boolean probe and retries it after a failure cooldown. */
-export function memoProbe(probe: () => Promise<boolean>, retryMs = 60_000): () => Promise<boolean> {
+export function memoProbe(probe: () => Promise<boolean>): () => Promise<boolean> {
+  const retryMs = 60_000;
   let cached: Promise<boolean> | null = null;
   let retryAt = 0;
   return () => {

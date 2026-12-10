@@ -44,7 +44,7 @@ test("a deleted guild is evicted without blocking live metrics", () => {
 
 test("a cleanup marker drops pending metrics only for metric targets", () => {
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM guild_daily_metrics WHERE guild_id='g1'").get() as { n: number }).n;
-  const mark = (target: string, updatedAt: number) => db.prepare("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id) DO UPDATE SET target=excluded.target,updated_at=excluded.updated_at")
+  const mark = (target: string, updatedAt: number) => db.prepare("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id,target) DO UPDATE SET updated_at=excluded.updated_at")
     .run("g1", target, updatedAt);
   db.prepare("DELETE FROM guild_daily_metrics WHERE guild_id='g1'").run();
   mark("levels", Date.now() + 1_000);

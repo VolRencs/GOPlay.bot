@@ -9,6 +9,7 @@ import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { runCleanupTarget } from "#lib/server-cleanup.ts";
 import { cleanupUnusedUploads, eventUploadsDir } from "#lib/uploads.ts";
+import { applyEventRole, eventParticipants } from "#lib/events/store.ts";
 
 const targetKeys = cleanupTargetsM.map(target => target.key);
 const targetLabel = (target: CleanupTarget) => cleanupTargetsM.find(t => t.key === target)!.label.ru;
@@ -20,13 +21,19 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
 
   // The audit row and marker are written in the cleanup transaction so the bot
   // can drop only the pending buffers affected by this target.
-  const { removed, events } = withTransaction(() => {
+  const { removed, events, roleCleanup } = withTransaction(() => {
     const events = target === "events" ? stmt.eventList.all(guildId) : [];
+    const roleCleanup = target === "events"
+      ? events.flatMap(event => event.event_role_id
+        ? eventParticipants(event.id).map(participant => ({ userId: participant.user_id, roleId: event.event_role_id! }))
+        : [])
+      : [];
     const removed = runCleanupTarget(guildId, target);
     stmt.cleanupMarkerSet.run(guildId, target, Date.now());
     recordDashboardChange(guildId, user, AUDIT_SECTION.cleanup, `Очищено: ${targetLabel(target)}${target !== "audit" ? ` (${removed} записей)` : ""}`, true);
-    return { removed, events };
+    return { removed, events, roleCleanup };
   });
+  for (const item of roleCleanup) void applyEventRole(guildId, item.userId, item.roleId, false);
   let failedMessages = 0;
   let failedFiles = 0;
   if (target === "events") {

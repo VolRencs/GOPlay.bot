@@ -9,7 +9,8 @@ const dateTime = new Intl.DateTimeFormat("ru-RU", {
 const number = new Intl.NumberFormat("ru-RU");
 const day = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-export const formatTime = (timestamp: number): string => dateTime.format(timestamp);
+export const formatTime = (timestamp: number): string =>
+  Number.isFinite(timestamp) && Math.abs(timestamp) <= 8_640_000_000_000_000 ? dateTime.format(timestamp) : "—";
 
 export const isoDay = (at = Date.now()): string => new Date(at).toISOString().slice(0, 10);
 
@@ -31,8 +32,8 @@ export function parsePagination(searchParams: URLSearchParams, options: { defaul
 export const formatLeaveAfter = (seconds: number): string =>
   seconds === 0 ? "выключен" : seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} с`;
 
-export const guildIconUrl = (guildId: string, icon: string | null | undefined, size = 128): string | null =>
-  icon ? `https://cdn.discordapp.com/icons/${guildId}/${icon}.png?size=${size}` : null;
+export const guildIconUrl = (guildId: string, icon: string | null | undefined): string | null =>
+  icon ? `https://cdn.discordapp.com/icons/${guildId}/${icon}.png?size=128` : null;
 
 export const channelRef = (id: string): string => `<#${id}>`;
 export const roleRef = (id: string): string => `<@&${id}>`;

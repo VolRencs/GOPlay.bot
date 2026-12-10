@@ -87,6 +87,12 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseAutoroleInput({ enabled: true, roleId: "123456789012345" }).ok, true);
   assert.equal(parseAutoroleInput({ enabled: true, roleId: "bad" }).ok, false);
   assert.equal(parseMusicInput({ ...musicDefaults }, musicDefaults).ok, true);
+  const partialMusic = parseMusicInput({ playlistsEnabled: false }, { ...musicDefaults, commandChannelId: "123456789012345", voiceChannelIds: ["123456789012346"], allowedRoleIds: ["123456789012347"], leaveAfterSeconds: 900 });
+  assert.ok(partialMusic.ok);
+  assert.equal(partialMusic.value.commandChannelId, "123456789012345", "частичный PUT не сбрасывает канал");
+  assert.deepEqual(partialMusic.value.voiceChannelIds, ["123456789012346"], "частичный PUT не сбрасывает каналы");
+  assert.deepEqual(partialMusic.value.allowedRoleIds, ["123456789012347"], "частичный PUT не сбрасывает роли");
+  assert.equal(partialMusic.value.leaveAfterSeconds, 900, "частичный PUT не сбрасывает таймаут");
   assert.equal(parseMusicInput({ ...musicDefaults, voiceChannelIds: ["123456789012345", "123456789012345"] }, musicDefaults).ok, false);
   assert.equal(parseLevelsInput({ settings: levelDefaultsDto, rewards: [] }).ok, true);
   assert.equal(parseLevelsInput({ settings: { ...levelDefaultsDto, xpPerMessage: -1 }, rewards: [] }).ok, false);

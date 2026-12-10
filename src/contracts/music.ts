@@ -58,8 +58,8 @@ export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<M
   const value = body as Partial<MusicDto> | null;
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректное тело запроса.") };
 
-  const ids = value.voiceChannelIds ?? [];
-  const roles = value.allowedRoleIds ?? [];
+  const ids = value.voiceChannelIds ?? current.voiceChannelIds;
+  const roles = value.allowedRoleIds ?? current.allowedRoleIds;
   if (!Array.isArray(ids) || !Array.isArray(roles)) return { ok: false, response: jsonError("Некорректный список каналов или ролей.") };
   if (!ids.every(id => isSnowflake(id)) || !roles.every(role => isSnowflake(role))) return { ok: false, response: jsonError("Некорректный ID канала или роли.") };
   if (ids.length > 50 || roles.length > 50) return { ok: false, response: jsonError("Слишком много каналов или ролей: максимум 50.") };
@@ -70,12 +70,13 @@ export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<M
   const playlistsEnabled = value.playlistsEnabled === undefined ? current.playlistsEnabled : value.playlistsEnabled;
   if (typeof playlistsEnabled !== "boolean") return { ok: false, response: jsonError("Некорректная настройка плейлистов.") };
 
-  const secondsRaw = Number(value.leaveAfterSeconds ?? DEFAULT_MUSIC_LEAVE_SECONDS);
+  const secondsRaw = Number(value.leaveAfterSeconds ?? current.leaveAfterSeconds ?? DEFAULT_MUSIC_LEAVE_SECONDS);
   if (!Number.isInteger(secondsRaw)) return { ok: false, response: jsonError("Некорректный таймаут.") };
   const leaveAfterSeconds = clampMusicSeconds(secondsRaw);
 
-  if (!isValidCommandChannel(value.commandChannelId ?? null)) return { ok: false, response: jsonError("Некорректный ID канала.") };
-  const commandChannelId = value.commandChannelId ? value.commandChannelId : null;
+  const rawCommandChannel = value.commandChannelId === undefined ? current.commandChannelId : value.commandChannelId;
+  if (!isValidCommandChannel(rawCommandChannel ?? null)) return { ok: false, response: jsonError("Некорректный ID канала.") };
+  const commandChannelId = rawCommandChannel ? rawCommandChannel : null;
 
   return {
     ok: true,

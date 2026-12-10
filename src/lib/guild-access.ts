@@ -4,7 +4,7 @@ import { auth } from "./auth.ts";
 import { read, type ReadStatement } from "../db/typed.ts";
 import { logger } from "./logger.ts";
 import { createLimiter, ttlCacheAsync } from "./cache.ts";
-import { BOT_TOKEN_ERROR, DAY_MS } from "./constants.ts";
+import { BOT_TOKEN_ERROR } from "./constants.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
 import { jsonError } from "./json.ts";
 
@@ -87,13 +87,25 @@ export function canManageGuild(guild: DiscordGuild) {
 export type DashboardGuild = { id: string; name: string; icon: string | null };
 
 const configuredGuildsStmt = read<{ id: string }>("SELECT id FROM guilds WHERE id IN (SELECT value FROM json_each(?))");
+const botGuildsCache = ttlCacheAsync<string, Set<string>>(async () => {
+  const response = await discordFetch("/users/@me/guilds");
+  if (!response.ok) throw new Error(`Discord bot guilds request failed (${response.status})`);
+  const rows = await response.json() as { id?: unknown }[];
+  return new Set(rows.flatMap(row => typeof row.id === "string" ? [row.id] : []));
+}, 60_000);
 
 export async function configuredGuilds(requestHeaders: Headers, accountId?: string): Promise<DashboardGuild[]> {
   const allowed = (await discordGuilds(requestHeaders, accountId)).filter(canManageGuild);
   if (!allowed.length) return [];
-  const ids = allowed.map(guild => guild.id);
+  let visible = allowed;
+  try {
+    const botGuilds = await botGuildsCache.get("bot");
+    visible = allowed.filter(guild => botGuilds.has(guild.id));
+  } catch {  }
+  if (!visible.length) return [];
+  const ids = visible.map(guild => guild.id);
   const configured = new Set(configuredGuildsStmt.all(JSON.stringify(ids)).map(row => row.id));
-  return allowed.filter(guild => configured.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon }));
+  return visible.filter(guild => configured.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon }));
 }
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSession>>>["user"];
@@ -223,7 +235,7 @@ type DiscordAccount = NonNullable<ReturnType<typeof discordAccountOf>>;
 type AuthorizeResult = { ok: true; user: SessionUser; discordAccount: DiscordAccount } | { ok: false; error: string; status: number };
 const authorizePending = new Map<string, Promise<AuthorizeResult>>();
 
-export async function authorize(guildId: string): Promise<AuthorizeResult> {
+async function authorize(guildId: string): Promise<AuthorizeResult> {
   const gate = await requireUser();
   if (!gate.ok) return gate;
   const key = `${gate.user.id}:${guildId}`;
@@ -332,7 +344,7 @@ const memberNameCache = ttlCacheAsync<string, string | null>(async key => {
   if (!response.ok) throw new Error(`Discord member request failed (${response.status})`);
   const member = await response.json() as { nick?: string | null; user?: { username?: string; global_name?: string | null } };
   return member.user ? member.nick ?? member.user.global_name ?? member.user.username ?? userId : null;
-}, DAY_MS);
+}, 5 * 60_000);
 const memberNameLimiter = createLimiter(5);
 
 export async function guildMemberNamesFor(guildId: string, ids: readonly string[]): Promise<Map<string, string>> {

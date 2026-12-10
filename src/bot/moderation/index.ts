@@ -4,6 +4,7 @@ import { withTransaction } from "../../db/database.ts";
 import { hasRecentPunishment } from "../../db/automod.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
+import { isMissingDiscordResource } from "../../lib/errors.ts";
 import { addMetric } from "../metrics.ts";
 import { time } from "../../lib/perf.ts";
 import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
@@ -14,7 +15,17 @@ import { DAY_MS } from "../../lib/constants.ts";
 import { guildTr } from "../../lib/i18n/bot.ts";
 import { trModeration } from "../../lib/i18n/bot/moderation.ts";
 import type { LogType } from "../../lib/logging/registry.ts";
-function canTarget(actor: GuildMember, target: GuildMember) { return actor.id !== target.id && actor.roles.highest.position > target.roles.highest.position && target.manageable; }
+function canTarget(actor: GuildMember, target: GuildMember) {
+  const above = actor.guild.ownerId === actor.id || actor.roles.highest.position > target.roles.highest.position;
+  return actor.id !== target.id && above && target.manageable;
+}
+async function fetchModerationTarget(guild: Guild, userId: string): Promise<GuildMember | null> {
+  try { return await guild.members.fetch(userId); }
+  catch (error) {
+    if (isMissingDiscordResource(error, "member")) return null;
+    throw error;
+  }
+}
 type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string };
 function recordPunishment(input: PunishmentInput): number | null {
   try {
@@ -35,7 +46,8 @@ export function recordPunishmentAndOffer(client: Client, input: PunishmentInput)
   const punishmentId = recordPunishment(input);
   if (punishmentId !== null) offerAppealFor(client, input, punishmentId);
 }
-export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentInput, withinMs = 10_000): { id: number; created: boolean } | null {
+export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentInput): { id: number; created: boolean } | null {
+  const withinMs = 10_000;
   try {
     const existing = hasRecentPunishment(input.guildId, input.userId, input.type, Date.now() - withinMs);
     if (existing !== null) return { id: existing, created: false };
@@ -86,7 +98,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     const logType = spec.logType;
     const timeoutMinutes = command === "timeout" ? Math.max(1, i.options.getInteger("minutes") ?? 10) : 0;
     try {
-      const target = await i.guild.members.fetch(user.id).catch(() => null);
+      const target = await fetchModerationTarget(i.guild, user.id);
       if (command === "ban") {
         if (target) {
           if (!canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
@@ -129,7 +141,7 @@ async function clearWarnsCommand(i: ChatInputCommandInteraction) {
   if (!user && !all) return i.editReply({ content: t("clearwarnNeedTarget") });
   if (user && all) return i.editReply({ content: t("clearwarnExclusive") });
   if (user) {
-    const target = await i.guild!.members.fetch(user.id).catch(() => null);
+    const target = await fetchModerationTarget(i.guild!, user.id);
     if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
   }
   const removed = clearWarns(i.guildId!, user?.id ?? null);
@@ -197,7 +209,7 @@ async function purgeMessages(guild: Guild, userId: string, cutoff: number): Prom
   let deleted = 0;
   const channels = ([...guild.channels.cache.values()].filter(
     channel => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement || channel.isThread(),
-  ) as (TextChannel | NewsChannel | ThreadChannel)[]).slice(0, 25);
+  ) as (TextChannel | NewsChannel | ThreadChannel)[]);
   const CONCURRENCY = 5;
   for (let i = 0; i < channels.length; i += CONCURRENCY) {
     const chunk = channels.slice(i, i + CONCURRENCY);
@@ -212,7 +224,10 @@ async function purgeMessages(guild: Guild, userId: string, cutoff: number): Prom
           before = oldest.id;
           const targets = batch.filter(message => message.author.id === userId && message.createdTimestamp >= cutoff);
           if (targets.size > 0) {
-            const removed = await channel.bulkDelete(targets, true).catch(() => null);
+            const removed = await channel.bulkDelete(targets, true).catch((error: unknown) => {
+              logger.warn("[PURGE] Не удалось удалить сообщения", guild.id, channel.id, error);
+              return null;
+            });
             deletedInChannel += removed?.size ?? 0;
           }
           if (oldest.createdTimestamp < cutoff) break;

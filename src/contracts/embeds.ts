@@ -83,7 +83,8 @@ export function embedCharacterCount(content: EmbedContent): number {
 }
 
 // Keeps the last `preserve` fields (generated event fields) and drops user fields first.
-export function fitEmbed(content: EmbedContent, preserve = 0, limit = EMBED_LIMITS.total): EmbedContent {
+export function fitEmbed(content: EmbedContent, preserve = 0): EmbedContent {
+  const limit = EMBED_LIMITS.total;
   const fields = [...(content.fields ?? [])];
   while (fields.length > preserve && embedCharacterCount({ ...content, fields }) > limit) {
     fields.splice(fields.length - preserve - 1, 1);

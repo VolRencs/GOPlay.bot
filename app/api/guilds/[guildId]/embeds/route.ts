@@ -71,7 +71,10 @@ async function verifySendings(guildId: string): Promise<EmbedsGetDto> {
     }
     if (stale.length > 0) {
       withTransaction(() => {
-        for (const sending of stale) stmt.embedDetach.run(Date.now(), guildId, sending.channel_id, sending.message_id);
+        for (const sending of stale) {
+          stmt.embedDetach.run(Date.now(), guildId, sending.channel_id, sending.message_id);
+          stmt.panelDelete.run(guildId, sending.channel_id, sending.message_id);
+        }
         deleteEmbedSendings(guildId, stale.map(sending => sending.id));
       });
       const staleIds = new Set(stale.map(sending => sending.id));
@@ -137,7 +140,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     after(() => cleanupUnusedDraftImages(guildId));
     await persistAssets();
     const saved=JSON.stringify(payload), result=data.id
-      ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,Date.now(),data.id,guildId)
+      ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,data.channelId||null,data.channelId||null,Date.now(),data.id,guildId)
       : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
     if (data.id && result.changes === 0) return jsonError("Шаблон не найден.", 404);
     if(before) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}»: `,
@@ -145,7 +148,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
       {"Название":data.name.trim(),"Режим":mode==="text"?"текст":"embed",...payloadDisplay(saved)},
       {"Поля":"изменены"});
     else recordDashboardChange(guildId,user,AUDIT_SECTION.embeds,`Создан шаблон «${data.name.trim()}» (${mode === "text" ? "текст" : "embed"})`);
-    return NextResponse.json({ok:true,id:data.id??Number(result.lastInsertRowid)});
+    return NextResponse.json({ok:true,id:data.id??Number(result.lastInsertRowid),payload});
   }
   const current=data.id?embedsQueries.byId.get(data.id,guildId):undefined;
   if(data.id&&!current)return jsonError("Шаблон не найден.",404);
@@ -163,19 +166,24 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const messageId = message.id;
   await persistAssets();
   const persisted=JSON.stringify(payload);
-  withTransaction(() => {
-    const result=data.id
-      ? embedsQueries.publishUpdate.run(data.name.trim(),persisted,channelId,messageId,mode,Date.now(),data.id,guildId)
-      : embedsQueries.publishInsert.run(guildId,data.name.trim(),persisted,channelId,messageId,mode,Date.now());
-    if(!data.updateMessage){const embedId=data.id??Number(result.lastInsertRowid);embedsQueries.sendingInsert.run(guildId,embedId,channelId,messageId,Date.now());}
-  });
+  try {
+    withTransaction(() => {
+      const result=data.id
+        ? embedsQueries.publishUpdate.run(data.name.trim(),persisted,channelId,messageId,mode,Date.now(),data.id,guildId)
+        : embedsQueries.publishInsert.run(guildId,data.name.trim(),persisted,channelId,messageId,mode,Date.now());
+      if(!data.updateMessage){const embedId=data.id??Number(result.lastInsertRowid);embedsQueries.sendingInsert.run(guildId,embedId,channelId,messageId,Date.now());}
+    });
+  } catch (error) {
+    if (!data.updateMessage) await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);
+    throw error;
+  }
   after(() => cleanupUnusedDraftImages(guildId));
   if(current) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}» ${data.updateMessage ? "обновлён" : "отправлен заново"}: `,
     {"Название":current.name,"Режим":current.mode==="text"?"текст":"embed","Канал":current.channel_id?channelRef(current.channel_id):null,...payloadDisplay(current.payload_json)},
     {"Название":data.name.trim(),"Режим":mode==="text"?"текст":"embed","Канал":channelRef(channelId),...payloadDisplay(persisted)},
     {"Поля":"изменены"});
   else recordDashboardChange(guildId,user,AUDIT_SECTION.embeds,`Опубликован шаблон «${data.name.trim()}» в канале ${channelRef(channelId)}`);
-  return NextResponse.json({ok:true,messageId});
+  return NextResponse.json({ok:true,messageId,payload});
 });
 
 export const DELETE = guildRoute(async (request, { guildId, user }) => {
@@ -186,9 +194,14 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     const tokenError = requireBotToken();
     if (tokenError) return tokenError;
     if (!(await deleteDiscordMessage(sending.channel_id, sending.message_id))) return jsonError("Не удалось удалить сообщение в Discord.", 502);
-    embedsQueries.sendingDelete.run(sendingId, guildId);
+    const detached = withTransaction(() => {
+      const changed = Number(stmt.embedDetach.run(Date.now(), guildId, sending.channel_id, sending.message_id).changes);
+      stmt.panelDelete.run(guildId, sending.channel_id, sending.message_id);
+      embedsQueries.sendingDelete.run(sendingId, guildId);
+      return changed > 0;
+    });
     recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалено отправленное сообщение embed в канале ${channelRef(sending.channel_id)}`);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, detached });
   }
   if(!Number.isInteger(id)||id<1)return jsonError("Некорректный идентификатор сообщения.");
   const item=embedsQueries.byId.get(id,guildId);

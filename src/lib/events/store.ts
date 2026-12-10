@@ -30,6 +30,10 @@ export function getEventInGuild(guildId: string, id: string): EventRow | undefin
   return stmt.eventGetInGuild.get(id, guildId);
 }
 
+export function eventsByChannel(guildId: string, channelId: string): { id: string; event_role_id: string | null }[] {
+  return stmt.eventsByChannel.all(guildId, channelId);
+}
+
 export function eventParticipants(eventId: string): ParticipantRow[] {
   return stmt.participantsOf.all(eventId);
 }
@@ -38,11 +42,11 @@ export function guildNameFor(guildId: string): string | null {
   return stmt.guildName.get(guildId)?.name ?? null;
 }
 
-export function joinEvent(eventId: string, userId: string, guildId?: string): JoinResult {
-  const lang = guildLang(guildId ?? "");
+export function joinEvent(eventId: string, userId: string, guildId: string): JoinResult {
+  const lang = guildLang(guildId);
   return withTransaction(() => {
     const event = stmt.eventGet.get(eventId);
-    if (!event || (guildId !== undefined && event.guild_id !== guildId)) return { ok: false, error: eventsTr(lang, "notFound") };
+    if (!event || event.guild_id !== guildId) return { ok: false, error: eventsTr(lang, "notFound") };
     if (event.status !== "scheduled") return { ok: false, error: eventsTr(lang, event.status === "live" ? "evAlreadyLive" : "evRegClosed") };
     if (!event.registration_enabled) return { ok: false, error: eventsTr(lang, "evRegDisabled") };
     const existing = stmt.participantGet.get(eventId, userId);
@@ -60,11 +64,11 @@ export function joinEvent(eventId: string, userId: string, guildId?: string): Jo
   });
 }
 
-export function leaveEvent(eventId: string, userId: string, guildId?: string): LeaveResult {
-  const lang = guildLang(guildId ?? "");
+export function leaveEvent(eventId: string, userId: string, guildId: string): LeaveResult {
+  const lang = guildLang(guildId);
   return withTransaction(() => {
     const event = stmt.eventGet.get(eventId);
-    if (!event || (guildId !== undefined && event.guild_id !== guildId)) return { ok: false, error: eventsTr(lang, "notFound") };
+    if (!event || event.guild_id !== guildId) return { ok: false, error: eventsTr(lang, "notFound") };
     if (event.status !== "scheduled" && event.status !== "live") return { ok: false, error: eventsTr(lang, "evRegClosed") };
     const row = stmt.participantGet.get(eventId, userId);
     if (!row) return { ok: true, action: "not_registered", promotedUserId: null, counts: eventCounts(eventId) };
@@ -146,6 +150,22 @@ export function eventsWithMessage(): EventRow[] {
   return stmt.eventsWithMessage.all();
 }
 
+function ensureNextOccurrence(event: EventRow, now: number): EventRow | null {
+  const recurrence = parseEventRecurrence(event.recurrence_json);
+  if (recurrence.freq === "none") return null;
+  const seriesId = event.series_id ?? event.id;
+  if (stmt.eventNextInSeries.get(seriesId)) return null;
+  const step = intervalDays(recurrence) * DAY_MS;
+  let nextScheduledAt = event.scheduled_at + step;
+  while (nextScheduledAt <= now) nextScheduledAt += step;
+  const id = crypto.randomUUID();
+  const at = Date.now();
+  stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextScheduledAt, event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);
+  const follower = stmt.eventGet.get(id)!;
+  recomputeReminders(follower);
+  return follower;
+}
+
 export function transitionDueEvents(now: number, guildAllowed?: (guildId: string) => boolean): { changed: EventRow[]; created: EventRow[] } {
   const changed: EventRow[] = [];
   const created: EventRow[] = [];
@@ -156,19 +176,8 @@ export function transitionDueEvents(now: number, guildAllowed?: (guildId: string
       if (Number(result.changes) === 0) continue;
       const updated: EventRow = { ...event, status: "live", started_at: event.started_at ?? now, updated_at: now };
       changed.push(updated);
-      const recurrence = parseEventRecurrence(event.recurrence_json);
-      if (recurrence.freq === "none") continue;
-      const seriesId = event.series_id ?? event.id;
-      if (stmt.eventNextInSeries.get(seriesId)) continue;
-      const step = intervalDays(recurrence) * DAY_MS;
-      let nextScheduledAt = event.scheduled_at + step;
-      while (nextScheduledAt <= now) nextScheduledAt += step;
-      const id = crypto.randomUUID();
-      const at = Date.now();
-      stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextScheduledAt, event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);
-      const follower = stmt.eventGet.get(id)!;
-      recomputeReminders(follower);
-      created.push(follower);
+      const follower = ensureNextOccurrence(updated, now);
+      if (follower) created.push(follower);
     }
   });
   return { changed, created };
@@ -190,6 +199,7 @@ export function insertEvent(guildId: string, input: EventInputDto): EventRow {
     stmt.eventInsert.run(id, guildId, input.channelId, input.messageId, seriesId, JSON.stringify(input.embed), JSON.stringify(input.buttons), input.scheduledAt, input.maxParticipants, input.registrationEnabled ? 1 : 0, input.waitlistEnabled ? 1 : 0, input.status, input.eventRoleId, JSON.stringify(input.reminders), JSON.stringify(input.recurrence), now, now, startedAt, null, null, null);
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
+    if (row.status === "live") ensureNextOccurrence(row, now);
     return row;
   });
 }
@@ -218,6 +228,7 @@ export function updateEvent(guildId: string, id: string, input: EventInputDto): 
     stmt.eventUpdate.run(input.channelId, input.messageId, JSON.stringify(input.embed), JSON.stringify(input.buttons), input.scheduledAt, input.maxParticipants, input.registrationEnabled ? 1 : 0, input.waitlistEnabled ? 1 : 0, input.status, input.eventRoleId, JSON.stringify(input.reminders), JSON.stringify(input.recurrence), now, startedAt, completedAt, cancelledAt, statsJson, id, guildId);
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
+    if (row.status === "live") ensureNextOccurrence(row, now);
     return row;
   });
 }
@@ -316,7 +327,7 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   const channelId = typeof input.channelId === "string" ? input.channelId : "";
   if (!isSnowflake(channelId)) return { error: "Выберите канал для события." };
   const scheduledAt = Number(input.scheduledAt);
-  if (!Number.isInteger(scheduledAt) || scheduledAt <= 0) return { error: "Укажите дату и время события." };
+  if (!Number.isSafeInteger(scheduledAt) || scheduledAt <= 0 || scheduledAt > 8_640_000_000_000_000) return { error: "Укажите дату и время события." };
   const status: EventStatus | undefined = input.status === undefined ? "scheduled" : eventStatuses.find(value => value === input.status);
   if (!status) return { error: "Некорректный статус события." };
   const maxParticipants = clampNumber(input.maxParticipants, 0, 0, MAX_PARTICIPANTS_LIMIT, "integer");

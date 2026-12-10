@@ -233,7 +233,7 @@ async function holdResolveSlot<T>(work: Promise<T>): Promise<void> {
 type ResolveRun = { meta: ResolveResult | null; error: BackendFailure | null };
 const RESOLVE_TIMEOUT: ResolveRun = { meta: null, error: { ok: false, code: "TIMEOUT", message: "resolve timed out" } };
 
-function runResolve(query: string, playlistLimit = MAX_PLAYLIST): Promise<ResolveRun> {
+function runResolve(query: string, playlistLimit: number): Promise<ResolveRun> {
   return withResolveSlot(async () => {
     const work = runResolveOnce(query, playlistLimit);
     const result = await withTimeout(work, RESOLVE_TIMEOUT_MS);

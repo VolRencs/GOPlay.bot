@@ -50,7 +50,8 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
     points = days.map(day => ({ label: formatDay(day), messages: byDay.get(day)?.messages ?? 0 }));
   }
 
-  const moderation = statsQueries.moderation.all(guildId, nowMs - windowDays * DAY_MS).map(row => ({ type: row.type, label: moderationCountLabel(lang, row.type), count: row.count }));
+  const moderationCutoff = period === "24h" ? nowMs - DAY_MS : Date.parse(`${cutoff}T00:00:00Z`);
+  const moderation = statsQueries.moderation.all(guildId, moderationCutoff).map(row => ({ type: row.type, label: moderationCountLabel(lang, row.type), count: row.count }));
 
   if (period === "24h") {
     totals.messages = points.reduce((sum, point) => sum + point.messages, 0);

@@ -93,9 +93,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     if (!Number.isInteger(value.panelId) || value.panelId < 1) return jsonError("Некорректная панель.");
     beforePanel = rolesQueries.panelGet.get(value.panelId, guildId);
     if (!beforePanel) return jsonError("Панель не найдена", 404);
+    const occupied = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
+    if (occupied && occupied.id !== value.panelId) return jsonError("На этом сообщении уже есть другая панель самовыдачи.", 409);
     panelId = value.panelId;
     beforeRoleIds = stmt.panelOptionEmoji.all(panelId).map(row => row.role_id);
   } else {
+    const existing = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
+    if (existing) return jsonError("На этом сообщении уже есть панель самовыдачи. Откройте её в списке и сохраните изменения.", 409);
     panelId = Number(rolesQueries.insert.run(guildId, embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now()).lastInsertRowid);
     created = true;
   }
@@ -138,7 +142,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   }
   } catch (error) {
     logger.warn("[ROLES] Привязка панели к сообщению не удалась", guildId, error);
-    if (created) rolesQueries.delete.run(panelId, guildId);
+    if (created) {
+      rolesQueries.delete.run(panelId, guildId);
+      try {
+        if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
+        else await patchMessage(embed.channel_id, embed.message_id, []);
+      } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
+    }
     return jsonError("Не удалось привязать элементы к исходному сообщению", 502);
   }
   try {
@@ -146,8 +156,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } catch (error) {
     const concurrent = error instanceof Error && error.message === "panel deleted concurrently";
     logger.warn(concurrent ? "[ROLES] Панель удалена параллельно во время сохранения" : "[ROLES] Не удалось сохранить панель", guildId, error);
-    if (created) rolesQueries.delete.run(panelId, guildId);
-    else void patchMessage(embed.channel_id, embed.message_id, []).catch(() => null);
+    if (created) {
+      rolesQueries.delete.run(panelId, guildId);
+      try {
+        if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
+        else await patchMessage(embed.channel_id, embed.message_id, []);
+      } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
+    } else void patchMessage(embed.channel_id, embed.message_id, []).catch(() => null);
     return concurrent
       ? jsonError("Панель была удалена другим модератором во время сохранения.", 409)
       : jsonError("Не удалось сохранить панель.", 500);

@@ -12,23 +12,27 @@ const statsDeletes = [stmt.cleanupStatsMetrics, stmt.cleanupStatsChannelStats, s
 /** Detects cleanup markers written after process start / the previous flush. */
 export function createCleanupGate(targets: ReadonlySet<string>) {
   const last = new Map<string, number>();
-  const markers = new Map<string, { at: number; target: string }>();
+  const markers = new Map<string, Map<string, number>>();
   const startedAt = Date.now();
+  const key = (guildId: string, target: string) => `${guildId}:${target}`;
   return {
     begin() { markers.clear(); },
     check(guildId: string): boolean {
-      let marker = markers.get(guildId);
-      if (!marker) {
-        const row = stmt.cleanupMarker.get(guildId);
-        marker = { at: Number(row?.updated_at ?? 0), target: row?.target ?? "" };
-        markers.set(guildId, marker);
+      let guildMarkers = markers.get(guildId);
+      if (!guildMarkers) {
+        guildMarkers = new Map(stmt.cleanupMarkers.all(guildId).map(row => [row.target, Number(row.updated_at)]));
+        markers.set(guildId, guildMarkers);
       }
-      const previous = last.get(guildId);
-      const changed = (previous !== undefined && marker.at > previous) || (previous === undefined && marker.at >= startedAt);
-      return changed && targets.has(marker.target);
+      for (const target of targets) {
+        const at = guildMarkers.get(target) ?? 0;
+        const previous = last.get(key(guildId, target));
+        const changed = (previous !== undefined && at > previous) || (previous === undefined && at >= startedAt);
+        if (changed) return true;
+      }
+      return false;
     },
     commit() {
-      for (const [guildId, marker] of markers) last.set(guildId, marker.at);
+      for (const [guildId, guildMarkers] of markers) for (const [target, at] of guildMarkers) last.set(key(guildId, target), at);
       markers.clear();
     },
   };

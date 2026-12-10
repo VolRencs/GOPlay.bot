@@ -11,7 +11,9 @@ export const PUT = settingsPutRoute<LevelsDto>({
   load: guildId => levelsState(guildId),
   parse: body => parseLevelsInput(body),
   validate: async (guildId, value) => {
-    const notify = await validateResources(guildId, { channels: { ids: [value.settings.notifyChannelId], types: CHANNEL_TYPES.text } });
+    const notify = value.settings.notifyMode === "channel"
+      ? await validateResources(guildId, { channels: { ids: [value.settings.notifyChannelId], types: CHANNEL_TYPES.text } })
+      : { ok: true as const };
     if (!notify.ok) return resourceError(notify);
     const ignoredChannels = await validateResources(guildId, { channels: { ids: value.settings.ignoredChannelIds } });
     if (!ignoredChannels.ok) return resourceError(ignoredChannels);

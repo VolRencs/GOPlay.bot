@@ -88,11 +88,11 @@ export function TemporaryChannelsSettings() {
           action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
       </article>
       <Workbench list={<>
-        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" onClick={() => void newPreset()}>Новый</button>}/>
+        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" disabled={saving} onClick={() => void newPreset()}>Новый</button>}/>
         {value.presets.length ? value.presets.map(preset => {
             const active = preset.id === editingId;
             return (
-              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => void editPreset(preset)}>
+              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} disabled={saving} onClick={() => void editPreset(preset)}>
                 <span className="workbench-item-main">
                   <strong>{preset.name || "Без названия"}</strong>
                   <small>{preset.triggerChannelIds.length ? `${channelLabel(preset.triggerChannelIds.length)} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>
@@ -106,7 +106,7 @@ export function TemporaryChannelsSettings() {
             <>
               <div className="workbench-editor-head">
                 <h2>Шаблон «{editing.name || "без названия"}»</h2>
-                <button type="button" className="btn danger small icon-only" onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
+                <button type="button" className="btn danger small icon-only" disabled={saving} onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
               </div>
               <WorkbenchEditorBody>
                   <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>

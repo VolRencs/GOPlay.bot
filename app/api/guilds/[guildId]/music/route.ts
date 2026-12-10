@@ -21,7 +21,7 @@ export const PUT = settingsPutRoute<MusicDto>({
     });
     if (!voice.ok) return resourceError(voice);
     const roles = await validateResources(guildId, {
-      roles: { ids: [...value.allowedRoleIds, ...value.playlistRoleIds] },
+      roles: { ids: [...value.allowedRoleIds, ...(value.playlistsEnabled ? value.playlistRoleIds : [])] },
     });
     return roles.ok ? null : resourceError(roles);
   },

@@ -8,6 +8,13 @@ import type { PanelFail, PanelNotify } from "./types.ts";
 
 type PanelOutcome = { message?: string; tone?: "ok" | "warn" } | void;
 
+let activeSaves = 0;
+export const isSaveActive = (): boolean => activeSaves > 0;
+export function trackSave<T>(promise: Promise<T>): Promise<T> {
+  activeSaves++;
+  return promise.finally(() => { activeSaves--; });
+}
+
 export function useMediaField(savedValue: string) {
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef(file);
@@ -78,18 +85,18 @@ export function usePanelAction(options: { onDone: PanelNotify; onError: PanelFai
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const run = <T,>(request: () => Promise<ApiResult<T>>, done: (data: T) => PanelOutcome, reload?: () => void) =>
-    runAction(async () => {
+    runAction(() => trackSave((async () => {
       const result = await request();
       if (!result.ok) { optionsRef.current.onError(result.error); return false; }
       const outcome = done(result.data);
       if (outcome?.message) optionsRef.current.onDone(outcome.message, outcome.tone);
       reload?.();
       return true;
-    });
+    })()));
   return { busy, run };
 }
 
-export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false, sortArrays = false) {
+export function useConfigDraft<T>(initial: T | (() => T), initiallySaved: boolean, sortArrays = false) {
   const [state, setState] = useState(() => {
     const value = typeof initial === "function" ? (initial as () => T)() : initial;
     return { value, saved: initiallySaved ? value : null as T | null };

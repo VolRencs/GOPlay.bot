@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { apiSend } from "./api.ts";
-import { useApiLoad } from "./hooks.ts";
+import { isSaveActive, useApiLoad } from "./hooks.ts";
 import type { PanelFail, PanelNotify, ResourcesGet } from "./types.ts";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -73,6 +73,7 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
   const savingAll = useRef(false);
   const saveAll = useCallback(async () => {
     if (savingAll.current) return false;
+    if (isSaveActive()) { notify("Дождитесь завершения текущего сохранения.", "warn"); return false; }
     savingAll.current = true;
     try {
       let ok = true;
@@ -93,9 +94,10 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
     }
   }, [bumpChanges, notify]);
   const discardAll = useCallback(() => {
+    if (savingAll.current || isSaveActive()) { notify("Дождитесь завершения текущего сохранения.", "warn"); return; }
     for (const ref of [...changes.current.values()]) ref.current.discard();
     bumpChanges();
-  }, [bumpChanges]);
+  }, [bumpChanges, notify]);
 
   const value = useMemo<DashboardContextValue>(() => ({
     guildId, resources, resourcesError, reloadResources, notify, fail, isDirty, saveAll, discardAll, registerChanges,

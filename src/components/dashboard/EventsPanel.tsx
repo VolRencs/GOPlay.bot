@@ -69,7 +69,7 @@ export function EventsPanel() {
   const draftKey = `goplay-draft-event-${guildId}`;
   useSessionDraft(draftKey, Boolean(guildId) && dirty, [editingId, draft], () => ({ editingId, ...draft }));
   useSessionDraftRestore(draftKey, saved => {
-    if (!asString(saved.title) && !asString(saved.description)) return;
+    if (!Object.keys(saved).some(key => key !== "editingId")) return;
     config.setValue(current => ({
       editingId: asString(saved.editingId) || null,
       draft: {
@@ -161,17 +161,41 @@ export function EventsPanel() {
     if (thumbnail.file) form.set("thumbnailFile", thumbnail.file);
     if (image.file) form.set("imageFile", image.file);
     const ok = await run(
-      () => apiSend<{ warning?: string; id?: string }>(guildEndpoint(guildId, "events"), { method: "POST", body: form }, "Не удалось сохранить событие."),
+      () => apiSend<{ warning?: string; id?: string; image?: string; thumbnail?: string }>(guildEndpoint(guildId, "events"), { method: "POST", body: form }, "Не удалось сохранить событие."),
       data => {
-        if (requestEditingId !== configRef.current.value.editingId || stableJson(requestDraft) !== stableJson(configRef.current.value.draft)
-          || image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail) return undefined;
-        const nextState = { editingId: requestEditingId ?? data.id ?? null, draft: { ...requestDraft, status: statusOverride ?? requestDraft.status } };
-        if (configRef.current.value === request) configRef.current.commit(nextState);
-        else configRef.current.markSaved(nextState);
-        image.clear(); thumbnail.clear();
-        clearSessionDraft(draftKey);
         const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label.ru ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
-        return report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
+        const message = report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
+        const currentValue = configRef.current.value;
+        if (currentValue.editingId !== requestEditingId) return message;
+        const contentChanged = stableJson(currentValue.draft) !== stableJson(requestDraft);
+        const filesChanged = image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail;
+        const nextState = {
+          editingId: requestEditingId ?? data.id ?? null,
+          draft: {
+            ...requestDraft,
+            ...(data.image !== undefined ? { image: data.image } : {}),
+            ...(data.thumbnail !== undefined ? { thumbnail: data.thumbnail } : {}),
+            status: statusOverride ?? requestDraft.status,
+          },
+        };
+        if (!contentChanged && !filesChanged && currentValue === request) {
+          configRef.current.commit(nextState);
+        } else {
+          configRef.current.markSaved(nextState);
+          configRef.current.setValue(current => {
+            if (current.editingId !== requestEditingId) return current;
+            const patch: Partial<EventDraft> = {};
+            if (statusOverride) patch.status = statusOverride;
+            if (current.draft.image === requestDraft.image && image.fileRef.current === requestFiles.image && data.image !== undefined) patch.image = data.image;
+            if (current.draft.thumbnail === requestDraft.thumbnail && thumbnail.fileRef.current === requestFiles.thumbnail && data.thumbnail !== undefined) patch.thumbnail = data.thumbnail;
+            if (requestEditingId === null && data.id) return { editingId: data.id, draft: { ...current.draft, ...patch } };
+            return Object.keys(patch).length ? { ...current, draft: { ...current.draft, ...patch } } : current;
+          });
+        }
+        if (image.fileRef.current === requestFiles.image) image.clear();
+        if (thumbnail.fileRef.current === requestFiles.thumbnail) thumbnail.clear();
+        if (!contentChanged && !filesChanged) clearSessionDraft(draftKey);
+        return message;
       },
       reload,
     );
@@ -223,7 +247,7 @@ export function EventsPanel() {
       </article>
 
       <Workbench list={<>
-        <WorkbenchSideHead label="События" action={<button type="button" className="btn secondary small" onClick={() => void reset()}>Новое</button>}/>
+        <WorkbenchSideHead label="События" action={<button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новое</button>}/>
         {events.length ? events.map(e => {
           const ch = channels.find(c => c.id === e.channelId);
           const meta = eventStatusMeta[e.status];

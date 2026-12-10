@@ -64,7 +64,6 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
   const pending = new Map<K, Promise<V>>();
   const generations = new Map<K, number>();
   const sweptAt = { value: 0 };
-  let epoch = 0;
   return {
     get(key: K): Promise<V> {
       const hit = entries.get(key);
@@ -72,16 +71,17 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
       let request = pending.get(key);
       if (!request) {
         const generation = generations.get(key) ?? 0;
-        const loadEpoch = epoch;
-        request = loader(key).then(value => {
-          if (epoch === loadEpoch && (generations.get(key) ?? 0) === generation) {
+        let created!: Promise<V>;
+        created = loader(key).then(value => {
+          if ((generations.get(key) ?? 0) === generation) {
             entries.set(key, { value, expiresAt: Date.now() + ttlMs });
           }
           return value;
         }).catch(error => {
-          entries.delete(key);
+          if ((generations.get(key) ?? 0) === generation) entries.delete(key);
           throw error;
-        }).finally(() => { pending.delete(key); });
+        }).finally(() => { if (pending.get(key) === created) pending.delete(key); });
+        request = created;
         pending.set(key, request);
         sweepEntries(entries, ttlMs, sweptAt);
       }

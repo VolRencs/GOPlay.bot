@@ -8,7 +8,7 @@ const embed = await import("../src/lib/events/embed.ts");
 const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
 const { parseEventEmbed, parseEventButtons, renderEventEmbed, renderEventButtons, renderableOf } = embed;
 
-await seedGuilds(["g1", "g2"]);
+await seedGuilds(["g1", "g2", "g3"]);
 
 const now = Date.now();
 const baseInput = (): EventInputDto => ({
@@ -38,6 +38,7 @@ test("insertEvent with explicit id is respected (message custom ids need it)", (
 test("clampEventInput validates and normalizes", () => {
   assert.ok("error" in clampEventInput({ ...baseInput(), channelId: "abc" }), "плохой канал");
   assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: 0 }), "нет даты");
+  assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: 1e20 }), "дата за пределами Date");
   assert.ok("error" in clampEventInput({ ...baseInput(), payload: { title: "   " } }), "пустой embed");
   const ok = clampEventInput({ ...baseInput(), maxParticipants: 9999999, reminders: [0, 60, 60, 999999999, -5, 1440], payload: { title: "Киновечер", timestamp: true }, recurrence: { freq: "custom", interval: 42 } });
   assert.ok(!("error" in ok));
@@ -123,6 +124,15 @@ test("reminders: only future ones are scheduled and claims are idempotent", () =
   assert.ok(claimReminder(pendingReminder.id, now), "первый claim проходит");
   assert.equal(claimReminder(pendingReminder.id, now), false, "повторный claim невозможен");
   assert.equal(dueReminders(now + 10_000).filter(r => r.event_id === row.id).length, 0);
+});
+
+test("manual live transition of a recurring event schedules the next occurrence", async () => {
+  const row = insertEvent("g3", { ...baseInput(), recurrence: { freq: "daily", interval: 1 } });
+  const live = updateEvent("g3", row.id, { ...baseInput(), recurrence: { freq: "daily", interval: 1 }, status: "live" })!;
+  assert.equal(live.status, "live");
+  const { db } = await import("../src/db/database.ts");
+  const followers = db.prepare("SELECT id FROM events WHERE series_id=? AND status='scheduled'").all(row.id) as { id: string }[];
+  assert.equal(followers.length, 1, "следующее повторение запланировано");
 });
 
 test("updateEvent completes the event: stats snapshot and reminder cleanup", () => {

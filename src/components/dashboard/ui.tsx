@@ -159,8 +159,16 @@ const writeSessionDraft = (key: string, value: unknown) => {
 
 export function useSessionDraft(key: string, enabled: boolean, deps: readonly unknown[], value: () => unknown): void {
   const write = useEffectEvent(() => { if (enabled) writeSessionDraft(key, value()); });
+  const wasDirty = useRef(false);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      if (wasDirty.current) {
+        wasDirty.current = false;
+        clearSessionDraft(key);
+      }
+      return;
+    }
+    wasDirty.current = true;
     const timer = setTimeout(write, 400);
     return () => clearTimeout(timer);
   }, [key, enabled, ...deps]);
@@ -260,19 +268,25 @@ export function NumberField({ label, hint, value, min, max, onChange }: { label:
     <label>
       {label}
       {hint && <span className="muted"> {hint}</span>}
-      <input type="number" min={min} {...(max !== undefined ? { max } : {})} value={value} onChange={e => { const next = e.currentTarget.valueAsNumber; onChange(Number.isFinite(next) ? Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, next)) : min); }}/>
+      <input type="number" step={1} min={min} {...(max !== undefined ? { max } : {})} value={value} onChange={e => {
+        const next = e.currentTarget.valueAsNumber;
+        const rounded = Number.isFinite(next) ? Math.round(next) : min;
+        onChange(Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, rounded)));
+      }}/>
     </label>
   );
 }
 
 export function CheckList({ items, selected, onChange, channel = false, label }: CheckListProps) {
   const selectedSet = new Set(selected);
+  const itemIds = new Set(items.map(item => item.id));
+  const missing = [...selectedSet].filter(id => !itemIds.has(id));
   const toggle = (id: string) => onChange(
     selectedSet.has(id) ? selected.filter(value => value !== id) : [...selected, id],
   );
   return (
     <div className="choice-list" role="group" aria-label={label}>
-      {items.length ? items.map(item => {
+      {items.map(item => {
         const active = selectedSet.has(item.id);
         return (
           <button
@@ -286,7 +300,20 @@ export function CheckList({ items, selected, onChange, channel = false, label }:
             <span>{channel ? "# " : ""}{item.name}</span>
           </button>
         );
-      }) : <span className="hint">Нет доступных вариантов.</span>}
+      })}
+      {missing.map(id => (
+        <button
+          key={`missing:${id}`}
+          type="button"
+          aria-pressed
+          className="choice-item selected"
+          onClick={() => onChange(selected.filter(value => value !== id))}
+        >
+          <span className="choice-check" aria-hidden="true"><Check size={14} /></span>
+          <span>{channel ? "# " : ""}{id} · удалён{channel ? "ный канал" : "ная роль"}</span>
+        </button>
+      ))}
+      {!items.length && !missing.length && <span className="hint">Нет доступных вариантов.</span>}
     </div>
   );
 }
@@ -339,7 +366,6 @@ function useFloatingPopover(options: {
     };
     const onScrollOrResize = (event: Event) => {
       if (popoverRef.current?.contains(event.target as Node)) return;
-      if (popoverRef.current?.contains(document.activeElement)) return;
       close();
     };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
@@ -439,7 +465,11 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
   const { open, coords, close, openPopover } = useFloatingPopover({ anchorRef: triggerRef, rootRef, popoverRef: listRef, place: placeSelectPopover });
   useEffect(() => {
     if (!open) return;
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.focus());
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      if (!list) return;
+      (list.querySelector<HTMLElement>("[aria-selected='true']") ?? list.querySelector<HTMLElement>(".select-option"))?.focus();
+    });
   }, [open]);
 
   const focusOption = (offset: number | "first" | "last") => {
@@ -470,7 +500,9 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
         onMouseDown={e => { e.preventDefault(); e.stopPropagation(); open ? close() : openPopover(); }}
         onKeyDown={e => {
           if ((e.key === "Enter" || e.key === " ") && !open) { e.preventDefault(); openPopover(); }
-          else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openPopover(); }
+          else if (e.key === "ArrowDown") { e.preventDefault(); if (open) focusOption(1); else openPopover(); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); if (open) focusOption(-1); else openPopover(); }
+          else if (open && e.key === "Escape") { e.preventDefault(); close(); }
         }}
       >
         <span className={selected ? "" : "placeholder"}>{selected?.label ?? placeholder ?? ""}</span>

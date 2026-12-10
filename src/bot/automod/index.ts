@@ -46,7 +46,7 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
 
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
   const guild = message.guild;
-  if (message.author.bot || message.webhookId || message.system) return;
+  if (!message.author || message.author.bot || message.webhookId || message.system) return;
   const member = message.member ?? await guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
   const settings = getAutomodSettings(guild.id);
@@ -63,7 +63,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     if (rule.kind === "flood") {
       if (edited) continue;
       const config = rule.config as { messages: number; duplicates: number; windowSeconds: number; scope: "channel" | "guild"; fuzzy: boolean };
-      const key = windowKey(guild.id, message.author.id, config.scope, message.channelId);
+      const key = windowKey(guild.id, message.author.id, rule.kind, config.scope, message.channelId);
       const entries = recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: features.canonical, amount: 1 }, config.windowSeconds);
       const data = evaluateFlood(rule.config, features, entries);
       if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
@@ -71,7 +71,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     }
     if (rule.kind === "emoji") {
       const config = rule.config as { maxPerMessage: number; maxInWindow: number; windowSeconds: number };
-      const key = windowKey(guild.id, message.author.id, "channel", message.channelId);
+      const key = windowKey(guild.id, message.author.id, rule.kind, "channel", message.channelId);
       const entries = edited ? [] : recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: "", amount: features.emojiCount }, config.windowSeconds);
       const data = evaluateEmoji(rule.config, features, entries);
       if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
@@ -121,7 +121,7 @@ export function registerAutomod(client: Client): void {
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, false)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки сообщения", message.guild?.id, message.id, error));
   });
   on(client, Events.MessageUpdate, "AUTOMOD:EDIT", (oldMessage, message) => {
-    if (!message.inGuild() || message.author.bot) return;
+    if (!message.inGuild() || !message.author || message.author.bot) return;
     if (!oldMessage.partial && oldMessage.content === message.content) return;
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));
   });

@@ -102,8 +102,13 @@ export async function handleMusicCommand(i: Interaction): Promise<boolean> {
         return true;
       }
     }
-    connectToVoice(i.guild!, voiceChannel.id, i.channelId!);
     const room = MAX_QUEUE - queueSizeOf(i.guildId!);
+    if (room <= 0) { await i.editReply(t("queueFull", { max: String(MAX_QUEUE) })); leaveIfIdle(i.guildId); return true; }
+    if (!connectToVoice(i.guild!, voiceChannel.id, i.channelId!)) {
+      await i.editReply(t("genericError"));
+      leaveIfIdle(i.guildId);
+      return true;
+    }
     let added = 0;
     let firstTitle = "";
     for (const track of tracks.slice(0, Math.max(0, room))) {

@@ -118,7 +118,7 @@ type BackgroundFingerprint = { key: string; path: string | null; expected: boole
 
 async function backgroundFingerprint(path?: string | null): Promise<BackgroundFingerprint> {
   if (!path) return { key: "none", path: null, expected: false };
-  if (!/^\/uploads\/welcome\/\d{15,22}-welcome\.(png|jpg|webp)$/.test(path)) {
+  if (!/^\/uploads\/welcome\/\d{15,22}-welcome(?:-[A-Za-z0-9_-]+)?\.(png|jpg|webp)$/.test(path)) {
     return { key: `${path}:invalid`, path: null, expected: true };
   }
   const candidate = resolve(DATA_ROOT, "." + path);

@@ -128,11 +128,19 @@ export function RoleSettings() {
     const ok = await run(
       () => apiJson<{ panelId?: number }>(guildEndpoint(guildId, "roles"), "POST", { panelId, embedId: sending.embedId, channelId: sending.channelId, messageId: sending.messageId, style, roleLimit: limit, roleMode: mode, notifyEnabled: notify, notifyTemplate: template, options }, "Не удалось сохранить панель."),
       data => {
-        if (stableJson(draftRef.current.value) !== requestSnapshot) return undefined;
+        const message = report ? { message: panelId ? "Панель самовыдачи обновлена." : "Панель самовыдачи сохранена." } : undefined;
+        if (draftRef.current.value.panelId !== requestValue.panelId) return message;
+        const changed = stableJson(draftRef.current.value) !== requestSnapshot;
         const next = { ...requestValue, panelId: requestValue.panelId ?? data.panelId };
-        if (draftRef.current.value === requestValue) draftRef.current.commit(next);
-        else draftRef.current.markSaved(next);
-        return report ? { message: panelId ? "Панель самовыдачи обновлена." : "Панель самовыдачи сохранена." } : undefined;
+        if (!changed && draftRef.current.value === requestValue) {
+          draftRef.current.commit(next);
+        } else {
+          draftRef.current.markSaved(next);
+          if (requestValue.panelId === undefined && data.panelId) {
+            draftRef.current.setValue(current => current.panelId === undefined ? { ...current, panelId: data.panelId } : current);
+          }
+        }
+        return message;
       },
       reload,
     );
@@ -151,7 +159,7 @@ export function RoleSettings() {
           action={<SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"}/>}/>
       </article>
       <Workbench list={<>
-        <WorkbenchSideHead label="Панели" action={<button type="button" className="btn secondary small" onClick={() => void reset()}>Новая</button>}/>
+        <WorkbenchSideHead label="Панели" action={<button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новая</button>}/>
         {panels.length ? panels.map(panel => (
           <WorkbenchItem key={panel.id} active={panelId === panel.id} onClick={() => void edit(panel)} title={panel.title} meta={<>{roleStyleLabels[panel.style]} · {panel.options.length} ролей</>} actions={
             <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={14}/></button>

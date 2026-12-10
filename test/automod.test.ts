@@ -161,8 +161,9 @@ test("policy: ranking and escalation", () => {
 
 test("state: windows, claims and pruning", () => {
   resetAutomodState();
-  const key = windowKey("g1", "u1", "channel", "c1");
-  assert.equal(key, "g1:u1:c1");
+  const key = windowKey("g1", "u1", "flood", "channel", "c1");
+  assert.equal(key, "g1:u1:flood:c1");
+  assert.notEqual(key, windowKey("g1", "u1", "emoji", "channel", "c1"), "flood и emoji не делят окно");
   const window = recordWindow(key, { id: "1", channelId: "c1", at: Date.now(), text: "hello", amount: 1 }, 10);
   assert.equal(window.length, 1);
   assert.equal(claimNative("event"), true);

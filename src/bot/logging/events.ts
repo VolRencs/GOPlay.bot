@@ -4,6 +4,7 @@ import { withTransaction } from "../../db/database.ts";
 import { detachEventMessage } from "../../lib/events/store.ts";
 import { forgetMessage, messageContent, rememberMessage } from "../../db/message-cache.ts";
 import { guard } from "../../lib/errors.ts";
+import { logger } from "../../lib/logger.ts";
 import { recordPunishmentAndOffer, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { cancelEditLog, emitLog, hasBotAction, invalidateLogChannel, isBotAction, loggingCategoryEnabled, queueEditLog } from "./index.ts";
 import { findAuditEntry, registerAuditCache } from "./audit.ts";
@@ -49,7 +50,7 @@ function cleanupDeletedChannel(guildId: string, channelId: string): number {
     const panels = Number(stmt.panelDeleteByChannel.run(guildId, channelId).changes);
     stmt.embedDetachByChannel.run(Date.now(), guildId, channelId);
     stmt.sendingDeleteByChannel.run(guildId, channelId);
-    stmt.eventDetachByChannel.run(Date.now(), guildId, channelId);
+    stmt.eventCancelByChannel.run(Date.now(), Date.now(), guildId, channelId);
     return panels;
   });
 }
@@ -86,7 +87,7 @@ export function registerLoggingEvents(client: Client): void {
         }
         if (recentBans.has(banKey) || hasBotAction(guild.id, "member_ban", userId)) return;
         emitLog({ type: "member_leave", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), joinedAt: member.joinedTimestamp, roles: memberRoles(member), at: Date.now() });
-      });
+      }).catch(error => logger.warn("[LOG] Не удалось обработать уход участника", guild.id, userId, error));
     }, 1_200).unref();
   });
 
@@ -101,7 +102,7 @@ export function registerLoggingEvents(client: Client): void {
     if (added.length || removed.length) {
       void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 0).then(entry => {
         emitLog({ type: "member_roles", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), rolesAdded: roleSnapshots(added), rolesRemoved: roleSnapshots(removed), at: Date.now() });
-      });
+      }).catch(error => logger.warn("[LOG] Не удалось обработать изменение ролей", guild.id, fullNew.id, error));
     }
     const timeoutChanged = Boolean(fullOld && fullOld.communicationDisabledUntilTimestamp !== fullNew.communicationDisabledUntilTimestamp);
     if (timeoutChanged && !isBotAction(guild.id, "member_timeout", fullNew.id)) {
@@ -109,7 +110,7 @@ export function registerLoggingEvents(client: Client): void {
         const expiresAt = fullNew.communicationDisabledUntilTimestamp;
         emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: expiresAt ? Math.max(1, Math.round((expiresAt - Date.now()) / 1000)) : 0, expiresAt, at: Date.now() });
         if (expiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason) });
-      });
+      }).catch(error => logger.warn("[LOG] Не удалось обработать тайм-аут", guild.id, fullNew.id, error));
     }
   });
 
@@ -152,7 +153,7 @@ export function registerLoggingEvents(client: Client): void {
     });
   });
 
-  on(client, Events.MessageBulkDelete, "MESSAGE_BULK_DELETE", (messages, channel) => {
+  on(client, Events.MessageBulkDelete, "MESSAGE_BULK_DELETE", async (messages, channel) => {
     count("events.message_bulk_delete");
     const guild = channel.guild;
     let panels = 0;
@@ -161,6 +162,22 @@ export function registerLoggingEvents(client: Client): void {
       panels += cleanupDeletedMessage(guild.id, message.channelId, message.id).panels;
     }
     if (panels > 0) invalidateReactionPanels(guild.id);
+    if (!loggingCategoryEnabled(guild.id, "message_purge")) return;
+    const deleted = [...messages.values()].filter(message => !message.author?.bot).length;
+    if (!deleted) return;
+    const entry = await findAuditEntry(guild, AuditLogEvent.MessageBulkDelete, channel.id, 1);
+    if (entry?.executorId && client.user && entry.executorId === client.user.id) return;
+    emitLog({
+      type: "message_purge",
+      guildId: guild.id,
+      targetIsChannel: true,
+      targetId: channel.id,
+      channelId: channel.id,
+      channelName: channel.name,
+      actorId: auditActor(entry),
+      count: deleted,
+      at: Date.now(),
+    });
   });
 
   on(client, Events.GuildBanAdd, "GUILD_BAN_ADD", ban => {
@@ -169,7 +186,7 @@ export function registerLoggingEvents(client: Client): void {
     void findAuditEntry(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id, 1).then(entry => {
       emitLog({ type: "member_ban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? ban.reason ?? null, at: Date.now() });
       recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: normalizeReason(entry?.reason ?? ban.reason) });
-    });
+    }).catch(error => logger.warn("[LOG] Не удалось обработать бан", ban.guild.id, ban.user.id, error));
   });
 
   on(client, Events.GuildBanRemove, "GUILD_BAN_REMOVE", ban => {
@@ -177,7 +194,7 @@ export function registerLoggingEvents(client: Client): void {
     if (!loggingCategoryEnabled(ban.guild.id, "member_unban")) return;
     void findAuditEntry(ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id, 1).then(entry => {
       emitLog({ type: "member_unban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? null, at: Date.now() });
-    });
+    }).catch(error => logger.warn("[LOG] Не удалось обработать разбан", ban.guild.id, ban.user.id, error));
   });
 
   async function logChannelEvent(channel: GuildBasedChannel, type: AuditLogEvent, logType: "channel_create" | "channel_delete") {

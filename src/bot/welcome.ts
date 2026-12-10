@@ -87,7 +87,7 @@ export async function sendMemberEvent(member: GuildMember, event: "welcome" | "g
     logger.warn(`[${event}] Картинка больше лимита Discord`, member.guild.id, image.length);
     image = null;
   }
-  const payload: MessageCreateOptions = { content, allowedMentions: { parse: [] } };
+  const payload: MessageCreateOptions = { content, allowedMentions: { parse: [], users: [member.id] } };
   if (!image) {
     await channel.send(payload).catch(error => logger.warn(`[${event}] Доставка сообщения не удалась`, member.guild.id, error));
     return;

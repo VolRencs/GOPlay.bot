@@ -56,7 +56,7 @@ export async function serveUploadFile(dir: string, filename: string, contentType
   }
 }
 
-export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, filenamesOf: (row: T) => string[], minAgeMs = 0): Promise<number> {
+export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, filenamesOf: (row: T) => string[], minAgeMs: number): Promise<number> {
   const referenced = new Set<string>();
   for (const row of rows) for (const filename of filenamesOf(row)) referenced.add(filename);
   let failures = 0;
@@ -82,7 +82,7 @@ export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, fi
 export async function deleteWelcomeBackgrounds(guildId: string, keep?: string): Promise<string[]> {
   const dir = welcomeUploadsDir();
   const files = await readdir(dir).catch(() => [] as string[]);
-  const results = await Promise.all(files.filter(name => name.startsWith(`${guildId}-welcome.`) && name !== keep).map(async name => {
+  const results = await Promise.all(files.filter(name => (name.startsWith(`${guildId}-welcome.`) || name.startsWith(`${guildId}-welcome-`)) && name !== keep).map(async name => {
     try { await unlink(join(dir, name)); return null; }
     catch { return name; }
   }));

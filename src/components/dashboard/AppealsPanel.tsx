@@ -71,7 +71,7 @@ export function AppealsPanel() {
           const meta=appealStatusMeta[row.status]??{label:{ru:row.status},tone:""},activeAppeal=row.status==="pending"||row.status==="reviewing";
           return (
             <div className="appeal-item" key={row.id}>
-              <button type="button" className="appeal-toggle" onClick={()=>{setExpanded(expanded===row.id?null:row.id);setComment("");}} aria-expanded={expanded===row.id}>
+              <button type="button" className="appeal-toggle" disabled={busy} onClick={()=>{setExpanded(expanded===row.id?null:row.id);setComment("");}} aria-expanded={expanded===row.id}>
                 <span className="appeal-head">
                   <strong>#{row.number}</strong>
                   <span className={`pill ${meta.tone}`}>{meta.label.ru}</span>

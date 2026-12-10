@@ -284,7 +284,7 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
 export function registerAutomodNative(client: Client): void {
   on(client, Events.AutoModerationActionExecution, "AUTOMOD:NATIVE_EVENT", event => handleNativeEvent(client, event));
   on(client, Events.AutoModerationRuleDelete, "AUTOMOD:RULE_DELETE", rule => {
-    const kind = nativeKindFromName(rule.name);
+    const kind = nativeKindFromName(rule.name) ?? getNativeRuleByExternalId(rule.guild.id, rule.id)?.kind ?? null;
     if (kind) markNativePending(rule.guild.id, kind);
   });
   on(client, Events.AutoModerationRuleUpdate, "AUTOMOD:RULE_UPDATE", (_oldRule, rule) => {

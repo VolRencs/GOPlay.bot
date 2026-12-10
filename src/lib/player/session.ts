@@ -119,18 +119,18 @@ export function refreshSessionActivity(guildId: string): void {
   if (s) refreshActivityTimer(s);
 }
 
-export function connectToVoice(guild: Guild, voiceChannelId: string, textChannelId: string): void {
+export function connectToVoice(guild: Guild, voiceChannelId: string, textChannelId: string): boolean {
   const guildId = guild.id;
   const existing = sessions.get(guildId);
   if (existing && existing.connection.state.status !== VoiceConnectionStatus.Destroyed) {
     existing.textChannelId = textChannelId;
-    if (existing.connection.joinConfig.channelId === voiceChannelId) return;
+    if (existing.connection.joinConfig.channelId === voiceChannelId) return true;
     try {
       if (!existing.connection.rejoin({ channelId: voiceChannelId, selfDeaf: true, selfMute: false })) throw new Error("rejoin rejected");
-      return;
+      return true;
     } catch (error) {
       logger.warn("[MUSIC] Не удалось переподключиться к голосовому каналу", guildId, error);
-      destroySession(guildId);
+      return false;
     }
   }
   if (existing) destroySession(guildId);
@@ -189,6 +189,7 @@ export function connectToVoice(guild: Guild, voiceChannelId: string, textChannel
     }
   });
   refreshActivityTimer(session);
+  return true;
 }
 
 function destroySession(guildId: string): void {

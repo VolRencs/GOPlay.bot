@@ -13,7 +13,7 @@ export function recordDashboardChange(guildId: string, actor: AuditActor, sectio
   try {
     withTransaction(() => {
       stmt.dashboardAuditInsert.run(guildId, actor.name.slice(0, 100), section.slice(0, 50), summary.slice(0, 500), Date.now());
-      if (count >= PRUNE_EVERY) stmt.dashboardAuditPrune.run(guildId, guildId, RETENTION);
+      if (count >= PRUNE_EVERY) stmt.dashboardAuditPrune.run(guildId, guildId, RETENTION - 1);
     });
     pendingPrune.set(guildId, count >= PRUNE_EVERY ? 0 : count);
   } catch (error) {

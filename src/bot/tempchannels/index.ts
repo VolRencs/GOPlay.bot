@@ -6,11 +6,11 @@ import { count } from "../../lib/perf.ts";
 import { ttlCacheSync } from "../../lib/cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
 import { isSnowflake } from "../../lib/ids.ts";
-import { DEFAULT_SETTINGS, type TempConfig } from "../../lib/tempchannels.ts";
+import { DEFAULT_SETTINGS, tempConfigFromJson, type TempConfig } from "../../lib/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
 import { tempTr, guildTr } from "../../lib/i18n/bot.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
-import { fetchMember, fetchMemberCached } from "../utils/members.ts";
+import { fetchMember } from "../utils/members.ts";
 import { onInteraction } from "../events.ts";
 
 const SETTINGS_TTL = 10_000;
@@ -39,6 +39,15 @@ export function registerTempChannels(client: Client) {
   client.on(Events.VoiceStateUpdate, (oldState, newState) => guard("TEMP_VOICE", () => handleVoiceState(oldState, newState)));
   onInteraction("TEMP_INTERACTION", handleInteraction);
   client.on(Events.GuildMemberRemove, (member) => guard("TEMP_OWNER_LEAVE", () => handleOwnerLeave(member.guild, member.id)));
+  client.on(Events.MessageDelete, (message) => guard("TEMP_PANEL", async () => {
+    if (!message.guild) return;
+    const row = stmt.tempByPanel.get(message.guild.id, message.id);
+    if (!row) return;
+    const channel = await fetchTempChannel(message.guild, row.channel_id);
+    if (!channel) return;
+    const panel = await sendPanel(message.guild, channel);
+    if (panel) stmt.tempUpdatePanel.run(panel.id, row.channel_id);
+  }));
   client.on(Events.GuildDelete, (guild) => {
     configCache.delete(guild.id);
   });
@@ -47,7 +56,7 @@ export function registerTempChannels(client: Client) {
 function nextOwnerFor(guildId: string, channel: VoiceChannel): string | null {
   const owners = new Set(stmt.tempOwners.all(guildId).map(entry => entry.owner_id));
   const humans = [...channel.members.values()].filter(member => !member.user.bot);
-  return humans.find(member => !owners.has(member.id))?.id ?? humans[0]?.id ?? null;
+  return humans.find(member => !owners.has(member.id))?.id ?? null;
 }
 
 async function handleOwnerLeave(guild: Guild, userId: string) {
@@ -58,7 +67,8 @@ async function handleOwnerLeave(guild: Guild, userId: string) {
   if (!channel) { stmt.tempDelete.run(row.channel_id); return; }
   const nextOwner = nextOwnerFor(guild.id, channel);
   if (!nextOwner) {
-    await deleteTempChannel(guild, channel, "[TEMP] Удаление канала ушедшего владельца не удалось");
+    if (isTempEmpty(channel)) await deleteTempChannel(guild, channel, "[TEMP] Удаление канала ушедшего владельца не удалось");
+    else logger.warn("[TEMP] Не удалось передать канал: все участники уже владеют временными каналами", guild.id, channel.id);
     return;
   }
   stmt.tempUpdateOwner.run(nextOwner, channel.id);
@@ -111,31 +121,35 @@ function isTempEmpty(channel: VoiceChannel): boolean {
   return !channel.members.some((m) => !m.user.bot);
 }
 
-async function deleteTempChannel(guild: Guild, channel: VoiceChannel, failureMessage: string): Promise<void> {
+async function deleteTempChannel(guild: Guild, channel: VoiceChannel, failureMessage: string): Promise<boolean> {
   if (guild.members.me?.voice.channelId === channel.id) stopAndLeave(guild.id);
   try {
     await channel.delete();
   } catch (error) {
-    if (!isMissingDiscordResource(error, "channel")) { logger.warn(failureMessage, guild.id, error); return; }
+    if (!isMissingDiscordResource(error, "channel")) { logger.warn(failureMessage, guild.id, error); return false; }
   }
   stmt.tempDelete.run(channel.id);
+  return true;
 }
 
 const emptinessTimers = new Map<string, ReturnType<typeof setTimeout>>();
-function scheduleEmptinessCheck(guild: Guild, channelId: string) {
+function scheduleEmptinessCheck(guild: Guild, channelId: string, delayMs = 500) {
   const existing = emptinessTimers.get(channelId);
   if (existing) clearTimeout(existing);
   const timer = setTimeout(async () => {
     emptinessTimers.delete(channelId);
     try {
       const channel = await fetchTempChannel(guild, channelId);
-      if (channel === undefined) return;
+      if (channel === undefined) { scheduleEmptinessCheck(guild, channelId, 30_000); return; }
       if (!channel) { stmt.tempDelete.run(channelId); return; }
-      if (isTempEmpty(channel)) await deleteTempChannel(guild, channel, "[TEMP] Удаление пустого канала не удалось");
+      if (isTempEmpty(channel) && !await deleteTempChannel(guild, channel, "[TEMP] Удаление пустого канала не удалось")) {
+        scheduleEmptinessCheck(guild, channelId, 30_000);
+      }
     } catch (error) {
       logger.warn("[TEMP] Проверка пустоты канала не удалась", guild.id, error);
+      scheduleEmptinessCheck(guild, channelId, 30_000);
     }
-  }, 500).unref();
+  }, delayMs).unref();
   emptinessTimers.set(channelId, timer);
 }
 
@@ -181,7 +195,7 @@ async function createTempChannel(guild: Guild, member: GuildMember, settings: Te
   }
   // UNIQUE(guild_id, owner_id) makes concurrent room creation safe; the loser is deleted.
   try {
-    stmt.tempInsert.run(guild.id, channel.id, member.id, null, triggerChannelId, Date.now());
+    stmt.tempInsert.run(guild.id, channel.id, member.id, null, triggerChannelId, JSON.stringify(settings), Date.now());
   } catch (error) {
     await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить дубликат канала", guild.id, deleteError));
     const winner = stmt.tempByOwner.get(guild.id, member.id);
@@ -256,7 +270,7 @@ async function handlePanelButton(i: ButtonInteraction, action: string) {
     return;
   }
   const { guild, channel } = context;
-  const settings = getConfig(guild.id, context.row.source_channel_id);
+  const settings = tempConfigFromJson(context.row.config_json) ?? getConfig(guild.id, context.row.source_channel_id);
   if (action === "rename") {
     if (settings.can_rename === 0) return i.reply({ content: t("renameDisabled"), flags: MessageFlags.Ephemeral });
     await i.showModal(textModal("temp:modal-rename", t("modalRenameTitle"), t("modalNameLabel"), channel.name));
@@ -333,34 +347,51 @@ function textModal(customId: string, title: string, label: string, value = "") {
   );
 }
 
+async function cleanupOwner(guild: Guild, userId: string): Promise<GuildMember | null | undefined> {
+  const cached = guild.members.cache.get(userId);
+  if (cached) return cached;
+  try { return await guild.members.fetch(userId); }
+  catch (error) {
+    if (isMissingDiscordResource(error, "member")) return null;
+    logger.warn("[TEMP] Не удалось проверить владельца канала, повтор позже", guild.id, userId, error);
+    return undefined;
+  }
+}
+
+async function cleanupTempChannelRow(guild: Guild, row: ReturnType<typeof stmt.tempAll.all>[number]): Promise<void> {
+  const fetched = await fetchTempChannel(guild, row.channel_id);
+  if (fetched === undefined) return;
+  if (!fetched) { stmt.tempDelete.run(row.channel_id); return; }
+  if (isTempEmpty(fetched)) {
+    await deleteTempChannel(guild, fetched, "[TEMP] Удаление пустого канала не удалось");
+    return;
+  }
+  const owner = await cleanupOwner(guild, row.owner_id);
+  if (owner === undefined) return;
+  if (!owner) {
+    const nextOwner = nextOwnerFor(guild.id, fetched);
+    if (nextOwner) stmt.tempUpdateOwner.run(nextOwner, row.channel_id);
+    else logger.warn("[TEMP] Канал без владельца: все участники уже владеют временными каналами", guild.id, row.channel_id);
+  }
+  if (row.panel_message_id) {
+    const message = await fetched.messages.fetch(row.panel_message_id).catch((error) => {
+      if (isMissingDiscordResource(error, "message")) return null;
+      logger.warn("[TEMP] Панель канала не проверена, повтор позже", row.guild_id, error);
+      return "error" as const;
+    });
+    if (message) return;
+  }
+  const panel = await sendPanel(guild, fetched);
+  if (panel) stmt.tempUpdatePanel.run(panel.id, row.channel_id);
+}
+
 export async function cleanupTempChannels(client: Client) {
   const rows = stmt.tempAll.all();
   for (const row of rows) {
     const guild = client.guilds.cache.get(row.guild_id);
     if (!guild) { stmt.tempDelete.run(row.channel_id); continue; }
-    const fetched = await fetchTempChannel(guild, row.channel_id);
-    if (fetched === undefined) continue;
-    if (!fetched) { stmt.tempDelete.run(row.channel_id); continue; }
-    if (isTempEmpty(fetched)) {
-      await deleteTempChannel(guild, fetched, "[TEMP] Удаление пустого канала не удалось");
-      continue;
-    }
-    const owner = await fetchMemberCached(guild, row.owner_id);
-    if (!owner) {
-      const nextOwner = nextOwnerFor(guild.id, fetched);
-      if (nextOwner) stmt.tempUpdateOwner.run(nextOwner, row.channel_id);
-      else await deleteTempChannel(guild, fetched, "[TEMP] Удаление канала без владельца не удалось");
-    }
-    if (row.panel_message_id) {
-      const message = await fetched.messages.fetch(row.panel_message_id).catch((error) => {
-        if (isMissingDiscordResource(error, "message")) return null;
-        logger.warn("[TEMP] Панель канала не проверена, повтор позже", row.guild_id, error);
-        return "error" as const;
-      });
-      if (message) continue;
-    }
-    const panel = await sendPanel(guild, fetched);
-    if (panel) stmt.tempUpdatePanel.run(panel.id, row.channel_id);
+    try { await cleanupTempChannelRow(guild, row); }
+    catch (error) { logger.warn("[TEMP] Очистка временного канала не удалась", row.guild_id, row.channel_id, error); }
   }
   logger.info("[TEMP] Очистка временных каналов завершена, проверено:", rows.length);
 }

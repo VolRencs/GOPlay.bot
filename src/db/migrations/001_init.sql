@@ -155,7 +155,8 @@ CREATE TABLE IF NOT EXISTS temp_channels (
   owner_id TEXT NOT NULL,
   panel_message_id TEXT,
   created_at INTEGER NOT NULL,
-  source_channel_id TEXT
+  source_channel_id TEXT,
+  config_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS music_settings (
@@ -322,9 +323,10 @@ CREATE TABLE IF NOT EXISTS automod_events (
 );
 
 CREATE TABLE IF NOT EXISTS cleanup_markers (
-  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   target TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (guild_id, target)
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_guild_scheduled ON events(guild_id, scheduled_at DESC);

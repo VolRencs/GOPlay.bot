@@ -11,7 +11,7 @@ import { levelsTr } from "../../lib/i18n/bot/levels.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
 import { progressBar, userRef } from "../../lib/format.ts";
 import { resolveChannel } from "../logging/index.ts";
-import { fetchMember } from "../utils/members.ts";
+import { fetchMember, fetchMemberFresh } from "../utils/members.ts";
 import { createCleanupGate } from "../../lib/server-cleanup.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
@@ -136,7 +136,7 @@ function tickVoice(client: Client): void {
 async function applyRewards(guild: Guild, userId: string, level: number, rewards: LevelReward[]): Promise<void> {
   const target = rewardForLevel(rewards, level);
   if (!target) return;
-  const member = await fetchMember(guild, userId);
+  const member = await fetchMemberFresh(guild, userId, guild.members.cache.get(userId) ?? null);
   if (!member) return;
   // Validate the target before removing anything: a deleted/misconfigured reward
   // must not strip the previous reward role.
@@ -165,7 +165,7 @@ async function notifyLevelUp(client: Client, guild: Guild, settings: LevelSettin
   }
   if (settings.notify_channel_id) {
     const channel = await resolveChannel(settings.notify_channel_id);
-    if (channel) await channel.send(text).catch(error => logger.warn("[LEVELS] Не удалось отправить уведомление об уровне", guild.id, error));
+    if (channel) await channel.send({ content: text, allowedMentions: { parse: [], users: [up.userId] } }).catch(error => logger.warn("[LEVELS] Не удалось отправить уведомление об уровне", guild.id, error));
   }
 }
 

@@ -8,12 +8,13 @@ import { MAX_TIMEOUT_SECONDS } from "#lib/constants.ts";
 import { stableJson } from "#lib/json.ts";
 import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
-import { useApiLoad, useConfigDraft } from "./hooks.ts";
+import { trackSave, useApiLoad, useConfigDraft } from "./hooks.ts";
 import type { Channel } from "./types.ts";
 import { CardHeader, CheckList, NumberField, SaveButton, Select, StatusPill, ToggleRow, channelOptions, useAsyncAction, Workbench, settingsGate } from "./ui.tsx";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
+type AutomodDraftState = { value: AutomodDraft; saved: AutomodDraft | null };
 const emptyAutomodDraft = (): AutomodDraft => ({ settings: defaultSettings(), rules: {} });
 
 function configOf(rule: Rule): Record<string, unknown> {
@@ -196,8 +197,8 @@ export function AutomodTab() {
     },
   }, [guildId]);
 
-  const ruleDirty = (kind: string) => draft.saved !== null && (draft.saved.rules[kind] === undefined || stableJson(draft.saved.rules[kind], true) !== stableJson(rules[kind], true));
-  const settingsDirty = draft.saved !== null && stableJson(draft.saved.settings, true) !== stableJson(settings, true);
+  const ruleDirty = (kind: string, source: AutomodDraftState = draft) => source.saved !== null && (source.saved.rules[kind] === undefined || stableJson(source.saved.rules[kind], true) !== stableJson(source.value.rules[kind], true));
+  const settingsDirty = (source: AutomodDraftState = draft) => source.saved !== null && stableJson(source.saved.settings, true) !== stableJson(source.value.settings, true);
   const dirty = draft.dirty;
   const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState !== "synced");
   const hasSyncError = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error");
@@ -222,11 +223,11 @@ export function AutomodTab() {
     return true;
   }
 
-  async function saveSettings(): Promise<boolean> {
-    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "settings", settings }, "Не удалось сохранить общие настройки.");
+  async function saveSettings(settingsToSave: AutomodSettings): Promise<boolean> {
+    const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "settings", settings: settingsToSave }, "Не удалось сохранить общие настройки.");
     if (!sent.ok) { fail(sent.error); return false; }
     const currentDraft = draftRef.current;
-    currentDraft.markSaved(value => ({ ...value, settings }));
+    currentDraft.markSaved(value => ({ ...value, settings: settingsToSave }));
     if (sent.data.syncState === "pending") {
       currentDraft.setValue(value => ({ ...value, rules: markNativePending(value.rules) }));
       currentDraft.markSaved(value => ({ ...value, rules: markNativePending(value.rules) }));
@@ -236,11 +237,13 @@ export function AutomodTab() {
 
   async function save(report = true): Promise<boolean> {
     if (draftRef.current.saved === null) return false;
-    let ok = true;
-    if (settingsDirty) ok = await saveSettings() && ok;
-    for (const def of RULE_LIST) if (ruleDirty(def.kind)) ok = await saveRule(def.kind) && ok;
-    if (ok && report) notify("Настройки автомодерации сохранены.");
-    return ok;
+    return trackSave((async () => {
+      let ok = true;
+      if (settingsDirty(draftRef.current)) ok = await saveSettings(draftRef.current.value.settings) && ok;
+      for (const def of RULE_LIST) if (ruleDirty(def.kind, draftRef.current)) ok = await saveRule(def.kind) && ok;
+      if (ok && report) notify("Настройки автомодерации сохранены.");
+      return ok;
+    })());
   }
 
   function discard() {
@@ -249,7 +252,7 @@ export function AutomodTab() {
 
   useRegisterChanges("automod", { dirty, save, discard });
 
-  if (loadError || draft.saved === null) return settingsGate(loadError, draft.saved !== null, reload, "Загрузка настроек…");
+  if (draft.saved === null) return settingsGate(loadError, false, reload, "Загрузка настроек…");
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const enabledCount = RULE_LIST.filter(def => rules[def.kind]?.enabled).length;

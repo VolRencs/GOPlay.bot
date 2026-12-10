@@ -18,7 +18,15 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
   }
 
   async function signOut() {
-    await run(async () => { try { await authClient.signOut(); } catch {  } });
+    await run(async () => {
+      try { await authClient.signOut(); } catch {  }
+      try {
+        for (let index = sessionStorage.length - 1; index >= 0; index--) {
+          const key = sessionStorage.key(index);
+          if (key?.startsWith("goplay-draft-")) sessionStorage.removeItem(key);
+        }
+      } catch {  }
+    });
     window.location.assign("/");
   }
 

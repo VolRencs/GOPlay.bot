@@ -10,8 +10,8 @@ const NATIVE_TTL_MS = 10_000;
 const ENFORCEMENT_TTL_MS = 30_000;
 const MAX_SEEN = 50_000;
 
-export function windowKey(guildId: string, userId: string, scope: FloodScope, channelId: string): string {
-  return `${guildId}:${userId}:${scope === "channel" ? channelId : "*"}`;
+export function windowKey(guildId: string, userId: string, kind: string, scope: FloodScope, channelId: string): string {
+  return `${guildId}:${userId}:${kind}:${scope === "channel" ? channelId : "*"}`;
 }
 
 export function recordWindow(key: string, entry: WindowEntry, windowSeconds: number): WindowEntry[] {

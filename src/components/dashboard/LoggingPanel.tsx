@@ -29,7 +29,7 @@ export function LoggingSettings() {
   const group = LOG_GROUPS.find(item => item.key === selectedGroup)!;
   const setCategory = (type: LogType, enabled: boolean) => setValue({ ...value, categories: { ...categories, [type]: enabled } });
   const toggleGroup = () => {
-    const enabled = groupEnabled === 0;
+    const enabled = groupEnabled < groupEvents.length;
     const next = { ...categories };
     for (const type of groupEvents) next[type] = enabled;
     setValue({ ...value, categories: next });

@@ -9,6 +9,7 @@ import { recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { fetchMemberCached } from "../utils/members.ts";
+import { logger } from "../../lib/logger.ts";
 
 export function isExemptMember(member: GuildMember, settings: AutomodSettings): boolean {
   if (member.user.bot) return true;
@@ -43,7 +44,10 @@ export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): 
     const text = channel as TextChannel | NewsChannel;
     const ids = [...new Set(entries.map(entry => entry.id))];
     for (let index = 0; index < ids.length; index += 100) {
-      const removed = await text.bulkDelete(ids.slice(index, index + 100), true).catch(() => null);
+      const removed = await text.bulkDelete(ids.slice(index, index + 100), true).catch((error: unknown) => {
+        logger.warn("[AUTOMOD] Не удалось удалить сообщения", guild.id, channelId, error);
+        return null;
+      });
       deleted += removed?.size ?? 0;
     }
   }
@@ -72,17 +76,16 @@ async function applyPunishment(client: Client, guild: Guild, rule: Rule, userId:
     const nativeActive = nativeTimeoutApplied && existingUntil > Date.now();
     const canTimeout = member.moderatable && Boolean(bot?.permissions.has(PermissionFlagsBits.ModerateMembers));
     if (!nativeActive && !canTimeout) return { action: "timeout", applied: false };
-    markBotAction(guild.id, "member_timeout", userId);
     const recent = countRecentAutomodPunishments(guild.id, userId, Date.now() - DAY_MS);
     const duration = escalatedTimeoutMs(rule.timeoutSeconds, recent, rule.escalation, MAX_TIMEOUT_SECONDS * 1000);
     const desiredUntil = Date.now() + duration;
-    const applied = nativeActive && (existingUntil >= desiredUntil - 1_000 || !canTimeout)
-      ? true
-      : await member.timeout(duration, reason).then(() => true, () => false);
+    let applied = nativeActive && (existingUntil >= desiredUntil - 1_000 || !canTimeout);
     if (!applied) {
-      clearBotAction(guild.id, "member_timeout", userId);
-      return { action: "timeout", applied: false };
+      markBotAction(guild.id, "member_timeout", userId);
+      applied = await member.timeout(duration, reason).then(() => true, () => false);
+      if (!applied) clearBotAction(guild.id, "member_timeout", userId);
     }
+    if (!applied) return { action: "timeout", applied: false };
     recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "timeout", reason });
     return { action: "timeout", applied: true };
   }

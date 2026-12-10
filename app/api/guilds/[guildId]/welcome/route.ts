@@ -25,7 +25,7 @@ export const PUT = settingsPutRoute<WelcomeDto>({
   parse: body => parseWelcomeInput(body),
   validate: async (guildId, value) => {
     const result = await validateResources(guildId, {
-      channels: { ids: [value.channelId, value.goodbyeChannelId], types: CHANNEL_TYPES.text },
+      channels: { ids: [value.enabled ? value.channelId : null, value.goodbyeEnabled ? value.goodbyeChannelId : null], types: CHANNEL_TYPES.text },
     });
     return result.ok ? null : resourceError(result);
   },
@@ -82,7 +82,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   }
   const dir = welcomeUploadsDir(); await mkdir(dir, { recursive: true });
   const ext = normalized.format === "jpeg" ? "jpg" : "png";
-  const filename = `${guildId}-welcome.${ext}`, path = join(dir, filename), storedPath = `${WELCOME_UPLOAD_PREFIX}${filename}`;
+  const filename = `${guildId}-welcome-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`, path = join(dir, filename), storedPath = `${WELCOME_UPLOAD_PREFIX}${filename}`;
   return welcomeUploadLock(guildId, async () => {
     try {
       await writeFileAtomic(path, normalized.data);

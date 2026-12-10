@@ -58,8 +58,8 @@ ON CONFLICT(guild_id,engine,kind) DO UPDATE SET
 `);
 const ruleSynced = write("UPDATE automod_rules SET external_id=?,sync_state='synced',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");
 const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_error=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");
-const rulePending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=?");
-const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord'");
+const rulePending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord' AND kind=?");
+const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord'");
 const pendingGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='pending'");
 const retryGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='error' AND (sync_error IS NULL OR sync_error NOT LIKE ?)");
 const eventInsert = write("INSERT INTO automod_events(guild_id,engine,rule_kind,user_id,action,created_at) VALUES(?,?,?,?,?,?)");
@@ -158,11 +158,11 @@ export function markNativeSyncError(guildId: string, kind: RuleKind, error: stri
 }
 
 export function markNativePending(guildId: string, kind: RuleKind): void {
-  rulePending.run(guildId, kind);
+  rulePending.run(Date.now(), guildId, kind);
 }
 
 export function markAllNativePending(guildId: string): void {
-  rulesPending.run(guildId);
+  rulesPending.run(Date.now(), guildId);
 }
 
 export function pendingNativeGuildIds(): string[] {

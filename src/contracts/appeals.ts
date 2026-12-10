@@ -4,7 +4,7 @@ import { jsonError, type ParseResult } from "../lib/json.ts";
 
 const appealStatuses = ["pending", "reviewing", "approved", "rejected", "closed", "declined"] as const;
 export type AppealStatus = (typeof appealStatuses)[number];
-export const reviewActions = ["reviewing", "approved", "rejected", "closed"] as const;
+const reviewActions = ["reviewing", "approved", "rejected", "closed"] as const;
 export type ReviewAction = (typeof reviewActions)[number];
 export type AppealListQuery = { guildId: string; status?: AppealStatus | "all"; userId?: string; moderatorId?: string; from?: number; to?: number; limit?: number; offset?: number };
 

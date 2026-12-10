@@ -14,6 +14,7 @@ export type TempChannelRow = {
   owner_id: string;
   panel_message_id: string | null;
   source_channel_id: string | null;
+  config_json: string;
   created_at: number;
 };
 

@@ -11,6 +11,7 @@ const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
+const { tempConfigFromJson } = await import("../src/lib/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -105,6 +106,13 @@ test("stableJson сохраняет порядок массивов, но сор
   assert.notEqual(stableJson(["a", "b"]), stableJson(["b", "a"]));
   assert.equal(stableJson(["a", "b"], true), stableJson(["b", "a"], true));
   assert.equal(stableJson({ b: 1, a: [2, 1] }), stableJson({ a: [2, 1], b: 1 }));
+});
+
+test("tempConfigFromJson: снимок настроек читается и пустой объект считается отсутствующим", () => {
+  assert.equal(tempConfigFromJson("{}"), null);
+  const config = tempConfigFromJson(JSON.stringify({ category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: true }));
+  assert.deepEqual(config, { category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: 1 });
+  assert.equal(tempConfigFromJson("broken"), null);
 });
 
 test("clampNumber: кламп, fallback и режимы округления/целочисленности", () => {

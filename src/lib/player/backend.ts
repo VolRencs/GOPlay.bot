@@ -101,6 +101,6 @@ export function resolveMedia(input: string, options: ResolveOptions = backendOpt
   return callBackend(module => module.resolve(input, options));
 }
 
-export function resolveAudioMedia(input: string, options: ResolveOptions = audioOptions()): Promise<BackendResult<AudioResult>> {
-  return callBackend(module => module.resolveAudio(input, options));
+export function resolveAudioMedia(input: string): Promise<BackendResult<AudioResult>> {
+  return callBackend(module => module.resolveAudio(input, audioOptions()));
 }

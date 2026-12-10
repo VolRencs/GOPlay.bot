@@ -20,7 +20,7 @@ function flushBuffers(stage: string): ReturnType<typeof flushLevels> {
   return levelUps;
 }
 
-export async function shutdown(client: Client) {
+export async function shutdown(client: Client, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   await stopHeartbeat();
@@ -41,5 +41,5 @@ export async function shutdown(client: Client) {
   destroyAllSessions();
   try { await client.destroy(); } catch (error) { logger.warn("[BOT] Ошибка при закрытии клиента", error); }
   closeDatabase();
-  process.exit(0);
+  process.exit(exitCode);
 }
