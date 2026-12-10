@@ -19,6 +19,28 @@ import type { RoleSnapshot } from "../../lib/logging/registry.ts";
 
 let registered = false;
 
+type AuditChangeEntry = { createdTimestamp: number; changes: readonly { key: string; old?: unknown; new?: unknown }[] };
+
+function changedRoleIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    if (typeof item === "string") return [item];
+    if (item && typeof item === "object" && "id" in item && typeof (item as { id?: unknown }).id === "string") return [(item as { id: string }).id];
+    return [];
+  });
+}
+
+function roleChangeAcceptor(added: readonly string[], removed: readonly string[]): (entry: AuditChangeEntry) => boolean {
+  const addedSet = new Set(added);
+  const removedSet = new Set(removed);
+  const observedAt = Date.now();
+  return entry => entry.createdTimestamp >= observedAt - 2_000 && entry.changes.some(change => {
+    if (change.key === "$add") return [...changedRoleIds(change.old), ...changedRoleIds(change.new)].some(id => addedSet.has(id));
+    if (change.key === "$remove") return [...changedRoleIds(change.old), ...changedRoleIds(change.new)].some(id => removedSet.has(id));
+    return false;
+  });
+}
+
 function roleSnapshots(ids: readonly string[]): RoleSnapshot[] {
   return ids.map(id => ({ id }));
 }
@@ -100,13 +122,22 @@ export function registerLoggingEvents(client: Client): void {
       ? memberRoleDiff(fullOld.roles.cache.keys(), fullNew.roles.cache.keys(), guild.id)
       : { added: [] as string[], removed: [] as string[] };
     if (added.length || removed.length) {
-      void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 0).then(entry => {
+      void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 1, roleChangeAcceptor(added, removed)).then(entry => {
         emitLog({ type: "member_roles", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), rolesAdded: roleSnapshots(added), rolesRemoved: roleSnapshots(removed), at: Date.now() });
       }).catch(error => logger.warn("[LOG] Не удалось обработать изменение ролей", guild.id, fullNew.id, error));
     }
     const timeoutChanged = Boolean(fullOld && fullOld.communicationDisabledUntilTimestamp !== fullNew.communicationDisabledUntilTimestamp);
     if (timeoutChanged && !isBotAction(guild.id, "member_timeout", fullNew.id)) {
-      void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 1).then(entry => {
+      const timeoutExpiresAt = fullNew.communicationDisabledUntilTimestamp;
+      const timeoutObservedAt = Date.now();
+      const timeoutAcceptor = (entry: AuditChangeEntry) => entry.createdTimestamp >= timeoutObservedAt - 2_000 && entry.changes.some(change => {
+        if (change.key !== "communication_disabled_until") return false;
+        if (!timeoutExpiresAt) return change.new == null;
+        if (typeof change.new !== "string") return false;
+        const auditExpiresAt = Date.parse(change.new);
+        return Number.isFinite(auditExpiresAt) && Math.abs(auditExpiresAt - timeoutExpiresAt) < 1_000;
+      });
+      void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 1, timeoutAcceptor).then(entry => {
         const expiresAt = fullNew.communicationDisabledUntilTimestamp;
         emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: expiresAt ? Math.max(1, Math.round((expiresAt - Date.now()) / 1000)) : 0, expiresAt, at: Date.now() });
         if (expiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason) });

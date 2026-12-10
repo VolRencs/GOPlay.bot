@@ -30,16 +30,19 @@ export function registerAuditCache(client: Client): void {
   }, 60_000).unref();
 }
 
-export async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1): Promise<Entry | undefined> {
-  const cached = cache.get(key(guild.id, type, targetId));
-  if (cached && Date.now() - cached.at <= CACHE_TTL) return cached.entry;
+type AuditAcceptor = (entry: Entry) => boolean;
+
+export async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1, accept?: AuditAcceptor): Promise<Entry | undefined> {
+  const cacheKey = key(guild.id, type, targetId);
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at <= CACHE_TTL && (!accept || accept(cached.entry))) return cached.entry;
   return locks(`audit:${guild.id}`, async () => {
-    const fresh = cache.get(key(guild.id, type, targetId));
-    if (fresh && Date.now() - fresh.at <= CACHE_TTL) return fresh.entry;
+    const fresh = cache.get(cacheKey);
+    if (fresh && Date.now() - fresh.at <= CACHE_TTL && (!accept || accept(fresh.entry))) return fresh.entry;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         const logs = await guild.fetchAuditLogs({ type: type as AuditLogEvent, limit: 5 });
-        const entry = logs.entries.find(value => value.targetId === targetId && Date.now() - value.createdTimestamp < 20_000);
+        const entry = logs.entries.find(value => value.targetId === targetId && Date.now() - value.createdTimestamp < 20_000 && (!accept || accept(value)));
         if (entry) {
           remember(entry, guild);
           return entry;
