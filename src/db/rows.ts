@@ -27,7 +27,7 @@ export type SelfRolePanelReadRow = {
 export type SelfRoleOptionEmojiRow = { role_id: string; emoji: string | null };
 export type MessageContentRow = { content: string };
 
-export type ReactionPanelRow = { id: number; role_mode: string; message_id: string; role_id: string | null; emoji: string | null };
+export type ReactionPanelRow = { id: number; role_mode: string; message_id: string | null; role_id: string | null; emoji: string | null };
 
 export type MusicSessionRow = {
   guild_id: string;
@@ -77,7 +77,7 @@ export type AppealRow = AppealFields;
 
 export type AppealExistingRow = { id: number; number: number; status: AppealStatus };
 export type AppealCounterRow = { appeal_counter: number };
-export type WarnRow = { reason: string; created_at: number };
+export type WarnRow = { reason: string | null; created_at: number };
 export type EventNextSeriesRow = { id: string };
 export type EventNextWaitlistedRow = { user_id: string };
 export type ReminderDueRow = { id: number; event_id: string };

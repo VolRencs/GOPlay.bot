@@ -18,6 +18,7 @@ type SettingsPutConfig<T> = {
   prefix: string;
   opaque?: Record<string, string>;
   saveMissing?: boolean;
+  sortArrays?: boolean;
 };
 
 export function settingsGetRoute<T>(load: (guildId: string) => T) {
@@ -35,7 +36,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
       const next = parsed.value;
       const before = config.view(current.state);
       const after = config.view(next);
-      if ((current.exists || !config.saveMissing) && stableJson(before) === stableJson(after)) {
+      if ((current.exists || !config.saveMissing) && stableJson(before, config.sortArrays) === stableJson(after, config.sortArrays)) {
         return NextResponse.json({ ok: true, unchanged: true, ...config.respond?.(guildId, next) });
       }
       const invalid = config.validate ? await config.validate(guildId, next) : null;

@@ -15,7 +15,7 @@ function TempChannelConfigForm({ categories, value, onChange }: { categories: Ch
         options={[{ value: "", label: "Без категории" }, ...categories.map(c => ({ value: c.id, label: c.name }))]}/></label>
       <label>Шаблон названия<input value={value.nameTemplate} maxLength={100} onChange={e => onChange({ ...value, nameTemplate: e.target.value })}/></label>
       <p className="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>
-      <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit })}/>
+      <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit: Math.trunc(userLimit) })}/>
       <ToggleRow label="Владелец может переименовывать канал" checked={value.canRename} onChange={canRename => onChange({ ...value, canRename })}/>
       <ToggleRow label="Владелец может управлять доступом и передавать владение" checked={value.canManageAccess} onChange={canManageAccess => onChange({ ...value, canManageAccess })}/>
       <ToggleRow label="Владелец может закрывать и открывать канал" checked={value.canClose} onChange={canClose => onChange({ ...value, canClose })}/>
@@ -40,6 +40,7 @@ export function TemporaryChannelsSettings() {
     saveError: "Не удалось сохранить временные каналы.",
     savedMessage: "Настройки временных каналов сохранены.",
     settingsKey: "tempchannels",
+    sortArrays: true,
   });
   const [editingId, setEditingId] = useState<number | null>(null);
   const editingNameRef = useRef("");

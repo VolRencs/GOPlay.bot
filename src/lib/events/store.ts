@@ -85,6 +85,7 @@ export function leaveEvent(eventId: string, userId: string, guildId?: string): L
 }
 
 function promoteFromWaitlist(event: EventRow, joined: number): string | null {
+  if (event.status !== "scheduled" && event.status !== "live") return null;
   if (!event.waitlist_enabled || event.max_participants <= 0) return null;
   if (joined >= event.max_participants) return null;
   const next = stmt.eventNextWaitlisted.get(event.id);

@@ -40,6 +40,7 @@ export const PUT = settingsPutRoute<MusicDto>({
     invalidateMusicSettings(guildId);
   },
   section: AUDIT_SECTION.music,
+  sortArrays: true,
   prefix: "Настройки музыки: ",
   saveMissing: true,
 });

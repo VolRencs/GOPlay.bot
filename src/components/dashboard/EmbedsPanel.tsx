@@ -43,7 +43,7 @@ export function EmbedsPanel() {
   const { embeds: items, sendings } = data;
   const [channel, setChannel] = useState("");
   const draft = useConfigDraft<EmbedForm>(emptyEmbedForm, true);
-  const { value: form, setValue: setFormState, dirty } = draft;
+  const { value: form, setValue: setFormState, dirty: formDirty } = draft;
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const formRef = useRef(form);
@@ -55,13 +55,16 @@ export function EmbedsPanel() {
   const image = useMediaField(form.image);
   const thumbnail = useMediaField(form.thumbnail);
   const authorIcon = useMediaField(form.authorIcon);
+  const dirty = formDirty || Boolean(image.file || thumbnail.file || authorIcon.file);
 
   const draftKey = `goplay-draft-embeds-${guildId}`;
   useSessionDraft(draftKey, Boolean(guildId) && dirty, [form], () => form);
   useSessionDraftRestore(draftKey, d => {
     const hasContent = asString(d.title) || asString(d.description) || asString(d.name);
-    if (d.id || !hasContent) return;
+    const savedId = typeof d.id === "number" ? d.id : undefined;
+    if (!hasContent && savedId === undefined) return;
     setForm({
+      ...(savedId !== undefined ? { id: savedId, published: d.published === true } : {}),
       name: asString(d.name), mode: d.mode === "text" ? "text" : "embed", title: asString(d.title), description: asString(d.description),
       footer: asString(d.footer), author: asString(d.author), authorUrl: asString(d.authorUrl), authorIcon: asString(d.authorIcon),
       color: asString(d.color, DEFAULT_ACCENT), fields: asFields(d.fields), image: asString(d.image), thumbnail: asString(d.thumbnail),
@@ -142,11 +145,12 @@ export function EmbedsPanel() {
       () => apiSend<{ id?: number }>(guildEndpoint(guildId, "embeds"), { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
       data => {
         if (stableJson(formRef.current) !== stableJson(requestForm)
-          || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail || authorIcon.file !== requestFiles.author) return undefined;
+          || image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail || authorIcon.fileRef.current !== requestFiles.author) return undefined;
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
         const next = { ...requestForm, ...(savedId ? { id: savedId } : {}) };
         if (draftRef.current.value === requestForm) draftRef.current.commit(next);
         else draftRef.current.markSaved(next);
+        image.clear(); thumbnail.clear(); authorIcon.clear();
         clearSessionDraft(draftKey);
         return report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
       },
@@ -172,7 +176,7 @@ export function EmbedsPanel() {
     await run(
       () => apiSend<unknown>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       () => {
-        void reset(true);
+        if (draftRef.current.value.id === item.id) void reset(true);
         return { message: "Embed-сообщение удалено." };
       },
       reload,

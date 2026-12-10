@@ -82,6 +82,18 @@ test("schema: создаёт прикладные таблицы и не сод�
   assert.ok(!columns("guilds").includes("updated_at"));
   assert.ok(!columns("message_cache").includes("channel_id"));
   assert.ok(!columns("music_sessions").includes("updated_at"));
+  for (const [table, column] of [
+    ["welcome_settings", "updated_at"], ["autorole_settings", "updated_at"],
+    ["logging_settings", "updated_at"], ["dashboard_audit", "user_id"],
+    ["temp_channel_presets", "updated_at"], ["level_settings", "updated_at"],
+    ["member_levels", "updated_at"], ["guild_security_settings", "updated_at"],
+    ["moderation_actions", "moderator_id"], ["automod_rules", "id"],
+    ["automod_rules", "synced_at"], ["automod_events", "id"],
+    ["automod_events", "channel_id"], ["automod_events", "detail"],
+    ["self_role_options", "id"], ["temp_channels", "id"],
+  ] as const) {
+    assert.ok(!columns(table).includes(column), `${table}.${column}`);
+  }
   const migrations = (db.prepare("SELECT name FROM _migrations").all() as { name: string }[]).map(row => row.name);
   const expectedMigrations = readdirSync(join(import.meta.dirname, "../src/db/migrations"))
     .filter(file => /^\d+_.+\.sql$/.test(file))
@@ -91,6 +103,7 @@ test("schema: создаёт прикладные таблицы и не сод�
 
 test("stableJson сохраняет порядок массивов, но сортирует ключи объектов", () => {
   assert.notEqual(stableJson(["a", "b"]), stableJson(["b", "a"]));
+  assert.equal(stableJson(["a", "b"], true), stableJson(["b", "a"], true));
   assert.equal(stableJson({ b: 1, a: [2, 1] }), stableJson({ a: [2, 1], b: 1 }));
 });
 

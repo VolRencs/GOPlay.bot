@@ -3,15 +3,16 @@ import type { Guild, GuildMember } from "discord.js";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
 
-const fetchMemberWith = (guild: Guild, userId: string, force: boolean): Promise<GuildMember | null> =>
+const fetchMemberWith = (guild: Guild, userId: string, force: boolean, fallback: GuildMember | null = null): Promise<GuildMember | null> =>
   guild.members.fetch({ user: userId, force }).catch((error: unknown) => {
-    if (!isMissingDiscordResource(error, "member")) logger.warn("[MEMBERS] Не удалось получить участника", guild.id, userId, error);
-    return null;
+    if (isMissingDiscordResource(error, "member")) return null;
+    logger.warn("[MEMBERS] Не удалось получить участника", guild.id, userId, error);
+    return fallback;
   });
 
 export const fetchMember = (guild: Guild, userId: string): Promise<GuildMember | null> => fetchMemberWith(guild, userId, false);
 
-export const fetchMemberFresh = (guild: Guild, userId: string): Promise<GuildMember | null> => fetchMemberWith(guild, userId, true);
+export const fetchMemberFresh = (guild: Guild, userId: string, fallback: GuildMember | null = null): Promise<GuildMember | null> => fetchMemberWith(guild, userId, true, fallback);
 
 export const fetchMemberCached = async (guild: Guild, userId: string): Promise<GuildMember | null> =>
   guild.members.cache.get(userId) ?? fetchMember(guild, userId);

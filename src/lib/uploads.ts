@@ -56,21 +56,27 @@ export async function serveUploadFile(dir: string, filename: string, contentType
   }
 }
 
-export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, filenamesOf: (row: T) => string[], minAgeMs = 0): Promise<void> {
+export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, filenamesOf: (row: T) => string[], minAgeMs = 0): Promise<number> {
   const referenced = new Set<string>();
   for (const row of rows) for (const filename of filenamesOf(row)) referenced.add(filename);
+  let failures = 0;
   try {
     const now = Date.now();
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    });
+    for (const entry of entries) {
       if ((entry.isFile() || entry.isSymbolicLink()) && !referenced.has(entry.name)) {
         if (minAgeMs > 0) {
           const info = await stat(join(dir, entry.name)).catch(() => null);
-          if (info && now - info.mtimeMs < minAgeMs) continue;
+          if (!info || now - info.mtimeMs < minAgeMs) continue;
         }
-        await unlink(join(dir, entry.name)).catch(() => null);
+        await unlink(join(dir, entry.name)).catch(() => { failures++; });
       }
     }
-  } catch {  }
+  } catch { failures++; }
+  return failures;
 }
 
 export async function deleteWelcomeBackgrounds(guildId: string, keep?: string): Promise<string[]> {

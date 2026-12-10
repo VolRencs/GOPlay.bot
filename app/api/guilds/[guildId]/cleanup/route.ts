@@ -18,16 +18,17 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const target = body?.target as CleanupTarget | undefined;
   if (!target || !targetKeys.includes(target)) return jsonError("Некорректная цель очистки.");
 
-  const events = target === "events" ? stmt.eventList.all(guildId) : [];
   // The audit row and marker are written in the cleanup transaction so the bot
   // can drop only the pending buffers affected by this target.
-  const removed = withTransaction(() => {
+  const { removed, events } = withTransaction(() => {
+    const events = target === "events" ? stmt.eventList.all(guildId) : [];
     const removed = runCleanupTarget(guildId, target);
     stmt.cleanupMarkerSet.run(guildId, target, Date.now());
     recordDashboardChange(guildId, user, AUDIT_SECTION.cleanup, `Очищено: ${targetLabel(target)}${target !== "audit" ? ` (${removed} записей)` : ""}`, true);
-    return removed;
+    return { removed, events };
   });
   let failedMessages = 0;
+  let failedFiles = 0;
   if (target === "events") {
     for (const event of events) {
       if (!event.channel_id || !event.message_id) continue;
@@ -36,7 +37,11 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
         logger.warn("[CLEANUP] Не удалось удалить сообщение события", guildId, event.id);
       }
     }
-    await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => [], 60 * 60_000);
+    failedFiles = await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => [], 60 * 60_000);
   }
-  return NextResponse.json({ ok: true, removed, ...(failedMessages ? { warning: `Не удалось удалить сообщений в Discord: ${failedMessages}.` } : {}) });
+  const warning = [
+    failedMessages ? `Не удалось удалить сообщений в Discord: ${failedMessages}.` : "",
+    failedFiles ? `Не удалось удалить файлов: ${failedFiles}.` : "",
+  ].filter(Boolean).join(" ");
+  return NextResponse.json({ ok: true, removed, ...(warning ? { warning } : {}) });
 });

@@ -30,5 +30,6 @@ export const PUT = settingsPutRoute<TempPutBody>({
   },
   respond: guildId => ({ presets: stmt.tempPresets.all(guildId).map(toTempPresetDto) }),
   section: AUDIT_SECTION.tempchannels,
+  sortArrays: true,
   prefix: "Шаблоны: ",
 });

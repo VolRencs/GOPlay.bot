@@ -17,6 +17,7 @@ type ReactionPanel = { id: number; role_mode: string; options: { role_id: string
 const reactionPanelCache = ttlCacheSync<string, Map<string, ReactionPanel>>((guildId) => {
   const panels = new Map<string, ReactionPanel>();
   for (const row of stmt.panelReactions.all(guildId)) {
+    if (!row.message_id) continue;
     const panel = panels.getOrInsertComputed(row.message_id, () => ({ id: row.id, role_mode: row.role_mode, options: [] }));
     if (row.role_id !== null) panel.options.push({ role_id: row.role_id, emoji: row.emoji });
   }

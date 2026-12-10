@@ -42,5 +42,6 @@ export const PUT = settingsPutRoute<LevelsDto>({
     for (const reward of domain.rewards) stmt.levelRewardsInsert.run(guildId, reward.level, reward.role_id);
   },
   section: AUDIT_SECTION.levels,
+  sortArrays: true,
   prefix: "Система уровней: ",
 });

@@ -16,15 +16,21 @@ const welcomeSettingsCache = ttlCacheSync<string, WelcomeDomain | null>(guildId 
 const VERSION_CHECK_MS = 1_000;
 let lastDataVersion = -1;
 let lastVersionCheck = 0;
+let versionFailures = 0;
 
 function welcomeSettingsFor(guildId: string): WelcomeDomain | null {
   const now = Date.now();
   if (now - lastVersionCheck >= VERSION_CHECK_MS) {
     lastVersionCheck = now;
-    const version = dataVersion();
-    if (version !== lastDataVersion) {
-      lastDataVersion = version;
-      welcomeSettingsCache.clear();
+    try {
+      const version = dataVersion();
+      versionFailures = 0;
+      if (version !== lastDataVersion) {
+        lastDataVersion = version;
+        welcomeSettingsCache.clear();
+      }
+    } catch (error) {
+      versionFailures = logger.warnEvery(versionFailures, 60, "[WELCOME] Не удалось проверить версию данных", error);
     }
   }
   return welcomeSettingsCache.get(guildId);

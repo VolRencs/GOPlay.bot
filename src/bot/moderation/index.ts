@@ -72,7 +72,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     const reason = i.options.getString("reason") ?? t("noReason");
     if (command === "warnings") {
       const rows = stmt.warns.all(i.guildId, user.id);
-      const lines = rows.slice(0, 20).map((x, n) => `${n + 1}. ${x.reason.slice(0, 180)} — <t:${Math.floor(x.created_at / 1000)}:d>`);
+      const lines = rows.slice(0, 20).map((x, n) => `${n + 1}. ${(x.reason ?? "").slice(0, 180)} — <t:${Math.floor(x.created_at / 1000)}:d>`);
       const content = rows.length
         ? `${lines.join("\n")}${rows.length > lines.length ? `\n… +${rows.length - lines.length}` : ""}`
         : t("warnListEmpty");

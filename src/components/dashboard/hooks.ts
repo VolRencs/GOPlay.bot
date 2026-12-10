@@ -10,10 +10,12 @@ type PanelOutcome = { message?: string; tone?: "ok" | "warn" } | void;
 
 export function useMediaField(savedValue: string) {
   const [file, setFile] = useState<File | null>(null);
+  const fileRef = useRef(file);
+  fileRef.current = file;
   const inputRef = useRef<HTMLInputElement>(null);
   const preview = useObjectUrl(file) || savedValue;
   const clear = () => { setFile(null); if (inputRef.current) inputRef.current.value = ""; };
-  return { file, setFile, inputRef, preview, clear };
+  return { file, fileRef, setFile, inputRef, preview, clear };
 }
 
 type AsyncFetchOptions<T> = {
@@ -87,7 +89,7 @@ export function usePanelAction(options: { onDone: PanelNotify; onError: PanelFai
   return { busy, run };
 }
 
-export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false) {
+export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false, sortArrays = false) {
   const [state, setState] = useState(() => {
     const value = typeof initial === "function" ? (initial as () => T)() : initial;
     return { value, saved: initiallySaved ? value : null as T | null };
@@ -99,8 +101,8 @@ export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false
   }));
   const commit = (next: T) => setState({ value: next, saved: next });
   const markSaved = (next: T | ((current: T) => T)) => setState(current => {
-    if (current.saved === null) return current;
-    const saved = typeof next === "function" ? (next as (current: T) => T)(current.saved) : next;
+    const base = current.saved ?? current.value;
+    const saved = typeof next === "function" ? (next as (current: T) => T)(base) : next;
     return { ...current, saved };
   });
   const patch = (update: (current: T) => T) => setState(current => ({
@@ -108,5 +110,5 @@ export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false
     saved: current.saved === null ? null : update(current.saved),
   }));
   const reset = () => setState(current => current.saved === null ? current : { ...current, value: current.saved });
-  return { value, setValue, saved, commit, markSaved, patch, reset, dirty: saved !== null && stableJson(value) !== stableJson(saved) };
+  return { value, setValue, saved, commit, markSaved, patch, reset, dirty: saved !== null && stableJson(value, sortArrays) !== stableJson(saved, sortArrays) };
 }

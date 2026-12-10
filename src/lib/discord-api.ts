@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { logger } from "./logger.ts";
 
 type DiscordRole = { id: string; name?: string; managed: boolean; position: number };
 
@@ -33,8 +34,10 @@ export async function discordFetch(path: string, init?: RequestInit, retry = tru
 export async function deleteDiscordMessage(channelId: string, messageId: string): Promise<boolean> {
   try {
     const response = await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 404) logger.warn("[DISCORD] Не удалось удалить сообщение", channelId, messageId, response.status);
     return response.ok || response.status === 404;
-  } catch {
+  } catch (error) {
+    logger.warn("[DISCORD] Ошибка удаления сообщения", channelId, messageId, error);
     return false;
   }
 }

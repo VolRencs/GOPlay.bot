@@ -177,7 +177,7 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
 
 export function AutomodTab() {
   const { guildId, resources, notify, fail } = useDashboard();
-  const draft = useConfigDraft<AutomodDraft>(emptyAutomodDraft);
+  const draft = useConfigDraft<AutomodDraft>(emptyAutomodDraft, false, true);
   const { settings, rules } = draft.value;
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -189,13 +189,15 @@ export function AutomodTab() {
   const { error: loadError, reload } = useApiLoad<AutomodGet>({
     request: signal => apiSend<AutomodGet>(guildEndpoint(guildId, "automod"), { signal }, "Не удалось загрузить автомодерацию."),
     onData: data => {
+      // A poll response may arrive while the user is editing; never overwrite a dirty draft.
+      if (draftRef.current.dirty) return;
       const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
       draft.commit({ rules: next, settings: data.settings });
     },
   }, [guildId]);
 
-  const ruleDirty = (kind: string) => draft.saved !== null && (draft.saved.rules[kind] === undefined || stableJson(draft.saved.rules[kind]) !== stableJson(rules[kind]));
-  const settingsDirty = draft.saved !== null && stableJson(draft.saved.settings) !== stableJson(settings);
+  const ruleDirty = (kind: string) => draft.saved !== null && (draft.saved.rules[kind] === undefined || stableJson(draft.saved.rules[kind], true) !== stableJson(rules[kind], true));
+  const settingsDirty = draft.saved !== null && stableJson(draft.saved.settings, true) !== stableJson(settings, true);
   const dirty = draft.dirty;
   const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState !== "synced");
   const hasSyncError = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error");
@@ -214,8 +216,9 @@ export function AutomodTab() {
     if (!sent.ok) { fail(sent.error); return false; }
     const saved = { ...current, ...(sent.data.syncState ? { syncState: sent.data.syncState } : {}) } as Rule;
     const apply = (value: AutomodDraft): AutomodDraft => ({ ...value, rules: { ...value.rules, [kind]: saved } });
-    if (stableJson(currentDraft.value.rules[kind] ?? defaultRule(kind as RuleKind)) === stableJson(current)) currentDraft.patch(apply);
-    else currentDraft.markSaved(apply);
+    const latest = draftRef.current;
+    if (stableJson(latest.value.rules[kind] ?? defaultRule(kind as RuleKind), true) === stableJson(current, true)) latest.patch(apply);
+    else latest.markSaved(apply);
     return true;
   }
 

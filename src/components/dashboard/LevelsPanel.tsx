@@ -31,6 +31,7 @@ export function LevelsPanel() {
     saveError: "Не удалось сохранить настройки уровней.",
     savedMessage: "Настройки уровней сохранены.",
     settingsKey: "levels",
+    sortArrays: true,
   });
   if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const channels = resources?.channels ?? [];

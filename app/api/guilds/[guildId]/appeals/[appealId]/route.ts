@@ -24,6 +24,7 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
     if (existing.status !== "pending" && existing.status !== "reviewing") {
       return jsonError("Апелляция уже закрыта.", 409);
     }
+    const previousStatus = existing.status;
     const reversal = action === "approved" ? reversalFor(existing.type) : null;
     let reversalResult = null;
     if (reversal) {
@@ -37,7 +38,7 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
 
     const result = reviewAppeal({ guildId, appealId, action, reviewerId, comment });
     if (!result.ok) return jsonError(result.error, result.status);
-    const { appeal, previousStatus } = result.value;
+    const { appeal } = result.value;
     const notified = await notifyAppealStatus(appeal, reversalResult);
     const statusLabel = (status: string) => appealStatusMeta[status]?.label.ru ?? status;
     recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(appeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);

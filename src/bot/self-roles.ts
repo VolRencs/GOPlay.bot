@@ -13,7 +13,7 @@ const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
 async function applyPanelRole(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string) {
   return withRoleLock(`${guildId}:${userId}`, async () => {
     // Role mutations return clones and do not update the guild cache, so force a REST read here.
-    const fresh = await fetchMemberFresh(guild, userId);
+    const fresh = await fetchMemberFresh(guild, userId, guild.members.cache.get(userId) ?? null);
     const panel = cachedPanel(guildId, panelId);
     const role = fresh?.guild.roles.cache.get(roleId);
     if (!fresh || !panel || !role || role.managed || !role.editable) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
@@ -61,7 +61,7 @@ export async function handleReaction(reaction: MessageReaction | PartialMessageR
   if (!member) return;
   if (removing) {
     await withRoleLock(`${message.guild.id}:${author.id}`, async () => {
-      const fresh = await fetchMemberFresh(member.guild, member.id);
+      const fresh = await fetchMemberFresh(member.guild, member.id, member);
       const role = fresh?.guild.roles.cache.get(option.role_id);
       if (fresh && role?.editable && fresh.roles.cache.has(role.id)) {
         await fresh.roles.remove(role).catch((error: unknown) => logger.warn("[SELF-ROLES] Не удалось снять роль", message.guildId, option.role_id, error));

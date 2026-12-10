@@ -27,7 +27,7 @@ async function saveSettings(guildId: string, user: { id: string; name: string },
   if (!parsed.ok) return jsonError(parsed.error);
   const before = getAutomodSettings(guildId);
   const after = parsed.value;
-  if (stableJson(before) === stableJson(after)) return NextResponse.json({ ok: true, unchanged: true });
+  if (stableJson(before, true) === stableJson(after, true)) return NextResponse.json({ ok: true, unchanged: true });
   if (after.trapChannelId && after.exemptChannelIds.includes(after.trapChannelId)) return jsonError("Trap-канал не может быть в списке исключённых каналов.");
   const channels = channelsOf(after);
   const channelCheck = channels.length ? await validateResources(guildId, { channels: { ids: channels, types: CHANNEL_TYPES.text } }) : { ok: true as const };
@@ -48,7 +48,7 @@ async function saveRule(guildId: string, user: { id: string; name: string }, raw
   if (!parsed.ok) return jsonError(parsed.error);
   const input = parsed.value;
   const current = getAutomodRules(guildId).find(rule => rule.engine === input.engine && rule.kind === input.kind);
-  if (current && stableJson(ruleInput(current)) === stableJson(input)) return NextResponse.json({ ok: true, unchanged: true });
+  if (current && stableJson(ruleInput(current), true) === stableJson(input, true)) return NextResponse.json({ ok: true, unchanged: true });
   const invalid = await validateRuleChannels(guildId, input);
   if (invalid) return invalid;
   const before = current ? ruleInput(current) : ruleInput(defaultRule(input.kind));

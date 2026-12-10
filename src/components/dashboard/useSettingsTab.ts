@@ -16,11 +16,12 @@ type SettingsTabOptions<TGet, TValue> = {
   loadError: string;
   saveError: string;
   savedMessage: string;
+  sortArrays?: boolean;
 };
 
 export function useSettingsTab<TGet, TValue>(options: SettingsTabOptions<TGet, TValue>) {
   const { guildId, notify, fail } = useDashboard();
-  const draft = useConfigDraft(options.initial);
+  const draft = useConfigDraft(options.initial, false, options.sortArrays);
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const draftRef = useRef(draft);

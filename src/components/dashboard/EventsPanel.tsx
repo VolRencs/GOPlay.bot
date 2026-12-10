@@ -60,10 +60,11 @@ export function EventsPanel() {
   const { editingId, draft } = config.value;
   const configRef = useRef(config);
   configRef.current = config;
-  const dirty = config.dirty;
+  const formDirty = config.dirty;
   const { busy, run } = usePanelAction({ onDone, onError });
   const image = useMediaField(draft.image);
   const thumbnail = useMediaField(draft.thumbnail);
+  const dirty = formDirty || Boolean(image.file || thumbnail.file);
 
   const draftKey = `goplay-draft-event-${guildId}`;
   useSessionDraft(draftKey, Boolean(guildId) && dirty, [editingId, draft], () => ({ editingId, ...draft }));
@@ -163,10 +164,11 @@ export function EventsPanel() {
       () => apiSend<{ warning?: string; id?: string }>(guildEndpoint(guildId, "events"), { method: "POST", body: form }, "Не удалось сохранить событие."),
       data => {
         if (requestEditingId !== configRef.current.value.editingId || stableJson(requestDraft) !== stableJson(configRef.current.value.draft)
-          || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail) return undefined;
+          || image.fileRef.current !== requestFiles.image || thumbnail.fileRef.current !== requestFiles.thumbnail) return undefined;
         const nextState = { editingId: requestEditingId ?? data.id ?? null, draft: { ...requestDraft, status: statusOverride ?? requestDraft.status } };
         if (configRef.current.value === request) configRef.current.commit(nextState);
         else configRef.current.markSaved(nextState);
+        image.clear(); thumbnail.clear();
         clearSessionDraft(draftKey);
         const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label.ru ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
         return report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
@@ -183,7 +185,7 @@ export function EventsPanel() {
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `events?id=${e.id}`), { method: "DELETE" }, "Не удалось удалить событие."),
       data => {
-        void reset(true);
+        if (configRef.current.value.editingId === e.id) void reset(true);
         return { message: data.warning ?? "Событие удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
       reload,

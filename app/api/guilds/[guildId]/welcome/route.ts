@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server.js";
-import { mkdir } from "node:fs/promises";
+import { mkdir, unlink } from "node:fs/promises";
 import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
 import { guildRoute, jsonError } from "#lib/guild-access.ts";
@@ -86,12 +86,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   return welcomeUploadLock(guildId, async () => {
     try {
       await writeFileAtomic(path, normalized.data);
+      const welcomeInput = { ...welcomeDefaults, imageEnabled: true };
+      welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath });
     } catch (error) {
+      await unlink(path).catch(() => null);
       logger.error("[WELCOME] Не удалось сохранить фон", guildId, error);
       return jsonError("Не удалось сохранить фон. Попробуйте ещё раз.", 500);
     }
-    const welcomeInput = { ...welcomeDefaults, imageEnabled: true };
-    welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath });
     const failedFiles = await deleteWelcomeBackgrounds(guildId, filename);
     if (failedFiles.length) logger.warn("[WELCOME] Не удалось удалить старые файлы фона", guildId, failedFiles);
     recordDashboardChange(guildId, user, AUDIT_SECTION.welcome, "Загружен новый фон картинки приветствия.");

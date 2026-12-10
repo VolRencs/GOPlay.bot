@@ -7,7 +7,7 @@ import { stableJson } from "#lib/json.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
-import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, reattachStoredAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
 import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
@@ -201,7 +201,16 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
       const renderable = renderableOf(event);
       const embed = renderEventEmbed(lang, renderable, parseEventEmbed(event.embed_json), counts);
       const buttons = renderEventButtons(renderable, parseEventButtons(event.buttons_json), counts);
-      const sync = await syncDiscord(event, event.channel_id, embed, buttons, []);
+      const images = await reattachStoredAssets<EventImageTarget>({
+        targets: ["thumbnail", "image"],
+        urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
+        skipTargets: [],
+        prefix: eventUploadPrefix(guildId),
+        dir: eventUploadsDir(guildId),
+        setAsset: (target, url) => setEmbedAsset(embed, target, url),
+        optional: true,
+      });
+      const sync = await syncDiscord(event, event.channel_id, embed, buttons, images.assets);
       if (sync.messageId && sync.messageId !== event.message_id) updateEventMessage(event.id, sync.messageId);
       warning = sync.warning;
     }

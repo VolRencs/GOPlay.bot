@@ -25,6 +25,7 @@ export function MusicSettingsCard() {
     saveError: "Не удалось сохранить настройки музыки.",
     savedMessage: "Настройки музыки сохранены.",
     settingsKey: "music",
+    sortArrays: true,
   });
   if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const channels = resources?.channels ?? [];

@@ -111,7 +111,7 @@ export function RoleSettings() {
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `roles?id=${panel.id}`), { method: "DELETE" }, "Не удалось удалить панель."),
       data => {
-        void reset(true);
+        if (draftRef.current.value.panelId === panel.id) void reset(true);
         return { message: data.warning ?? "Панель самовыдачи удалена.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
       reload,
