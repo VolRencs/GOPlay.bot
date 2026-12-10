@@ -11,7 +11,7 @@ import { findAuditEntry, registerAuditCache } from "./audit.ts";
 import { count } from "../../lib/perf.ts";
 import { addMetric } from "../metrics.ts";
 import { sendMemberEvent } from "../welcome.ts";
-import { memberRoleDiff, memberRoleIds } from "../utils/members.ts";
+import { cachedMemberRoles, memberRoleDiff, memberRoleIds, roleDiffFromAudit } from "../utils/members.ts";
 import { normalizeReason } from "../../lib/format.ts";
 import { invalidateReactionPanels } from "../config-cache.ts";
 import { on } from "../events.ts";
@@ -19,26 +19,38 @@ import type { RoleSnapshot } from "../../lib/logging/registry.ts";
 
 let registered = false;
 
-type AuditChangeEntry = { createdTimestamp: number; changes: readonly { key: string; old?: unknown; new?: unknown }[] };
+type AuditChangeEntry = {
+  createdTimestamp: number;
+  changes: readonly { key: string; old?: unknown; new?: unknown }[];
+  executorId?: string | null;
+  reason?: string | null;
+  extra?: unknown;
+};
 
-function changedRoleIds(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap(item => {
-    if (typeof item === "string") return [item];
-    if (item && typeof item === "object" && "id" in item && typeof (item as { id?: unknown }).id === "string") return [(item as { id: string }).id];
-    return [];
-  });
+function freshAudit(observedAt: number, maxAgeMs = 10_000): (entry: AuditChangeEntry) => boolean {
+  return entry => entry.createdTimestamp >= observedAt - maxAgeMs;
 }
 
-function roleChangeAcceptor(added: readonly string[], removed: readonly string[]): (entry: AuditChangeEntry) => boolean {
+function messageDeleteAcceptor(observedAt: number, channelId: string): (entry: AuditChangeEntry) => boolean {
+  return entry => {
+    if (entry.createdTimestamp < observedAt - 10_000) return false;
+    const extra = entry.extra as { channel?: { id?: string } } | null | undefined;
+    return extra?.channel?.id === channelId;
+  };
+}
+
+function roleChangeAcceptor(guildId: string, added: readonly string[], removed: readonly string[], observedAt = Date.now()): (entry: AuditChangeEntry) => boolean {
   const addedSet = new Set(added);
   const removedSet = new Set(removed);
-  const observedAt = Date.now();
-  return entry => entry.createdTimestamp >= observedAt - 2_000 && entry.changes.some(change => {
-    if (change.key === "$add") return [...changedRoleIds(change.old), ...changedRoleIds(change.new)].some(id => addedSet.has(id));
-    if (change.key === "$remove") return [...changedRoleIds(change.old), ...changedRoleIds(change.new)].some(id => removedSet.has(id));
-    return false;
-  });
+  return entry => {
+    if (entry.createdTimestamp < observedAt - 2_000) return false;
+    const diff = roleDiffFromAudit(entry.changes, guildId);
+    return diff.added.some(id => addedSet.has(id)) || diff.removed.some(id => removedSet.has(id));
+  };
+}
+
+function freshRoleEntry(observedAt: number): (entry: AuditChangeEntry) => boolean {
+  return entry => entry.createdTimestamp >= observedAt - 5_000 && entry.changes.some(change => change.key === "$add" || change.key === "$remove");
 }
 
 function roleSnapshots(ids: readonly string[]): RoleSnapshot[] {
@@ -94,6 +106,7 @@ export function registerLoggingEvents(client: Client): void {
     addMetric(member.guild.id, "leaves");
     const guild = member.guild;
     const userId = member.id;
+    const observedAt = Date.now();
     const banKey = `${guild.id}:${userId}`;
     const kickedByBot = isBotAction(guild.id, "member_kick", userId);
     if (!kickedByBot && !recentBans.has(banKey)) {
@@ -102,7 +115,7 @@ export function registerLoggingEvents(client: Client): void {
     if (kickedByBot) return;
     if (recentBans.delete(banKey)) return;
     setTimeout(() => {
-      void findAuditEntry(guild, AuditLogEvent.MemberKick, userId, 1).then(entry => {
+      void findAuditEntry(guild, AuditLogEvent.MemberKick, userId, 1, freshAudit(observedAt, 20_000)).then(entry => {
         if (entry) {
           emitLog({ type: "member_kick", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), actorId: auditActor(entry), reason: entry.reason ?? null, at: Date.now() });
           return;
@@ -114,33 +127,58 @@ export function registerLoggingEvents(client: Client): void {
   });
 
   on(client, Events.GuildMemberUpdate, "MEMBER_UPDATE", async (oldMember, newMember) => {
+    const observedAt = Date.now();
     const fullNew = newMember.partial ? await newMember.fetch().catch(() => null) : newMember;
     if (!fullNew) return;
-    const fullOld = oldMember?.partial ? await oldMember.fetch().catch(() => null) : oldMember;
     const guild = fullNew.guild;
-    const { added, removed } = fullOld
-      ? memberRoleDiff(fullOld.roles.cache.keys(), fullNew.roles.cache.keys(), guild.id)
-      : { added: [] as string[], removed: [] as string[] };
-    if (added.length || removed.length) {
-      void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 1, roleChangeAcceptor(added, removed)).then(entry => {
-        emitLog({ type: "member_roles", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), rolesAdded: roleSnapshots(added), rolesRemoved: roleSnapshots(removed), at: Date.now() });
-      }).catch(error => logger.warn("[LOG] Не удалось обработать изменение ролей", guild.id, fullNew.id, error));
+    const oldRoles = cachedMemberRoles(oldMember);
+
+    const logRoles = (added: readonly string[], removed: readonly string[], entry: AuditChangeEntry | undefined) => {
+      emitLog({ type: "member_roles", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), rolesAdded: roleSnapshots(added), rolesRemoved: roleSnapshots(removed), at: Date.now() });
+    };
+
+    if (loggingCategoryEnabled(guild.id, "member_roles")) {
+      if (oldRoles) {
+        const { added, removed } = memberRoleDiff(oldRoles, fullNew.roles.cache.keys(), guild.id);
+        if (added.length || removed.length) {
+          void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 1, roleChangeAcceptor(guild.id, added, removed, observedAt))
+            .then(entry => logRoles(added, removed, entry))
+            .catch(error => logger.warn("[LOG] Не удалось обработать изменение ролей", guild.id, fullNew.id, error));
+        }
+      } else {
+        // Участника не было в кэше: старое состояние ролей неизвестно, берём точный diff из журнала аудита.
+        void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 2, freshRoleEntry(observedAt)).then(entry => {
+          if (!entry) return;
+          const { added, removed } = roleDiffFromAudit(entry.changes, guild.id);
+          if (added.length || removed.length) logRoles(added, removed, entry);
+        }).catch(error => logger.warn("[LOG] Не удалось восстановить изменение ролей", guild.id, fullNew.id, error));
+      }
     }
-    const timeoutChanged = Boolean(fullOld && fullOld.communicationDisabledUntilTimestamp !== fullNew.communicationDisabledUntilTimestamp);
-    if (timeoutChanged && !isBotAction(guild.id, "member_timeout", fullNew.id)) {
-      const timeoutExpiresAt = fullNew.communicationDisabledUntilTimestamp;
-      const timeoutObservedAt = Date.now();
-      const timeoutAcceptor = (entry: AuditChangeEntry) => entry.createdTimestamp >= timeoutObservedAt - 2_000 && entry.changes.some(change => {
-        if (change.key !== "communication_disabled_until") return false;
-        if (!timeoutExpiresAt) return change.new == null;
-        if (typeof change.new !== "string") return false;
-        const auditExpiresAt = Date.parse(change.new);
-        return Number.isFinite(auditExpiresAt) && Math.abs(auditExpiresAt - timeoutExpiresAt) < 1_000;
-      });
-      void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 1, timeoutAcceptor).then(entry => {
-        const expiresAt = fullNew.communicationDisabledUntilTimestamp;
-        emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: expiresAt ? Math.max(1, Math.round((expiresAt - Date.now()) / 1000)) : 0, expiresAt, at: Date.now() });
-        if (expiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason) });
+
+    const timeoutExpiresAt = fullNew.communicationDisabledUntilTimestamp;
+    const timeoutAcceptor = (entry: AuditChangeEntry) => entry.createdTimestamp >= observedAt - 2_000 && entry.changes.some(change => {
+      if (change.key !== "communication_disabled_until") return false;
+      if (!timeoutExpiresAt) return change.new == null;
+      if (typeof change.new !== "string") return false;
+      const auditExpiresAt = Date.parse(change.new);
+      return Number.isFinite(auditExpiresAt) && Math.abs(auditExpiresAt - timeoutExpiresAt) < 1_000;
+    });
+    const logTimeout = (entry: AuditChangeEntry | undefined) => {
+      emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: timeoutExpiresAt ? Math.max(1, Math.round((timeoutExpiresAt - Date.now()) / 1000)) : 0, expiresAt: timeoutExpiresAt, at: Date.now() });
+      if (timeoutExpiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason) });
+    };
+
+    if (oldRoles) {
+      if ((oldMember?.communicationDisabledUntilTimestamp ?? null) !== timeoutExpiresAt && !isBotAction(guild.id, "member_timeout", fullNew.id)) {
+        void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 1, timeoutAcceptor)
+          .then(logTimeout)
+          .catch(error => logger.warn("[LOG] Не удалось обработать тайм-аут", guild.id, fullNew.id, error));
+      }
+    } else {
+      // Старое значение тайм-аута неизвестно: логируем только подтверждённое журналом аудита изменение.
+      void findAuditEntry(guild, AuditLogEvent.MemberUpdate, fullNew.id, 2, timeoutAcceptor).then(entry => {
+        if (!entry || isBotAction(guild.id, "member_timeout", fullNew.id)) return;
+        logTimeout(entry);
       }).catch(error => logger.warn("[LOG] Не удалось обработать тайм-аут", guild.id, fullNew.id, error));
     }
   });
@@ -161,6 +199,7 @@ export function registerLoggingEvents(client: Client): void {
     count("events.message_delete");
     if (!message.guild) return;
     const guild = message.guild;
+    const observedAt = Date.now();
     cancelEditLog(guild.id, message.channelId, message.id);
     const { content: cachedContent, panels } = cleanupDeletedMessage(guild.id, message.channelId, message.id);
     if (panels > 0) invalidateReactionPanels(guild.id);
@@ -168,7 +207,7 @@ export function registerLoggingEvents(client: Client): void {
     if (!loggingCategoryEnabled(guild.id, "message_delete")) return;
     if (message.author?.bot) return;
     const authorId = message.author?.id ?? null;
-    const entry = authorId ? await findAuditEntry(guild, AuditLogEvent.MessageDelete, authorId, 0) : undefined;
+    const entry = authorId ? await findAuditEntry(guild, AuditLogEvent.MessageDelete, authorId, 0, messageDeleteAcceptor(observedAt, message.channelId)) : undefined;
     emitLog({
       type: "message_delete",
       guildId: guild.id,
@@ -187,6 +226,7 @@ export function registerLoggingEvents(client: Client): void {
   on(client, Events.MessageBulkDelete, "MESSAGE_BULK_DELETE", async (messages, channel) => {
     count("events.message_bulk_delete");
     const guild = channel.guild;
+    const observedAt = Date.now();
     let panels = 0;
     for (const message of messages.values()) {
       cancelEditLog(guild.id, message.channelId, message.id);
@@ -196,7 +236,7 @@ export function registerLoggingEvents(client: Client): void {
     if (!loggingCategoryEnabled(guild.id, "message_purge")) return;
     const deleted = [...messages.values()].filter(message => !message.author?.bot).length;
     if (!deleted) return;
-    const entry = await findAuditEntry(guild, AuditLogEvent.MessageBulkDelete, channel.id, 1);
+    const entry = await findAuditEntry(guild, AuditLogEvent.MessageBulkDelete, channel.id, 1, freshAudit(observedAt));
     if (entry?.executorId && client.user && entry.executorId === client.user.id) return;
     emitLog({
       type: "message_purge",
@@ -212,25 +252,27 @@ export function registerLoggingEvents(client: Client): void {
   });
 
   on(client, Events.GuildBanAdd, "GUILD_BAN_ADD", ban => {
-    recentBans.set(`${ban.guild.id}:${ban.user.id}`, Date.now());
+    const observedAt = Date.now();
+    recentBans.set(`${ban.guild.id}:${ban.user.id}`, observedAt);
     if (isBotAction(ban.guild.id, "member_ban", ban.user.id)) return;
-    void findAuditEntry(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id, 1).then(entry => {
+    void findAuditEntry(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id, 1, freshAudit(observedAt)).then(entry => {
       emitLog({ type: "member_ban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? ban.reason ?? null, at: Date.now() });
       recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: normalizeReason(entry?.reason ?? ban.reason) });
     }).catch(error => logger.warn("[LOG] Не удалось обработать бан", ban.guild.id, ban.user.id, error));
   });
 
   on(client, Events.GuildBanRemove, "GUILD_BAN_REMOVE", ban => {
+    const observedAt = Date.now();
     recentBans.delete(`${ban.guild.id}:${ban.user.id}`);
     if (!loggingCategoryEnabled(ban.guild.id, "member_unban")) return;
-    void findAuditEntry(ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id, 1).then(entry => {
+    void findAuditEntry(ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id, 1, freshAudit(observedAt)).then(entry => {
       emitLog({ type: "member_unban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? null, at: Date.now() });
     }).catch(error => logger.warn("[LOG] Не удалось обработать разбан", ban.guild.id, ban.user.id, error));
   });
 
   async function logChannelEvent(channel: GuildBasedChannel, type: AuditLogEvent, logType: "channel_create" | "channel_delete") {
     if (!loggingCategoryEnabled(channel.guild.id, logType)) return;
-    const entry = await findAuditEntry(channel.guild, type, channel.id, 1);
+    const entry = await findAuditEntry(channel.guild, type, channel.id, 1, freshAudit(Date.now()));
     emitLog({ type: logType, guildId: channel.guild.id, targetId: channel.id, targetIsChannel: true, channelId: channel.id, channelName: channel.name, actorId: auditActor(entry), at: Date.now() });
   }
 
