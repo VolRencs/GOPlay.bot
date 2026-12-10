@@ -38,7 +38,6 @@ export function messageLoggingEnabled(guildId: string): boolean {
 
 const queues = new Map<string, EmbedBuilder[]>();
 const draining = new Set<string>();
-const MAX_ATTEMPTS = 3;
 const NEGATIVE_CACHE_TTL = 60_000;
 const channelCache = ttlCacheAsync<string, SendableChannels | null>((channelId) => {
   if (!client) return Promise.resolve(null);
@@ -110,57 +109,42 @@ async function drainChannel(channelId: string): Promise<void> {
       const queue = queues.get(channelId) ?? [];
       const batch = takeLogBatch(queue, maxEmbeds, maxChars);
       if (!batch.length) break;
-      let attempts = 0;
       let sent = false;
       let permanent = false;
       let retrySmaller = false;
-      while (true) {
-        let channel: SendableChannels | null;
-        try {
-          channel = await resolveChannel(channelId, true);
-        } catch (error) {
-          attempts += 1;
-          if (attempts >= MAX_ATTEMPTS) {
-            logger.error("[LOG] Канал логов временно недоступен, пакет отложен.", channelId, batch.length, error);
-            break;
-          }
-          await sleep(1_000 * attempts);
-          continue;
-        }
-        if (!channel) {
-          permanent = true;
-          logger.error("[LOG] Канал логов недоступен, пакет отброшен.", channelId, batch.length);
-          break;
-        }
+      let channel: SendableChannels | null = null;
+      let resolveFailed = false;
+      try {
+        channel = await resolveChannel(channelId, true);
+      } catch (error) {
+        resolveFailed = true;
+        logger.error("[LOG] Канал логов временно недоступен, пакет отложен.", channelId, batch.length, error);
+      }
+      if (!resolveFailed && !channel) {
+        permanent = true;
+        logger.error("[LOG] Канал логов недоступен, пакет отброшен.", channelId, batch.length);
+      } else if (channel) {
         try {
           await channel.send({ embeds: batch, allowedMentions: { parse: [] } });
           count("logs.sent");
           sent = true;
-          break;
         } catch (error) {
           if (isMissingDiscordResource(error, "channel") || isPermanentSendError(error)) {
             permanent = true;
             logger.error("[LOG] Канал логов недоступен или нет прав, пакет отброшен.", channelId, batch.length, error);
-            break;
-          }
-          if (isEmbedLimitError(error)) {
+          } else if (isEmbedLimitError(error)) {
             if (batch.length > 1) {
               queues.getOrInsertComputed(channelId, () => []).unshift(...batch);
               maxEmbeds = Math.max(1, Math.floor(batch.length / 2));
               maxChars = Math.max(1, Math.floor(maxChars / 2));
               retrySmaller = true;
-              break;
+            } else {
+              permanent = true;
+              logger.error("[LOG] Discord отклонил embed, запись не отправлена.", channelId, error);
             }
-            permanent = true;
-            logger.error("[LOG] Discord отклонил embed, запись не отправлена.", channelId, error);
-            break;
+          } else {
+            logger.error("[LOG] Пакет логов не отправлен, повтор позже.", channelId, batch.length, error);
           }
-          attempts += 1;
-          if (attempts >= MAX_ATTEMPTS) {
-            logger.error("[LOG] Пакет логов не отправлен после повторных попыток.", channelId, batch.length, error);
-            break;
-          }
-          await sleep(1_000 * attempts);
         }
       }
       if (retrySmaller) continue;

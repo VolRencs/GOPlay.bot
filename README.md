@@ -117,6 +117,7 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 | `pnpm migrate:auth` | better-auth table schema sync in the same SQLite |
 | `pnpm logs:rotate` | moves `data/logs/bot.log` to a timestamped archive when it exceeds 5 MB and keeps 7 days |
 | `pnpm test` | `node --test test/*.test.ts` |
+| `pnpm test:coverage` | same suite with `--experimental-test-coverage` and thresholds (used by CI) |
 | `pnpm check` | `next typegen` + `tsc --noEmit` |
 
 ## Project structure
@@ -130,7 +131,7 @@ src/bot/              Bot entry point (index.ts) + modules:
                       commands, moderation, automod, appeals, logging, tempchannels, music
                       (panel/command/shared), events, levels, welcome, self-roles,
                       onboarding, interactions, config-cache, metrics, heartbeat, shutdown
-src/db/               database.ts (node:sqlite, WAL), queries.ts + migrations/*.sql
+src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/*.sql
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n

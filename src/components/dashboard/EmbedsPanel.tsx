@@ -2,10 +2,10 @@
 
 import { useRef, useState } from "react";
 import { Send, Trash2 } from "lucide-react";
-import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmbedComposer, SaveButton, SectionError, Select, asFields, asString, useSessionDraft, useSessionDraftRestore } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmbedComposer, SaveButton, SectionError, Select, asFields, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
-import { useApiResource, useMediaField, usePanelAction } from "./hooks.ts";
+import { useApiResource, useConfigDraft, useMediaField, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { stableJson } from "../../lib/json.ts";
 import { colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type EmbedPayload } from "./types.ts";
@@ -42,11 +42,12 @@ export function EmbedsPanel() {
   );
   const { embeds: items, sendings } = data;
   const [channel, setChannel] = useState("");
-  const [form, setFormState] = useState<EmbedForm>(emptyEmbedForm);
+  const draft = useConfigDraft<EmbedForm>(emptyEmbedForm, true);
+  const { value: form, setValue: setFormState, dirty } = draft;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const formRef = useRef(form);
   formRef.current = form;
-  const [savedForm, setSavedForm] = useState(() => stableJson(emptyEmbedForm()));
-  const dirty = stableJson(form) !== savedForm;
   const setForm = (patch: Partial<EmbedForm>) => setFormState(current => ({ ...current, ...patch }));
   const { busy, run } = usePanelAction({ onDone, onError });
   const { busy: verifying, run: runVerify } = usePanelAction({ onDone, onError });
@@ -105,26 +106,22 @@ export function EmbedsPanel() {
       image: p.image?.url ?? "",
       thumbnail: p.thumbnail?.url ?? "",
     };
-    setFormState(next);
-    setSavedForm(stableJson(next));
+    draft.commit(next);
     image.clear(); thumbnail.clear(); authorIcon.clear();
     composerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function reset(force = false) {
     if (!force && !(await confirmDiscard(dirty))) return;
-    const blank = emptyEmbedForm();
-    setFormState(blank);
-    setSavedForm(stableJson(blank));
+    draft.commit(emptyEmbedForm());
     image.clear(); thumbnail.clear(); authorIcon.clear();
     clearSessionDraft(draftKey);
   }
 
   function restoreSaved() {
-    try { setFormState(JSON.parse(savedForm) as EmbedForm); }
-    catch { setFormState(emptyEmbedForm()); }
+    draft.reset();
     image.clear(); thumbnail.clear(); authorIcon.clear();
-    try { sessionStorage.removeItem(draftKey); } catch {}
+    clearSessionDraft(draftKey);
   }
 
   const clearImage = () => { setForm({ image: "" }); image.clear(); };
@@ -147,8 +144,9 @@ export function EmbedsPanel() {
         if (stableJson(formRef.current) !== stableJson(requestForm)
           || image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail || authorIcon.file !== requestFiles.author) return undefined;
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
-        setFormState(current => savedId ? { ...current, id: savedId } : current);
-        setSavedForm(stableJson({ ...requestForm, ...(savedId ? { id: savedId } : {}) }));
+        const next = { ...requestForm, ...(savedId ? { id: savedId } : {}) };
+        if (draftRef.current.value === requestForm) draftRef.current.commit(next);
+        else draftRef.current.markSaved(next);
         clearSessionDraft(draftKey);
         return report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
       },
@@ -212,27 +210,18 @@ export function EmbedsPanel() {
         </label>
       </article>
 
-      <div className="workbench">
-        <aside className="card workbench-list">
-          <div className="workbench-side-head">
-            <span className="field-label">Шаблоны</span>
-            <button type="button" className="btn secondary small" onClick={() => void reset()}>Новый</button>
-          </div>
-          {items.length ? items.map(item => {
-            const count = sendings.filter(sending => sending.embedId === item.id).length;
-            return (
-              <div className={`workbench-item${form.id === item.id ? " active" : ""}`} key={item.id}>
-                <button type="button" className="workbench-item-main" onClick={() => void editTemplate(item)}>
-                  <strong>{item.name}</strong>
-                  <small>{item.messageId ? "Опубликовано" : "Черновик"}{count ? ` · отправлений: ${count}` : ""}</small>
-                </button>
-                <button type="button" className="btn success small icon-only" disabled={busy} onClick={() => void resend(item)} aria-label={`Отправить ${item.name}`}><Send size={13}/></button>
-                <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={13}/></button>
-              </div>
-            );
-          }) : <p className="muted">Сохранённых сообщений пока нет.</p>}
-        </aside>
-
+      <Workbench list={<>
+        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" onClick={() => void reset()}>Новый</button>}/>
+        {items.length ? items.map(item => {
+          const count = sendings.filter(sending => sending.embedId === item.id).length;
+          return (
+            <WorkbenchItem key={item.id} active={form.id === item.id} onClick={() => void editTemplate(item)} title={item.name} meta={<>{item.messageId ? "Опубликовано" : "Черновик"}{count ? ` · отправлений: ${count}` : ""}</>} actions={<>
+              <button type="button" className="btn success small icon-only" disabled={busy} onClick={() => void resend(item)} aria-label={`Отправить ${item.name}`}><Send size={13}/></button>
+              <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={13}/></button>
+            </>}/>
+          );
+        }) : <p className="muted">Сохранённых сообщений пока нет.</p>}
+      </>}>
         <section className="card workbench-editor" ref={composerRef}>
           <div className="workbench-editor-head">
             <h2>{form.id ? "Редактирование сообщения" : "Новое сообщение"}</h2>
@@ -241,8 +230,7 @@ export function EmbedsPanel() {
               {form.id && <button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новый</button>}
             </div>
           </div>
-          <div className="workbench-editor-body is-simple">
-            <div className="rule-config">
+          <WorkbenchEditorBody>
               <div className="compact-form-grid field-wide">
                 <label>Название<input value={form.name} maxLength={100} onChange={e => setForm({ name: e.target.value })}/></label>
                 <label>Тип
@@ -288,10 +276,9 @@ export function EmbedsPanel() {
                   </div>
                 </details>
               )}
-            </div>
-          </div>
+          </WorkbenchEditorBody>
         </section>
-      </div>
+      </Workbench>
     </section>
   );
 }

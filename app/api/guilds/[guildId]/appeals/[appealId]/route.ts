@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server.js";
-import { guildRoute, discordAccountOf, jsonError, readJson } from "#lib/guild-access.ts";
+import { guildRoute, jsonError, readJson } from "#lib/guild-access.ts";
 import { createKeyedLock } from "#lib/cache.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
@@ -10,14 +10,13 @@ import { parseAppealReviewInput, type AppealReviewDto } from "#contracts/appeals
 
 const appealLocks = createKeyedLock();
 
-export const POST = guildRoute<{ guildId: string; appealId: string }>(async (request, { guildId, user, params }) => {
+export const POST = guildRoute<{ guildId: string; appealId: string }>(async (request, { guildId, user, discordAccount, params }) => {
   const appealId = Number(params.appealId);
   if (!Number.isInteger(appealId) || appealId <= 0) return jsonError("Некорректный номер апелляции.");
   const parsed = parseAppealReviewInput(await readJson<{ action?: unknown; comment?: unknown }>(request));
   if (!parsed.ok) return parsed.response;
   const { action, comment } = parsed.value;
-  const discordAccount = discordAccountOf(user.id);
-  const reviewerId = discordAccount?.accountId ?? user.id;
+  const reviewerId = discordAccount.accountId;
 
   return appealLocks(`${guildId}:${appealId}`, async () => {
     const existing = getAppeal(guildId, appealId);
@@ -25,7 +24,6 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
     if (existing.status !== "pending" && existing.status !== "reviewing") {
       return jsonError("Апелляция уже закрыта.", 409);
     }
-    const previousStatus = existing.status;
     const reversal = action === "approved" ? reversalFor(existing.type) : null;
     let reversalResult = null;
     if (reversal) {
@@ -39,12 +37,11 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
 
     const result = reviewAppeal({ guildId, appealId, action, reviewerId, comment });
     if (!result.ok) return jsonError(result.error, result.status);
-    const { appeal } = result.value;
-    const finalAppeal = appeal;
-    const notified = await notifyAppealStatus(finalAppeal, reversalResult);
+    const { appeal, previousStatus } = result.value;
+    const notified = await notifyAppealStatus(appeal, reversalResult);
     const statusLabel = (status: string) => appealStatusMeta[status]?.label.ru ?? status;
-    recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(finalAppeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
-    const responseAppeal: AppealReviewDto = { id: finalAppeal.id, number: finalAppeal.number, status: finalAppeal.status, moderatorComment: finalAppeal.moderator_comment, reviewedBy: finalAppeal.reviewed_by, reviewedAt: finalAppeal.reviewed_at, updatedAt: finalAppeal.updated_at };
+    recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(appeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
+    const responseAppeal: AppealReviewDto = { id: appeal.id, number: appeal.number, status: appeal.status, moderatorComment: appeal.moderator_comment, reviewedBy: appeal.reviewed_by, reviewedAt: appeal.reviewed_at, updatedAt: appeal.updated_at };
 
     return NextResponse.json({ ok: true, appeal: responseAppeal, reversal: reversalResult ? { ...reversalResult, failed: !reversalResult.ok } : null, notified });
   });

@@ -10,9 +10,8 @@ import { on } from "../events.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { logger } from "../../lib/logger.ts";
 import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "./state.ts";
-import { deleteMessages, enforcePunishment, logIncident, recordIncident } from "./execute.ts";
-import { isExemptChannel, isExemptMember } from "./execute.ts";
-import { registerAutomodNative, stopPendingNativeEvents } from "./sync.ts";
+import { deleteMessages, enforcePunishment, isExemptChannel, isExemptMember, reportIncident } from "./execute.ts";
+import { registerAutomodNative } from "./sync.ts";
 
 const locks = createKeyedLock();
 let registered = false;
@@ -24,8 +23,6 @@ function messageFeatures(message: Message<true>) {
     attachments: [...message.attachments.values()].map(attachment => ({ name: attachment.name, contentType: attachment.contentType })),
     embeds: message.embeds.map(embed => ({ url: embed.url, image: embed.image, video: embed.video, thumbnail: embed.thumbnail })),
     stickerCount: message.stickers.size,
-    mentionCount: message.mentions.users.size + message.mentions.roles.size,
-    everyone: message.mentions.everyone,
   });
 }
 
@@ -43,9 +40,8 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
     banned = await member.ban({ reason }).then(() => true, () => false);
     if (!banned) clearBotAction(guild.id, "member_ban", member.id);
   }
-  if (banned) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: member.id, type: "ban", reason, moderatorId: "automod" });
-  recordIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", detail: t(banned ? "trapDone" : "trapFailed"), countMetric: !banned });
-  logIncident({ guildId: guild.id, userId: member.id, ruleTitle: t("trapTitle"), source: "bot", action: banned ? "ban" : "none", channelId: message.channelId, messageId: message.id, content: message.content, failed: !banned });
+  if (banned) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: member.id, type: "ban", reason });
+  reportIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", ruleTitle: t("trapTitle"), source: "bot", detail: t(banned ? "trapDone" : "trapFailed"), content: message.content, failed: !banned, countMetric: !banned });
 }
 
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
@@ -99,7 +95,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
       : 10_000;
   const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, primary, message.author.id, reason, settings, windowMs);
   const deleted = await deleteMessages(guild, [...burst.values()]);
-  recordIncident({
+  reportIncident({
     guildId: guild.id,
     engine: "bot",
     kind: primary.kind,
@@ -107,20 +103,13 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     channelId: message.channelId,
     messageId: message.id,
     action: result.applied ? result.action : "none",
-    detail: `${matches.map(match => match.evidence).join("; ")}${punishment !== "none" && !attemptPunishment ? "; повтор в окне" : ""}`,
-    countMetric: !result.applied || result.action === "none",
-  });
-  logIncident({
-    guildId: guild.id,
-    userId: message.author.id,
     ruleTitle: names,
     source: "bot",
-    action: result.applied ? result.action : "none",
-    channelId: message.channelId,
-    messageId: message.id,
+    detail: `${matches.map(match => match.evidence).join("; ")}${punishment !== "none" && !attemptPunishment ? "; повтор в окне" : ""}`,
     content: message.content,
     deleted,
     failed: attemptPunishment && !result.applied,
+    countMetric: !result.applied || result.action === "none",
   });
 }
 
@@ -138,8 +127,4 @@ export function registerAutomod(client: Client): void {
   });
   setInterval(pruneAutomodState, 10 * 60_000).unref();
   registerAutomodNative(client);
-}
-
-export function stopAutomod(): void {
-  stopPendingNativeEvents();
 }

@@ -19,13 +19,12 @@ test("welcome state defaults and diff", () => {
 });
 
 test("background upload keeps settings and enables the image", async () => {
-  const { welcomeQueries } = await import("../src/db/queries.ts");
+  const { welcomeQueries } = await import("../src/db/statements.ts");
   const { fromDto, welcomeDefaults } = await import("../src/contracts/welcome.ts");
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),
     guild_id: "g1",
     background_path: "/uploads/welcome/g1-welcome.png",
-    updated_at: Date.now(),
   });
   const { state, exists } = welcomeState("g1");
   assert.equal(exists, true);
@@ -33,19 +32,18 @@ test("background upload keeps settings and enables the image", async () => {
   assert.equal(state.message, welcomeDefaults.message);
   assert.equal(state.goodbyeMessage, welcomeDefaults.goodbyeMessage);
 
-  welcomeQueries.upsert.run({ ...fromDto({ ...state, message: "Custom" }), guild_id: "g1", updated_at: Date.now() });
+  welcomeQueries.upsert.run({ ...fromDto({ ...state, message: "Custom" }), guild_id: "g1" });
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),
     guild_id: "g1",
     background_path: "/uploads/welcome/g1-welcome.jpg",
-    updated_at: Date.now(),
   });
   const updated = welcomeState("g1").state;
   assert.equal(updated.message, "Custom");
   assert.equal(updated.imageEnabled, true);
   assert.equal(updated.backgroundPath, "/uploads/welcome/g1-welcome.jpg");
 
-  welcomeQueries.clearBackground.run(Date.now(), "g1");
+  welcomeQueries.clearBackground.run("g1");
   const cleared = welcomeState("g1").state;
   assert.equal(cleared.backgroundPath, null);
   assert.equal(cleared.imageEnabled, true);

@@ -30,8 +30,7 @@ async function loadResources(guildId: string): Promise<ResourcesGet> {
 }
 
 export const GET = guildRoute(async (_, { guildId }) => {
-  const token = process.env.DISCORD_TOKEN, botUserId = process.env.DISCORD_CLIENT_ID;
-  if (!token || !botUserId) return botTokenError();
+  if (!process.env.DISCORD_TOKEN) return botTokenError();
   try { return NextResponse.json(await resourceCache.get(guildId)); }
   catch { return jsonError("Не удалось получить данные сервера. Убедитесь, что бот всё ещё на сервере.", 502); }
 });

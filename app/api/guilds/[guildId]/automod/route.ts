@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server.js";
-import { guildRoute, jsonError, readJson } from "#lib/guild-access.ts";
+import { guildRoute, jsonError, readJsonRecord } from "#lib/guild-access.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { createKeyedLock } from "#lib/cache.ts";
@@ -63,14 +63,14 @@ export const GET = guildRoute((_, { guildId }) => {
   const existing = new Map(getAutomodRules(guildId).map(rule => [`${rule.engine}:${rule.kind}`, rule]));
   const rules = RULE_LIST.map(def => {
     const current = existing.get(`${def.engine}:${def.kind}`);
-    return current ? { ...current, guildId } : { ...defaultRule(def.kind), guildId };
+    return current ?? defaultRule(def.kind);
   });
   return NextResponse.json<AutomodGet>({ settings: getAutomodSettings(guildId), rules });
 });
 
 export const PUT = guildRoute(async (request, { guildId, user }) => {
-  const body = await readJson<Record<string, unknown>>(request);
-  if (!body || typeof body !== "object" || Array.isArray(body)) return jsonError("Некорректный запрос.");
+  const body = await readJsonRecord(request);
+  if (!body) return jsonError("Некорректный запрос.");
   return locks(`${guildId}:automod`, async () => {
     if (body.scope === "settings") return saveSettings(guildId, user, body.settings);
     if (body.scope === "rule") return saveRule(guildId, user, body.rule);

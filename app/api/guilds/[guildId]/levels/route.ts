@@ -37,7 +37,6 @@ export const PUT = settingsPutRoute<LevelsDto>({
       ignored_role_ids_json: JSON.stringify(domain.settings.ignored_role_ids),
       notify_mode: domain.settings.notify_mode,
       notify_channel_id: domain.settings.notify_channel_id,
-      updated_at: Date.now(),
     });
     stmt.levelRewardsDelete.run(guildId);
     for (const reward of domain.rewards) stmt.levelRewardsInsert.run(guildId, reward.level, reward.role_id);

@@ -190,18 +190,43 @@ export const asFields = (value: unknown): EmbedField[] => Array.isArray(value)
   })
   : [];
 
+export function settingsGate(error: string | null, loaded: boolean, onRetry: () => void, loading = "Загрузка…"): ReactNode | null {
+  if (error) return <SectionError message={error} onRetry={onRetry}/>;
+  if (!loaded) return <p className="muted">{loading}</p>;
+  return null;
+}
+
+export function Workbench({ list, children }: { list: ReactNode; children: ReactNode }) {
+  return <div className="workbench"><aside className="card workbench-list">{list}</aside>{children}</div>;
+}
+
+export function WorkbenchSideHead({ label, action }: { label: ReactNode; action?: ReactNode }) {
+  return <div className="workbench-side-head"><span className="field-label">{label}</span>{action}</div>;
+}
+
+export function WorkbenchEditorBody({ children }: { children: ReactNode }) {
+  return <div className="workbench-editor-body is-simple"><div className="rule-config">{children}</div></div>;
+}
+
+export function WorkbenchItem({ active, onClick, title, meta, actions }: { active: boolean; onClick: () => void; title: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
+  return <div className={`workbench-item${active ? " active" : ""}`}>
+    <button type="button" className="workbench-item-main" onClick={onClick}><strong>{title}</strong>{meta != null && <small>{meta}</small>}</button>
+    {actions}
+  </div>;
+}
+
 export function StatCard({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return <article className="card stat-card"><span>{label}</span><strong>{value}</strong>{hint != null && <small>{hint}</small>}</article>;
 }
 
-export function SaveButton({ saving, onClick, label = "Сохранить", disabled = false, savingLabel = "Сохраняем…" }: { saving: boolean; onClick: () => void; label?: string; disabled?: boolean; savingLabel?: string }) {
+export function SaveButton({ saving, onClick, label = "Сохранить", disabled, savingLabel = "Сохраняем…" }: { saving: boolean; onClick: () => void; label?: string; disabled: boolean; savingLabel?: string }) {
   return <button type="button" className="btn success" disabled={disabled || saving} onClick={onClick}>{saving ? savingLabel : label}</button>;
 }
 
-export function ToggleRow({ label, checked, onChange, hint, disabled = false, className }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; hint?: ReactNode; disabled?: boolean; className?: string }) {
+export function ToggleRow({ label, checked, onChange, disabled = false, className }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; className?: string }) {
   return (
     <label className={className ? `toggle-row ${className}` : "toggle-row"}>
-      <span className="toggle-row-text"><span>{label}</span>{hint != null && <small>{hint}</small>}</span>
+      <span className="toggle-row-text"><span>{label}</span></span>
       <span className="switch"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)}/><span/></span>
     </label>
   );
@@ -211,19 +236,14 @@ export function StatusPill({ tone, children }: { tone?: string; children: ReactN
   return <span className={tone ? `pill ${tone}` : "pill"}>{children}</span>;
 }
 
-function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
-  return (
-    <div className="empty-state">
-      <div><h2>{title}</h2>{text != null && <p>{text}</p>}</div>
-      {action}
-    </div>
-  );
+function EmptyState({ title }: { title: string }) {
+  return <div className="empty-state"><div><h2>{title}</h2></div></div>;
 }
 
-export function AsyncContent({ loading, error, onRetry, empty, emptyText, children }: { loading: boolean; error: string | null; onRetry: () => void; empty?: boolean; emptyText?: string; children: ReactNode }) {
+export function AsyncContent({ loading, error, onRetry, empty, emptyText, children }: { loading: boolean; error: string | null; onRetry: () => void; empty: boolean; emptyText: string; children: ReactNode }) {
   if (loading) return <p className="muted">Загрузка…</p>;
   if (error) return <SectionError message={error} onRetry={onRetry}/>;
-  if (empty) return <EmptyState title={emptyText ?? "Нет данных"}/>;
+  if (empty) return <EmptyState title={emptyText}/>;
   return <>{children}</>;
 }
 
@@ -535,7 +555,7 @@ const getConfirmServerSnapshot = () => EMPTY_QUEUE;
 
 const DESTRUCTIVE_LABEL = /удали|убра|стереть|сотр|очист/i;
 
-export function confirmAction(message: string, confirmLabel = "Подтвердить"): Promise<boolean> {
+export function confirmAction(message: string, confirmLabel: string): Promise<boolean> {
   return new Promise(resolve => {
     const item: ConfirmItem = { message, confirmLabel, tone: DESTRUCTIVE_LABEL.test(confirmLabel) ? "danger" : "default", resolve };
     queue = [...queue, item];

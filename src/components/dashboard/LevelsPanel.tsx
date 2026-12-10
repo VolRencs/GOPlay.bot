@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
 import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, channelOptions, confirmAction } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, Select, channelOptions, confirmAction, settingsGate } from "./ui.tsx";
 import { formatNumber } from "../../lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -32,8 +32,7 @@ export function LevelsPanel() {
     savedMessage: "Настройки уровней сохранены.",
     settingsKey: "levels",
   });
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const value = levels.settings;

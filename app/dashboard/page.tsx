@@ -7,11 +7,14 @@ import { accessFrom } from "#lib/access.ts";
 import { DiscordRateLimitError, configuredGuilds, resolveSession, type DashboardGuild } from "#lib/guild-access.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
 import { guildIconUrl } from "#lib/format.ts";
+import { logger } from "#lib/logger.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard() {
-  const resolved = await resolveSession().catch(() => null);
+  let resolved: Awaited<ReturnType<typeof resolveSession>> = null;
+  try { resolved = await resolveSession(); }
+  catch (error) { logger.warn("[DASHBOARD] Не удалось получить сессию", error); }
   if (!resolved) redirect("/login");
   const access = await accessFrom(resolved);
 

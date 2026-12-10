@@ -38,6 +38,8 @@ for (const child of children) {
   child.on("exit", (code, signal) => {
     const unexpected = !stopping;
     failPeer(child);
-    if (unexpected || code || signal) process.exitCode = code ?? 1;
+    if (unexpected) process.exitCode = 1;
+    else if (code !== null && code !== 0) process.exitCode = code;
+    else if (signal) process.exitCode = 1;
   });
 }

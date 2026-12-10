@@ -1,4 +1,5 @@
 import { clampNumber } from "./constants.ts";
+import { safeJson } from "./json.ts";
 
 export type WelcomeImageConfig = {
   avatarWidth: number;
@@ -43,11 +44,8 @@ const color = (value: unknown, fallback: string) => {
 };
 
 export function parseImageConfig(value: unknown): WelcomeImageConfig {
-  let raw: Record<string, unknown> = {};
-  try {
-    const parsed = typeof value === "string" ? JSON.parse(value) : value;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
-  } catch {  }
+  const parsed = typeof value === "string" ? safeJson<unknown>(value, {}) : value;
+  const raw = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
   return {
     avatarWidth: number(raw.avatarWidth, defaultImageConfig.avatarWidth, 48, 420),
     avatarHeight: number(raw.avatarHeight, defaultImageConfig.avatarHeight, 48, 420),

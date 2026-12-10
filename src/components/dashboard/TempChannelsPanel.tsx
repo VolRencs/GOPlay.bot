@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Channel } from "./types.ts";
-import { clampUserLimit } from "#lib/tempchannels.ts";
 import { defaultTempConfig, type TempChannelConfigDto, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-import { CardHeader, CheckList, SectionError, confirmAction, confirmDiscard, NumberField, SaveButton, Select, ToggleRow } from "./ui.tsx";
+import { CardHeader, CheckList, confirmAction, confirmDiscard, NumberField, SaveButton, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchSideHead, settingsGate } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -16,7 +15,7 @@ function TempChannelConfigForm({ categories, value, onChange }: { categories: Ch
         options={[{ value: "", label: "Без категории" }, ...categories.map(c => ({ value: c.id, label: c.name }))]}/></label>
       <label>Шаблон названия<input value={value.nameTemplate} maxLength={100} onChange={e => onChange({ ...value, nameTemplate: e.target.value })}/></label>
       <p className="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>
-      <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit: clampUserLimit(userLimit || 0) })}/>
+      <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit })}/>
       <ToggleRow label="Владелец может переименовывать канал" checked={value.canRename} onChange={canRename => onChange({ ...value, canRename })}/>
       <ToggleRow label="Владелец может управлять доступом и передавать владение" checked={value.canManageAccess} onChange={canManageAccess => onChange({ ...value, canManageAccess })}/>
       <ToggleRow label="Владелец может закрывать и открывать канал" checked={value.canClose} onChange={canClose => onChange({ ...value, canClose })}/>
@@ -24,7 +23,11 @@ function TempChannelConfigForm({ categories, value, onChange }: { categories: Ch
   );
 }
 
-const channelLabel = (count: number) => count === 1 ? "1 канал" : count >= 2 && count <= 4 ? `${count} канала` : `${count} каналов`;
+const channelPlural = new Intl.PluralRules("ru-RU");
+const channelLabel = (count: number) => {
+  const form = channelPlural.select(count);
+  return `${count} ${form === "one" ? "канал" : form === "few" ? "канала" : "каналов"}`;
+};
 
 export function TemporaryChannelsSettings() {
   const { resources } = useDashboard();
@@ -48,8 +51,7 @@ export function TemporaryChannelsSettings() {
     const next = value.presets[editingIndexRef.current] ?? value.presets.find(preset => preset.name === editingNameRef.current);
     setEditingId(next ? next.id : null);
   }, [value.presets, editingId]);
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const voiceChannels = resources?.voiceChannels ?? [];
   const categories = resources?.categories ?? [];
   const editing = value.presets.find(p => p.id === editingId) ?? null;
@@ -84,13 +86,9 @@ export function TemporaryChannelsSettings() {
         <CardHeader title="Временные каналы" note={`${value.presets.length} шаблонов`}
           action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
       </article>
-      <div className="workbench">
-        <aside className="card workbench-list">
-          <div className="workbench-side-head">
-            <span className="field-label">Шаблоны</span>
-            <button type="button" className="btn secondary small" onClick={() => void newPreset()}>Новый</button>
-          </div>
-          {value.presets.length ? value.presets.map(preset => {
+      <Workbench list={<>
+        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" onClick={() => void newPreset()}>Новый</button>}/>
+        {value.presets.length ? value.presets.map(preset => {
             const active = preset.id === editingId;
             return (
               <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => void editPreset(preset)}>
@@ -101,7 +99,7 @@ export function TemporaryChannelsSettings() {
               </button>
             );
           }) : <p className="muted">Шаблонов пока нет.</p>}
-        </aside>
+      </>}>
         <article className="card workbench-editor">
           {editing ? (
             <>
@@ -109,8 +107,7 @@ export function TemporaryChannelsSettings() {
                 <h2>Шаблон «{editing.name || "без названия"}»</h2>
                 <button type="button" className="btn danger small icon-only" onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
               </div>
-              <div className="workbench-editor-body is-simple">
-                <div className="rule-config">
+              <WorkbenchEditorBody>
                   <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>
                   <div>
                     <span className="field-label">Голосовые каналы-триггеры</span>
@@ -118,12 +115,11 @@ export function TemporaryChannelsSettings() {
                     <span className="hint">Можно выбрать несколько. При входе в любой из них будет создан временный канал.</span>
                   </div>
                   <TempChannelConfigForm categories={categories} value={editing.config} onChange={config => update({ config })}/>
-                </div>
-              </div>
+              </WorkbenchEditorBody>
             </>
           ) : <p className="muted">Выберите шаблон слева или создайте новый.</p>}
         </article>
-      </div>
+      </Workbench>
     </section>
   );
 }

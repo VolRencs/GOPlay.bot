@@ -80,13 +80,12 @@ export function parseWelcomeInput(body: unknown): ParseResult<WelcomeDto> {
   };
 }
 
-export function fromDto(dto: WelcomeInput): WelcomeDomain {
+export function fromDto(dto: WelcomeInput): Omit<WelcomeDomain, "background_path"> {
   return {
     enabled: Number(dto.enabled),
     channel_id: dto.channelId,
     message: dto.message,
     image_enabled: Number(dto.imageEnabled),
-    background_path: null,
     image_config_json: JSON.stringify(dto.imageConfig),
     goodbye_enabled: Number(dto.goodbyeEnabled),
     goodbye_channel_id: dto.goodbyeChannelId,

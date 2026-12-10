@@ -8,9 +8,8 @@ import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
 
-import { reviewActions, type AppealListQuery, type AppealSource, type AppealStatus } from "../contracts/appeals.ts";
+import type { AppealListQuery, AppealSource, AppealStatus, ReviewAction } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
-type ReviewAction = (typeof reviewActions)[number];
 
 export const appealPunishmentTypes = ["warn", "timeout", "ban"] as const;
 export type AppealPunishmentType = (typeof appealPunishmentTypes)[number];
@@ -59,8 +58,9 @@ export function createAppeal(input: { guildId: string; userId: string; punishmen
   if (existing) return { ok: false, error: existingError(lang, existing) };
   try {
     return { ok: true as const, value: insertAppeal(input.guildId, input.userId, input.punishmentId, input.type ?? punishment.type, reason, "pending") };
-  } catch {
+  } catch (error) {
     const raced = stmt.appealExisting.get(input.punishmentId);
+    if (!raced) throw error;
     return { ok: false, error: existingError(lang, raced) };
   }
 }

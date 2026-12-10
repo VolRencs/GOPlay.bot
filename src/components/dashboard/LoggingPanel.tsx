@@ -5,7 +5,7 @@ import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, logGroupEvents, type LogGroupKey, type
 import { loggingDefaults, fromDto, type LoggingDto } from "#contracts/logging.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
-import { CardHeader, SaveButton, SectionError, Select, ToggleRow, channelOptions } from "./ui.tsx";
+import { CardHeader, SaveButton, Select, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
 
 export function LoggingSettings() {
   const { resources } = useDashboard();
@@ -19,8 +19,7 @@ export function LoggingSettings() {
     settingsKey: "logging",
   });
   const [selectedGroup, setSelectedGroup] = useState<LogGroupKey>("members");
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
 
   const channels = resources?.channels ?? [];
   const categories = value.categories;
@@ -49,8 +48,7 @@ export function LoggingSettings() {
         </label>
       </article>
 
-      <div className="workbench">
-        <aside className="card workbench-list">
+      <Workbench list={<>
           {LOG_GROUPS.map(group => {
             const events = logGroupEvents(group.key);
             const enabled = events.filter(type => categories[type]).length;
@@ -64,8 +62,7 @@ export function LoggingSettings() {
               </button>
             );
           })}
-        </aside>
-
+      </>}>
         <article className="card workbench-editor">
           <div className="workbench-editor-head">
             <div>
@@ -79,11 +76,11 @@ export function LoggingSettings() {
           </div>
           <div className="log-group">
             {groupEvents.map(type => (
-              <ToggleRow key={type} label={LOG_DEFS[type].title.ru} checked={Boolean(categories[type])} onChange={checked => setCategory(type, checked)}/>
+              <ToggleRow key={type} label={LOG_DEFS[type].title.ru} checked={categories[type]} onChange={checked => setCategory(type, checked)}/>
             ))}
           </div>
         </article>
-      </div>
+      </Workbench>
     </section>
   );
 }

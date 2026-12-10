@@ -3,16 +3,17 @@ import { discordFetch, guildMemberNamesFor, guildRoute, isSnowflake, jsonError, 
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { channelRef, formatTime, roleRef, userRef } from "#lib/format.ts";
-import { safeJson, stableJson } from "#lib/json.ts";
+import { stableJson } from "#lib/json.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
-import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent } from "#lib/events/store.ts";
-import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
+import { applyEventRole, clampEventInput, deleteEvent, eventCounts, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
+import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
 import type { EventInputDto, EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { stmt } from "#db/statements.ts";
 
 type EventImageTarget = "thumbnail" | "image";
@@ -37,8 +38,8 @@ function auditView(event: EventRow | EventInputDto) {
     "Регистрация": Boolean(event.registration_enabled),
     "Очередь ожидания": Boolean(event.waitlist_enabled),
     "Роль события": event.event_role_id ? roleRef(event.event_role_id) : null,
-    "Напоминания": safeJson<number[]>(event.reminders_json, []).map(minutes => `${minutes} мин`),
-    "Повтор": stableJson(safeJson<unknown>(event.recurrence_json, {})),
+    "Напоминания": parseEventReminders(event.reminders_json).map(minutes => `${minutes} мин`),
+    "Повтор": stableJson(parseEventRecurrence(event.recurrence_json)),
     "Сообщение": stableJson(parseEventEmbed(event.embed_json)),
     "Кнопки": stableJson(parseEventButtons(event.buttons_json)),
   };
@@ -176,7 +177,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } else {
     recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Создано событие «${title}»`);
   }
-  return NextResponse.json({ ok: true, id: saved.id, messageId: saved.message_id, ...(warning ? { warning } : {}) });
+  return NextResponse.json({ ok: true, id: saved.id, ...(warning ? { warning } : {}) });
 });
 
 export const DELETE = guildRoute(async (request, { guildId, user }) => {
@@ -191,28 +192,28 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     if (!result) return jsonError("Событие или участник не найдены.", 404);
     const event = getEventInGuild(guildId, id);
     if (event?.event_role_id) {
-      await applyEventRole(guildId, participant, event.event_role_id, false);
+      if (result.wasJoined) await applyEventRole(guildId, participant, event.event_role_id, false);
       if (result.promotedUserId) await applyEventRole(guildId, result.promotedUserId, event.event_role_id, true);
     }
+    let warning: string | null = null;
     if (token && event) {
       const counts = eventCounts(event.id);
       const renderable = renderableOf(event);
       const embed = renderEventEmbed(lang, renderable, parseEventEmbed(event.embed_json), counts);
       const buttons = renderEventButtons(renderable, parseEventButtons(event.buttons_json), counts);
-      await syncDiscord(event, event.channel_id, embed, buttons, []);
+      const sync = await syncDiscord(event, event.channel_id, embed, buttons, []);
+      if (sync.messageId && sync.messageId !== event.message_id) updateEventMessage(event.id, sync.messageId);
+      warning = sync.warning;
     }
     recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Участник ${userRef(participant)} удалён из события${result.promotedUserId ? `, ${userRef(result.promotedUserId)} переведён из очереди` : ""}`);
-    return NextResponse.json({ ok: true, promotedUserId: result.promotedUserId });
+    return NextResponse.json({ ok: true, promotedUserId: result.promotedUserId, ...(warning ? { warning } : {}) });
   }
   const removed = deleteEvent(guildId, id);
   if (!removed) return jsonError("Событие не найдено.", 404);
   after(() => cleanupUnusedEventImages(guildId));
-  if (token && removed.messageId) {
-    const response = await discordFetch(`/channels/${removed.channelId}/messages/${removed.messageId}`, { method: "DELETE" }).catch(() => null);
-    if (!response || (!response.ok && response.status !== 404)) {
-      recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Событие «${removed.embed.title ?? "без названия"}» удалено, сообщение в Discord не удалено`);
-      return NextResponse.json({ ok: true, warning: "Событие удалено, но сообщение в Discord удалить не удалось." });
-    }
+  if (token && removed.messageId && !(await deleteDiscordMessage(removed.channelId, removed.messageId))) {
+    recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Событие «${removed.embed.title ?? "без названия"}» удалено, сообщение в Discord не удалено`);
+    return NextResponse.json({ ok: true, warning: "Событие удалено, но сообщение в Discord удалить не удалось." });
   }
   recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Событие «${removed.embed.title ?? "без названия"}» удалено`);
   return NextResponse.json({ ok: true });

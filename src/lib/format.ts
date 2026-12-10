@@ -19,14 +19,12 @@ export const formatDay = (isoDay: string): string => day.format(new Date(`${isoD
 
 export const formatNumber = (value: number): string => number.format(value);
 
-export function parsePagination(searchParams: URLSearchParams, options: { defaultLimit?: number; maxLimit?: number; maxOffset?: number } = {}) {
+export function parsePagination(searchParams: URLSearchParams, options: { defaultLimit?: number } = {}) {
   const defaultLimit = options.defaultLimit ?? 50;
-  const maxLimit = options.maxLimit ?? 200;
-  const maxOffset = options.maxOffset ?? 10_000_000;
   const rawLimit = Number(searchParams.get("limit"));
   const rawOffset = Number(searchParams.get("offset"));
-  const limit = Number.isSafeInteger(rawLimit) && rawLimit > 0 ? Math.min(maxLimit, rawLimit) : defaultLimit;
-  const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? Math.min(maxOffset, rawOffset) : 0;
+  const limit = Number.isSafeInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : defaultLimit;
+  const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? Math.min(10_000_000, rawOffset) : 0;
   return { limit, offset };
 }
 

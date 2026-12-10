@@ -43,8 +43,8 @@ const eventCount = (guildId: string): number =>
 
 test("automod events: insert, count and prune", () => {
   const now = Date.now();
-  recordAutomodEvent({ guildId: "g1", engine: "discord", ruleKind: "keywords", userId: "u1", channelId: "c1", messageId: "m1", action: "timeout", matchedKeyword: "bad", detail: null, createdAt: now });
-  recordAutomodEvent({ guildId: "g1", engine: "bot", ruleKind: "flood", userId: "u1", channelId: "c1", messageId: "m2", action: "none", matchedKeyword: null, detail: "Сообщений: 5", createdAt: now });
+  recordAutomodEvent({ guildId: "g1", engine: "discord", ruleKind: "keywords", userId: "u1", action: "timeout", createdAt: now });
+  recordAutomodEvent({ guildId: "g1", engine: "bot", ruleKind: "flood", userId: "u1", action: "none", createdAt: now });
   assert.equal(eventCount("g1"), 2);
   assert.equal(countRecentAutomodPunishments("g1", "u1", now - 1_000), 1);
   pruneAutomodEvents(now + 1);
@@ -52,7 +52,7 @@ test("automod events: insert, count and prune", () => {
 });
 
 test("automod events: foreign guild cascade", () => {
-  recordAutomodEvent({ guildId: "g1", engine: "bot", ruleKind: "flood", userId: "u2", channelId: null, messageId: null, action: "warn", matchedKeyword: null, detail: null, createdAt: Date.now() });
+  recordAutomodEvent({ guildId: "g1", engine: "bot", ruleKind: "flood", userId: "u2", action: "warn", createdAt: Date.now() });
   db.prepare("DELETE FROM guilds WHERE id=?").run("g1");
   assert.equal(eventCount("g1"), 0);
 });

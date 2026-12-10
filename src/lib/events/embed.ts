@@ -5,7 +5,7 @@ import { eventStatusMeta } from "../labels.ts";
 import type { Locale } from "../i18n/core.ts";
 import { eventsTr, trFor } from "../i18n/bot.ts";
 import {
-  DEFAULT_EVENT_BUTTONS, MAX_REMINDER_MINUTES, eventButtonStyles, recurrenceFrequencies,
+  DEFAULT_EVENT_BUTTONS, MAX_RECURRENCE_INTERVAL_DAYS, MAX_REMINDER_MINUTES, eventButtonStyles, recurrenceFrequencies,
   type EventButton, type EventCounts, type EventEmbed, type EventEmbedPayload,
   type EventRecurrence, type EventRow, type RenderableEvent, type RenderedEventButton,
 } from "./types.ts";
@@ -51,7 +51,7 @@ export function parseEventReminders(raw: string | null | undefined): number[] {
 export function parseEventRecurrence(raw: string | null | undefined): EventRecurrence {
   const parsed = safeJson<{ freq?: unknown; interval?: unknown }>(raw, {});
   const freq = recurrenceFrequencies.find(value => value === parsed.freq) ?? "none";
-  const interval = Number.isInteger(parsed.interval) ? Math.max(1, Math.min(365, parsed.interval as number)) : 1;
+  const interval = Number.isInteger(parsed.interval) ? Math.max(1, Math.min(MAX_RECURRENCE_INTERVAL_DAYS, parsed.interval as number)) : 1;
   return { freq, interval };
 }
 

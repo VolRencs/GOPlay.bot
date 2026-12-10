@@ -1,5 +1,5 @@
 import { invalidateMusicSettings } from "#lib/music-settings.ts";
-import { musicQueries } from "#db/queries.ts";
+import { musicQueries } from "#db/statements.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
 import { musicState, musicView } from "#lib/settings-views.ts";
 import { fromDto as fromMusicDto, parseMusicInput, type MusicDto } from "#contracts/music.ts";

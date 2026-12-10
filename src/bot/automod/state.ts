@@ -24,37 +24,24 @@ export function recordWindow(key: string, entry: WindowEntry, windowSeconds: num
 }
 
 
-export function setBounded(map: Map<string, number>, key: string, value: number): void {
-  if (map.size >= MAX_SEEN && !map.has(key)) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
+function setBounded(map: Map<string, number>, key: string, value: number): void {
+  if (map.size >= MAX_SEEN && !map.has(key)) map.delete(map.keys().next().value!);
   map.set(key, value);
 }
 
-export function claimNative(key: string, ttlMs = NATIVE_TTL_MS): boolean {
-  const now = Date.now();
-  const last = nativeSeen.get(key);
-  if (last !== undefined && now - last < ttlMs) return false;
-  setBounded(nativeSeen, key, now);
-  return true;
+function makeClaim(map: Map<string, number>, defaultTtlMs: number) {
+  return (key: string, ttlMs = defaultTtlMs): boolean => {
+    const now = Date.now();
+    const last = map.get(key);
+    if (last !== undefined && now - last < ttlMs) return false;
+    setBounded(map, key, now);
+    return true;
+  };
 }
 
-export function claimEnforcement(key: string, ttlMs = ENFORCEMENT_TTL_MS): boolean {
-  const now = Date.now();
-  const last = enforcedSeen.get(key);
-  if (last !== undefined && now - last < ttlMs) return false;
-  setBounded(enforcedSeen, key, now);
-  return true;
-}
-
-export function claimPunishment(key: string, ttlMs: number): boolean {
-  const now = Date.now();
-  const last = punishmentSeen.get(key);
-  if (last !== undefined && now - last < ttlMs) return false;
-  setBounded(punishmentSeen, key, now);
-  return true;
-}
+export const claimNative = makeClaim(nativeSeen, NATIVE_TTL_MS);
+export const claimEnforcement = makeClaim(enforcedSeen, ENFORCEMENT_TTL_MS);
+export const claimPunishment = makeClaim(punishmentSeen, 0);
 
 export function releasePunishment(key: string): void {
   punishmentSeen.delete(key);

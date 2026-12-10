@@ -12,7 +12,7 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — run (bot + web together, `http://localhost:3000`).
 - `pnpm check` (`next typegen && tsc --noEmit`) and `pnpm test` (`node --test test/*.test.ts`) —
-  required before every PR. CI runs the same plus `pnpm build`.
+  required before every PR. CI runs the same plus `pnpm test:coverage` and `pnpm build`.
 
 ## How to format changes
 

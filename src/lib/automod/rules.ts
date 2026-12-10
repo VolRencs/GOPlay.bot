@@ -1,6 +1,5 @@
 import { MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS } from "../constants.ts";
-import type { Locale } from "../i18n/core.ts";
-import type { Bi } from "../i18n/core.ts";
+import type { Bi, Locale } from "../i18n/core.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
 import { channelRef } from "../format.ts";
@@ -37,8 +36,6 @@ type RuleConfig = ConfigByKind[RuleKind];
 type EngineOf<K extends RuleKind> = K extends keyof NativeConfigs ? "discord" : "bot";
 
 type RuleOf<K extends RuleKind> = {
-  id: number | null;
-  guildId: string;
   engine: EngineOf<K>;
   kind: K;
   enabled: boolean;
@@ -71,15 +68,10 @@ export type RuleInput = {
 };
 
 export type AutomodEvent = {
-  id: number;
   engine: Engine;
   ruleKind: string;
   userId: string;
-  channelId: string | null;
-  messageId: string | null;
   action: string;
-  matchedKeyword: string | null;
-  detail: string | null;
   createdAt: number;
 };
 export type AutomodGet = { settings: AutomodSettings; rules: Rule[] };
@@ -117,13 +109,11 @@ export type FieldSpec =
 export type RuleDefinition = {
   kind: RuleKind;
   engine: Engine;
-  order: number;
   title: Bi;
   description: Bi;
   fields: readonly FieldSpec[];
   defaults: RuleConfig;
   defaultPunishment: Punishment;
-  supportsEscalation: boolean;
   evaluate?: (config: RuleConfig, features: MessageFeatures) => DetectionData | null;
   validate?: (config: RuleConfig) => string | null;
 };
@@ -131,7 +121,7 @@ export type RuleDefinition = {
 const int = (key: string, label: Bi, min: number, max: number, value: number, suffix?: string): FieldSpec => ({ type: "int", key, label, min, max, default: value, ...(suffix ? { suffix } : {}) });
 const toggle = (key: string, label: Bi, value: boolean): FieldSpec => ({ type: "toggle", key, label, default: value });
 const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "hint" | "showWhen"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
-const channelList = (key: string, label: Bi, value: string[], maxItems: number, hint?: Bi): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems, ...(hint ? { hint } : {}) });
+const channelList = (key: string, label: Bi, value: string[], maxItems: number): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems });
 const presetList = (key: string, label: Bi, value: Preset[]): FieldSpec => ({ type: "presetList", key, label, default: value });
 
 const evaluateCaps: RuleDefinition["evaluate"] = (config, features) => {
@@ -179,7 +169,7 @@ const evaluateAttachments: RuleDefinition["evaluate"] = (config, features) => {
 
 export const RULES: Record<RuleKind, RuleDefinition> = {
   presets: {
-    kind: "presets", engine: "discord", order: 10,
+    kind: "presets", engine: "discord",
     title: { ru: "Готовые списки Discord", en: "Discord preset lists" },
     description: { ru: "Мат, оскорбления и сексуальный контент по встроенным спискам Discord.", en: "Profanity, insults and sexual content from Discord's built-in lists." },
     fields: [
@@ -188,11 +178,10 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { presets: ["profanity", "sexual", "slurs"], allowList: [] },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     validate: config => (config as NativeConfigs["presets"]).presets.length ? null : "Выберите хотя бы один готовый список.",
   },
   keywords: {
-    kind: "keywords", engine: "discord", order: 11,
+    kind: "keywords", engine: "discord",
     title: { ru: "Свои слова и regex", en: "Custom words and regex" },
     description: { ru: "Свои ключевые слова, фразы и регулярные выражения. Работает для любого языка.", en: "Custom keywords, phrases and regular expressions. Works for any language." },
     fields: [
@@ -202,32 +191,29 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { keywords: [], regex: [], allowList: [] },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     validate: config => {
       const c = config as NativeConfigs["keywords"];
       return c.keywords.length || c.regex.length ? null : "Добавьте хотя бы одно слово или regex-паттерн.";
     },
   },
   spam: {
-    kind: "spam", engine: "discord", order: 12,
+    kind: "spam", engine: "discord",
     title: { ru: "Спам-контент Discord", en: "Discord spam content" },
     description: { ru: "ML-фильтр Discord против рекламы, скама и спама. Лучше всего работает на английском.", en: "Discord's ML filter for ads, scams and spam. Works best in English." },
     fields: [],
     defaults: {},
     defaultPunishment: "none",
-    supportsEscalation: true,
   },
   mentions: {
-    kind: "mentions", engine: "discord", order: 13,
+    kind: "mentions", engine: "discord",
     title: { ru: "Массовые упоминания", en: "Mass mentions" },
     description: { ru: "Лимит упоминаний и защита от mention-рейдов на стороне Discord.", en: "Mention limit and mention-raid protection on Discord's side." },
     fields: [int("limit", { ru: "Лимит упоминаний", en: "Mention limit" }, 1, 50, 5), toggle("raidProtection", { ru: "Защита от mention-рейдов", en: "Mention raid protection" }, true)],
     defaults: { limit: 5, raidProtection: true },
     defaultPunishment: "timeout",
-    supportsEscalation: true,
   },
   profiles: {
-    kind: "profiles", engine: "discord", order: 14,
+    kind: "profiles", engine: "discord",
     title: { ru: "Профиль участника", en: "Member profile" },
     description: { ru: "Слова в нике и описании профиля. Discord блокирует взаимодействие до исправления.", en: "Words in nicknames and profile descriptions. Discord blocks interaction until fixed." },
     fields: [
@@ -236,11 +222,10 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { keywords: [], allowList: [] },
     defaultPunishment: "none",
-    supportsEscalation: true,
     validate: config => (config as NativeConfigs["profiles"]).keywords.length ? null : "Добавьте хотя бы одно слово для профиля.",
   },
   flood: {
-    kind: "flood", engine: "bot", order: 20,
+    kind: "flood", engine: "bot",
     title: { ru: "Флуд и дубликаты", en: "Flood and duplicates" },
     description: { ru: "Частота сообщений и повторяющийся текст за короткое время.", en: "Message rate and repeated text in a short period." },
     fields: [
@@ -252,29 +237,26 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { messages: 5, duplicates: 3, windowSeconds: 10, scope: "channel", fuzzy: true },
     defaultPunishment: "warn",
-    supportsEscalation: true,
   },
   caps: {
-    kind: "caps", engine: "bot", order: 21,
+    kind: "caps", engine: "bot",
     title: { ru: "Caps Lock", en: "Caps Lock" },
     description: { ru: "Слишком много заглавных букв в сообщении.", en: "Too many capital letters in a message." },
     fields: [int("minLetters", { ru: "Минимум букв", en: "Minimum letters" }, 1, 1000, 10), int("percent", { ru: "Заглавных, %", en: "Uppercase, %" }, 1, 100, 70, "%")],
     defaults: { minLetters: 10, percent: 70 },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     evaluate: evaluateCaps,
   },
   emoji: {
-    kind: "emoji", engine: "bot", order: 22,
+    kind: "emoji", engine: "bot",
     title: { ru: "Эмодзи-спам", en: "Emoji spam" },
     description: { ru: "Слишком много эмодзи в сообщении или за короткое время.", en: "Too many emojis in a message or over a short period." },
     fields: [int("maxPerMessage", { ru: "Эмодзи в сообщении", en: "Emojis per message" }, 1, 100, 8), int("maxInWindow", { ru: "Эмодзи в окне", en: "Emojis in window" }, 1, 1000, 20), int("windowSeconds", { ru: "Окно, сек", en: "Window, sec" }, 1, 3600, 10)],
     defaults: { maxPerMessage: 8, maxInWindow: 20, windowSeconds: 10 },
     defaultPunishment: "warn",
-    supportsEscalation: true,
   },
   links: {
-    kind: "links", engine: "bot", order: 23,
+    kind: "links", engine: "bot",
     title: { ru: "Ссылки и инвайты", en: "Links and invites" },
     description: { ru: "Домены, поддомены и Discord-инвайты.", en: "Domains, subdomains and Discord invites." },
     fields: [
@@ -287,7 +269,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { blockLinks: true, mode: "block_all", domains: [], blockInvites: true, allowInviteCodes: [], channels: [] },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     evaluate: evaluateLinks,
     validate: config => {
       const c = config as BotConfigs["links"];
@@ -296,7 +277,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     },
   },
   channelPolicy: {
-    kind: "channelPolicy", engine: "bot", order: 24,
+    kind: "channelPolicy", engine: "bot",
     title: { ru: "Требования к каналам", en: "Channel requirements" },
     description: { ru: "Каналы, где разрешены только ссылки или только медиа.", en: "Channels where only links or only media are allowed." },
     fields: [
@@ -306,7 +287,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { linkOnly: [], mediaOnly: [], media: "any" },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     evaluate: evaluateChannelPolicy,
     validate: config => {
       const c = config as BotConfigs["channelPolicy"];
@@ -316,7 +296,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     },
   },
   attachments: {
-    kind: "attachments", engine: "bot", order: 25,
+    kind: "attachments", engine: "bot",
     title: { ru: "Опасные вложения", en: "Dangerous attachments" },
     description: { ru: "Блокирует исполняемые и подозрительные файлы.", en: "Blocks executable and suspicious files." },
     fields: [
@@ -325,7 +305,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
     ],
     defaults: { extensions: ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], mimeTypes: ["application/x-msdownload", "application/x-msdos-program", "application/x-executable", "application/java-archive"] },
     defaultPunishment: "warn",
-    supportsEscalation: true,
     evaluate: evaluateAttachments,
     validate: config => {
       const c = config as BotConfigs["attachments"];
@@ -334,7 +313,7 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   },
 };
 
-export const RULE_LIST: readonly RuleDefinition[] = Object.values(RULES).sort((a, b) => a.order - b.order);
+export const RULE_LIST: readonly RuleDefinition[] = Object.values(RULES);
 export const NATIVE_RULES: readonly RuleDefinition[] = RULE_LIST.filter(rule => rule.engine === "discord");
 export const BOT_RULES: readonly RuleDefinition[] = RULE_LIST.filter(rule => rule.engine === "bot");
 
@@ -349,8 +328,6 @@ export function defaultSettings(): AutomodSettings {
 export function defaultRule(kind: RuleKind): Rule {
   const def = RULES[kind];
   return {
-    id: null,
-    guildId: "",
     engine: def.engine,
     kind,
     enabled: false,

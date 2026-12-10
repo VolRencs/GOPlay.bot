@@ -5,7 +5,7 @@ import { parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
-import { CardHeader, SectionError, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, ToggleRow, useObjectUrl } from "./ui.tsx";
+import { CardHeader, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, ToggleRow, useObjectUrl, settingsGate } from "./ui.tsx";
 import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -15,7 +15,11 @@ import { guildEndpoint } from "#contracts/dashboard.ts";
 type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 const welcomeVariables: [string, string][] = [["{user}", "упоминание"], ["{username}", "имя пользователя"], ["{displayName}", "имя на сервере"], ["{server}", "сервер"], ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"]];
 const ALLOWED_BACKGROUND_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+const megabyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
+const kilobyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 });
+const formatBytes = (bytes: number) => bytes >= 1024 * 1024
+  ? megabyteFormat.format(bytes / (1024 * 1024))
+  : kilobyteFormat.format(Math.max(1, Math.round(bytes / 1024)));
 
 export function WelcomeSettings() {
   const { guildId, resources, notify, fail } = useDashboard();
@@ -34,8 +38,7 @@ export function WelcomeSettings() {
   const [removing, setRemoving] = useState(false);
   const [localFile, setLocalFile] = useState<File | null>(null);
   const localPreview = useObjectUrl(localFile);
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const channels = resources?.channels ?? [];
   const endpoint = guildEndpoint(guildId, "welcome");
 
@@ -45,20 +48,20 @@ export function WelcomeSettings() {
       return;
     }
     if (file.size > MAX_BACKGROUND_BYTES) {
-      fail("Файл больше 5 МБ.");
+      fail(`Файл больше ${formatBytes(MAX_BACKGROUND_BYTES)}.`);
       return;
     }
     setLocalFile(file);
     setUploadState({ loaded: 0, total: file.size, percent: 0 });
     const body = new FormData();
     body.set("background", file);
-    const sent = await apiUpload<{ backgroundPath: string; imageEnabled?: boolean }>(endpoint, body, "Не удалось загрузить фон.", setUploadState);
+    const sent = await apiUpload<{ backgroundPath: string; warning?: string }>(endpoint, body, "Не удалось загрузить фон.", setUploadState);
     setUploadState(null);
     setLocalFile(null);
     if (sent.ok) {
       patch(current => ({ ...current, backgroundPath: sent.data.backgroundPath, imageEnabled: true }));
       setBgTimestamp(Date.now());
-      notify("Фон загружен и включён.");
+      notify(sent.data.warning ?? "Фон загружен и включён.", sent.data.warning ? "warn" : "ok");
     } else {
       fail(sent.error);
     }
@@ -68,13 +71,13 @@ export function WelcomeSettings() {
     if (uploadState || removing) return;
     if (!(await confirmAction("Удалить фон картинки приветствия?", "Удалить"))) return;
     setRemoving(true);
-    const sent = await apiSend<unknown>(endpoint, { method: "DELETE" }, "Не удалось удалить фон.");
+    const sent = await apiSend<{ warning?: string }>(endpoint, { method: "DELETE" }, "Не удалось удалить фон.");
     setRemoving(false);
     if (!sent.ok) { fail(sent.error); return; }
     setLocalFile(null);
     patch(current => ({ ...current, backgroundPath: null }));
     setBgTimestamp(Date.now());
-    notify("Фон удалён.");
+    notify(sent.data.warning ?? "Фон удалён.", sent.data.warning ? "warn" : "ok");
   }
 
   return <section className="panel-stack">
@@ -119,14 +122,14 @@ function MemberEvent({ title, event, channels, value, onChange, onUpload, onRemo
     ? { ...value, goodbyeEnabled: patch.enabled ?? enabled, goodbyeChannelId: patch.channel === undefined ? channel : patch.channel, goodbyeMessage: patch.message ?? message }
     : { ...value, enabled: patch.enabled ?? enabled, channelId: patch.channel === undefined ? channel : patch.channel, message: patch.message ?? message, imageEnabled: patch.imageEnabled ?? imageEnabled, imageConfig: patch.config ?? value.imageConfig });
   return <section className="card">
-    <CardHeader title={title} action={<label className="switch"><input type="checkbox" aria-label={goodbye ? "Включить прощание" : "Включить приветствие"} checked={Boolean(enabled)} onChange={e => set({ enabled: e.target.checked })}/><span/></label>}/>
+    <CardHeader title={title} action={<label className="switch"><input type="checkbox" aria-label={goodbye ? "Включить прощание" : "Включить приветствие"} checked={enabled} onChange={e => set({ enabled: e.target.checked })}/><span/></label>}/>
     <div className="event-grid">
       <div className="settings-card">
         <label>Канал<Select value={channel ?? ""} onChange={v => set({ channel: v || null })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
         <label>Текст сообщения<textarea rows={4} maxLength={2000} value={message} onChange={e => set({ message: e.target.value })}/></label>
         {!goodbye && <>
-          <ToggleRow label="Отправлять персональную картинку" checked={Boolean(imageEnabled)} onChange={imageEnabled => set({ imageEnabled })}/>
-          {Boolean(imageEnabled) && <>
+          <ToggleRow label="Отправлять персональную картинку" checked={imageEnabled} onChange={imageEnabled => set({ imageEnabled })}/>
+          {imageEnabled && <>
             <div>
               <span className="field-label">Фон картинки</span>
               <div className="file-actions">
@@ -145,7 +148,7 @@ function MemberEvent({ title, event, channels, value, onChange, onUpload, onRemo
           </>}
         </>}
       </div>
-      {!goodbye && <WelcomePreview message={message} config={config} background={background} enabled={Boolean(imageEnabled)} onChange={config => set({ config })}/>}
+      {!goodbye && <WelcomePreview message={message} config={config} background={background} enabled={imageEnabled} onChange={config => set({ config })}/>}
     </div>
   </section>;
 }

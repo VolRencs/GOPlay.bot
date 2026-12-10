@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createLimiter } from "./cache.ts";
+import { MAX_IMAGE_DIMENSION } from "./welcome.ts";
 import type {
   ImageInfo,
   NormalizeImageOptions,
@@ -46,7 +47,7 @@ export function getWelcomeRenderer(): Promise<WelcomeRenderer> {
         ...(existsSync(boldFont) ? { bold: boldFont } : {}),
         systemFonts: true,
         cacheBytes: 32 * 1024 * 1024,
-        maxDimension: 2560,
+        maxDimension: MAX_IMAGE_DIMENSION,
         maxPixels: 8 * 1024 * 1024,
       }),
     )

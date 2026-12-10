@@ -26,7 +26,7 @@ const guildCache = new Map<string, GuildCache>();
 const cacheKey = (token: string) => hash("sha256", token, "hex");
 const guildExists = read<Record<string, unknown>>("SELECT 1 FROM guilds WHERE id=?");
 let discordAccountStmt: ReadStatement<{ id: string; accountId: string }> | null = null;
-export function discordAccountOf(userId: string) {
+function discordAccountOf(userId: string) {
   discordAccountStmt ??= read<{ id: string; accountId: string }>("SELECT id, accountId FROM account WHERE userId=? AND providerId='discord'");
   return discordAccountStmt.get(userId);
 }
@@ -154,8 +154,14 @@ function noStore(response: Response): Response {
   return response;
 }
 
+export async function authorizeUpload(guildId: string): Promise<Response | null> {
+  const access = await authorize(guildId);
+  if (!access.ok) return jsonError(access.error, access.status);
+  return rateLimit(`${access.user.id}:${guildId}`);
+}
+
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
-  handler: (request: Request, ctx: { guildId: string; user: SessionUser; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
+  handler: (request: Request, ctx: { guildId: string; user: SessionUser; discordAccount: DiscordAccount; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
 ) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     const { guildId, ...rest } = await context.params;
@@ -165,7 +171,7 @@ export function guildRoute<P extends { guildId: string } = { guildId: string }>(
     if (gate) return gate;
     const limited = rateLimit(`${access.user.id}:${guildId}`);
     if (limited) return limited;
-    return noStore(await handler(request, { guildId, user: access.user, params: rest }));
+    return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
   };
 }
 
@@ -213,7 +219,8 @@ function accessError(error: unknown) {
   return { ok: false as const, error: "Не удалось проверить доступ Discord. Обновите страницу; если ошибка повторится, войдите через Discord снова.", status: 403 };
 }
 
-type AuthorizeResult = { ok: true; user: SessionUser } | { ok: false; error: string; status: number };
+type DiscordAccount = NonNullable<ReturnType<typeof discordAccountOf>>;
+type AuthorizeResult = { ok: true; user: SessionUser; discordAccount: DiscordAccount } | { ok: false; error: string; status: number };
 const authorizePending = new Map<string, Promise<AuthorizeResult>>();
 
 export async function authorize(guildId: string): Promise<AuthorizeResult> {
@@ -233,7 +240,7 @@ export async function authorize(guildId: string): Promise<AuthorizeResult> {
     const guild = remote.find(x => x.id === guildId);
     if (!guild || !canManageGuild(guild)) return { ok: false as const, error: "У вас нет права «Управление сервером» на этом сервере.", status: 403 };
     if (!guildExists.get(guildId)) return { ok: false as const, error: "Guild is not configured", status: 404 };
-    return { ok: true as const, user: gate.user };
+    return { ok: true as const, user: gate.user, discordAccount: gate.discordAccount! };
   })().finally(() => {
     if (authorizePending.get(key) === request) authorizePending.delete(key);
   });

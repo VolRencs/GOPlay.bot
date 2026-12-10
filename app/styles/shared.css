@@ -204,7 +204,6 @@ input:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="
 }
 
 textarea:hover,
-.select-trigger:hover,
 input:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="file"]):hover {
   border-color: var(--line-strong);
 }
@@ -374,11 +373,6 @@ input[type="range"]::-moz-range-thumb {
   gap: .15rem;
 }
 
-.toggle-row-text small {
-  color: var(--muted);
-  font-size: .78rem;
-}
-
 .toggle-row .switch { flex: none; }
 
 .card,
@@ -435,7 +429,6 @@ input[type="range"]::-moz-range-thumb {
 }
 
 code {
-  font-family: var(--font-mono);
   font-size: .95em;
 }
 

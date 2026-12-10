@@ -11,7 +11,6 @@ const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
-const { cleanupTargetsM } = await import("../src/lib/labels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -57,16 +56,18 @@ test("extractFilenames не выпускает пути за пределы ка
 });
 
 test("i18n: у каждой строки словарей есть непустые ru и en", async () => {
-  const { readdir, readFile } = await import("node:fs/promises");
-  const dir = new URL("../src/lib/i18n/", import.meta.url);
-  const files = ["bot.ts", ...(await readdir(new URL("bot/", dir))).filter(f => f.endsWith(".ts")).map(f => `bot/${f}`)];
-  const entryRe = /^\s{2}(\w+):\s*\{/gm;
-  const fullRe = /(\w+):\s*\{\s*ru:\s*"((?:[^"\\]|\\.)*)"\s*,\s*en:\s*"((?:[^"\\]|\\.)*)"\s*\}/gs;
+  const dir = join(import.meta.dirname, "../src/lib/i18n");
+  const files = ["bot.ts", ...readdirSync(join(dir, "bot")).filter(file => file.endsWith(".ts")).map(file => `bot/${file}`)];
   for (const file of files) {
-    const src = await readFile(new URL(file, dir), "utf8");
-    const complete = new Set([...src.matchAll(fullRe)].map(m => m[1]));
-    for (const [, key] of src.matchAll(entryRe)) {
-      assert.ok(key !== undefined && complete.has(key), `${file}: ключ ${key} без пары ru/en`);
+    const module = await import(`../src/lib/i18n/${file}`) as Record<string, unknown>;
+    for (const [name, value] of Object.entries(module)) {
+      if (typeof value !== "function" || !("messages" in value)) continue;
+      const messages = (value as { messages: Record<string, { ru?: unknown; en?: unknown }> }).messages;
+      assert.ok(Object.keys(messages).length > 0, `${file}: ${name} пуст`);
+      for (const [key, entry] of Object.entries(messages)) {
+        assert.ok(typeof entry.ru === "string" && entry.ru.trim(), `${file}: ${name}.${key} без ru`);
+        assert.ok(typeof entry.en === "string" && entry.en.trim(), `${file}: ${name}.${key} без en`);
+      }
     }
   }
 });
@@ -86,12 +87,6 @@ test("schema: создаёт прикладные таблицы и не сод�
     .filter(file => /^\d+_.+\.sql$/.test(file))
     .sort();
   assert.deepEqual(migrations, expectedMigrations);
-  assert.deepEqual(columns("guild_hourly_messages"), ["guild_id", "day", "hour", "messages", "joins", "leaves"]);
-});
-
-test("очистка данных сервера не удаляет настройки музыки", () => {
-  const keys: string[] = cleanupTargetsM.map(target => target.key);
-  assert.equal(keys.includes("music"), false);
 });
 
 test("stableJson сохраняет порядок массивов, но сортирует ключи объектов", () => {

@@ -1,17 +1,15 @@
 import type { AudioResult, ResolveOptions, ResolveResult } from "ytrust";
 import { logger } from "../logger.ts";
+import { memoProbe } from "../probe.ts";
 
 type YtrustModule = typeof import("ytrust");
 
 export type BackendFailure = { ok: false; code: string; message: string };
 type BackendResult<T> = { ok: true; value: T } | BackendFailure;
 
-const BACKEND_RETRY_MS = 60_000;
 const DEFAULT_TIMEOUT_SEC = 15;
 
 let backendPromise: Promise<YtrustModule> | null = null;
-let probePromise: Promise<boolean> | null = null;
-let probeRetryAt = 0;
 let reportedVersion = false;
 let lastProbeError = "";
 
@@ -70,35 +68,25 @@ function audioOptions(): ResolveOptions {
   return options;
 }
 
-export function probeMusicBackend(): Promise<boolean> {
-  if (probePromise) return probePromise;
-  if (Date.now() < probeRetryAt) return Promise.resolve(false);
-  const pending = loadBackend()
-    .then(module => {
-      const version = module.version();
-      if (!reportedVersion) {
-        reportedVersion = true;
-        logger.info("[MUSIC] ytrust", version);
-      }
-      lastProbeError = "";
-      return true;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      if (message !== lastProbeError) {
-        lastProbeError = message;
-        logger.warn("[MUSIC] ytrust недоступен", message.slice(0, 300));
-      }
-      return false;
-    });
-  probePromise = pending;
-  void pending.then(ok => {
-    if (ok) return;
-    probePromise = null;
-    probeRetryAt = Date.now() + BACKEND_RETRY_MS;
-  });
-  return pending;
-}
+export const probeMusicBackend = memoProbe(async () => {
+  try {
+    const module = await loadBackend();
+    const version = module.version();
+    if (!reportedVersion) {
+      reportedVersion = true;
+      logger.info("[MUSIC] ytrust", version);
+    }
+    lastProbeError = "";
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message !== lastProbeError) {
+      lastProbeError = message;
+      logger.warn("[MUSIC] ytrust недоступен", message.slice(0, 300));
+    }
+    return false;
+  }
+});
 
 async function callBackend<T>(run: (module: YtrustModule) => Promise<T>): Promise<BackendResult<T>> {
   try {

@@ -3,7 +3,7 @@ import { stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 import { stableJson } from "./json.ts";
 
-type AuditActor = { id: string; name: string };
+type AuditActor = { name: string };
 
 const RETENTION = 1000;
 const PRUNE_EVERY = 25;
@@ -12,7 +12,7 @@ export function recordDashboardChange(guildId: string, actor: AuditActor, sectio
   const count = (pendingPrune.get(guildId) ?? 0) + 1;
   try {
     withTransaction(() => {
-      stmt.dashboardAuditInsert.run(guildId, actor.id.slice(0, 100), actor.name.slice(0, 100), section.slice(0, 50), summary.slice(0, 500), Date.now());
+      stmt.dashboardAuditInsert.run(guildId, actor.name.slice(0, 100), section.slice(0, 50), summary.slice(0, 500), Date.now());
       if (count >= PRUNE_EVERY) stmt.dashboardAuditPrune.run(guildId, guildId, RETENTION);
     });
     pendingPrune.set(guildId, count >= PRUNE_EVERY ? 0 : count);

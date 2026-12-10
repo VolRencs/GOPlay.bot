@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
 import { guildRoute, jsonError } from "#lib/guild-access.ts";
-import { welcomeQueries } from "#db/queries.ts";
+import { welcomeQueries } from "#db/statements.ts";
 import { fromDto, parseWelcomeInput, welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "#lib/welcome.ts";
 import { normalizeWelcomeImage } from "#lib/welcome-render.ts";
@@ -42,7 +42,6 @@ export const PUT = settingsPutRoute<WelcomeDto>({
       goodbye_enabled: row.goodbye_enabled,
       goodbye_channel_id: row.goodbye_channel_id,
       goodbye_message: row.goodbye_message,
-      updated_at: Date.now(),
     });
   },
   section: AUDIT_SECTION.welcome,
@@ -53,10 +52,11 @@ export const PUT = settingsPutRoute<WelcomeDto>({
 
 export const DELETE = guildRoute(async (_request, { guildId, user }) => welcomeUploadLock(guildId, async () => {
   const hadBackground = Boolean(welcomeState(guildId).state.backgroundPath);
-  welcomeQueries.clearBackground.run(Date.now(), guildId);
-  await deleteWelcomeBackgrounds(guildId);
+  welcomeQueries.clearBackground.run(guildId);
+  const failedFiles = await deleteWelcomeBackgrounds(guildId);
+  if (failedFiles.length) logger.warn("[WELCOME] Не удалось удалить файлы фона", guildId, failedFiles);
   if (hadBackground) recordDashboardChange(guildId, user, AUDIT_SECTION.welcome, "Удалён фон картинки приветствия.");
-  return NextResponse.json({ ok: true, backgroundPath: null, removed: hadBackground });
+  return NextResponse.json({ ok: true, ...(failedFiles.length ? { warning: "Настройки очищены, но некоторые файлы фона удалить не удалось." } : {}) });
 }));
 
 export const POST = guildRoute(async (request, { guildId, user }) => {
@@ -91,9 +91,10 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
       return jsonError("Не удалось сохранить фон. Попробуйте ещё раз.", 500);
     }
     const welcomeInput = { ...welcomeDefaults, imageEnabled: true };
-    welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath, updated_at: Date.now() });
-    await deleteWelcomeBackgrounds(guildId, filename);
+    welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath });
+    const failedFiles = await deleteWelcomeBackgrounds(guildId, filename);
+    if (failedFiles.length) logger.warn("[WELCOME] Не удалось удалить старые файлы фона", guildId, failedFiles);
     recordDashboardChange(guildId, user, AUDIT_SECTION.welcome, "Загружен новый фон картинки приветствия.");
-    return NextResponse.json({ ok: true, backgroundPath: storedPath, imageEnabled: true });
+    return NextResponse.json({ ok: true, backgroundPath: storedPath, ...(failedFiles.length ? { warning: "Фон загружен, но старые файлы удалить не удалось." } : {}) });
   });
 });

@@ -71,8 +71,8 @@ test("temp trigger parsing and name template rendering", () => {
 test("temp config resolution: each preset configures its own trigger channels", () => {
   const guild = "g4";
   db.prepare("INSERT OR IGNORE INTO guilds(id,name) VALUES(?,?)").run(guild, guild);
-  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(guild, "Main", '["111"]', "cat1", "Room {username}", 5, 1, 0, 1, Date.now());
-  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(guild, "Private", '["222"]', "cat2", "{username} private", 2, 0, 1, 1, Date.now());
+  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Main", '["111"]', "cat1", "Room {username}", 5, 1, 0, 1);
+  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Private", '["222"]', "cat2", "{username} private", 2, 0, 1, 1);
   const main = getConfig(guild, "111");
   assert.equal(main.category_id, "cat1");
   assert.equal(main.name_template, "Room {username}");

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server.js";
 import { withTransaction } from "#db/database.ts";
 import { stmt } from "#db/statements.ts";
-import { discordFetch, guildRoute, jsonError, readJsonRecord } from "#lib/guild-access.ts";
+import { guildRoute, jsonError, readJsonRecord } from "#lib/guild-access.ts";
+import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { logger } from "#lib/logger.ts";
 import { cleanupTargetsM, type CleanupTarget } from "#lib/labels.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
@@ -30,15 +31,12 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   if (target === "events") {
     for (const event of events) {
       if (!event.channel_id || !event.message_id) continue;
-      try {
-        const response = await discordFetch(`/channels/${event.channel_id}/messages/${event.message_id}`, { method: "DELETE" });
-        if (!response.ok && response.status !== 404) { failedMessages++; logger.warn("[CLEANUP] Не удалось удалить сообщение события", guildId, event.id, response.status); }
-      } catch (error) {
+      if (!(await deleteDiscordMessage(event.channel_id, event.message_id))) {
         failedMessages++;
-        logger.warn("[CLEANUP] Не удалось удалить сообщение события", guildId, event.id, error);
+        logger.warn("[CLEANUP] Не удалось удалить сообщение события", guildId, event.id);
       }
     }
-    await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => []);
+    await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => [], 60 * 60_000);
   }
   return NextResponse.json({ ok: true, removed, ...(failedMessages ? { warning: `Не удалось удалить сообщений в Discord: ${failedMessages}.` } : {}) });
 });

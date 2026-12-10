@@ -30,6 +30,15 @@ export async function discordFetch(path: string, init?: RequestInit, retry = tru
   return withRateLimitRetry(response, retry, (settled) => Promise.resolve(settled), () => discordFetch(path, init, false));
 }
 
+export async function deleteDiscordMessage(channelId: string, messageId: string): Promise<boolean> {
+  try {
+    const response = await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
   if (!process.env.DISCORD_TOKEN) return false;
   try {

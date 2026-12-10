@@ -31,6 +31,7 @@ export type EventCounts = { joined: number; waitlist: number };
 
 export const MAX_REMINDER_MINUTES = 525_600;
 export const MAX_PARTICIPANTS_LIMIT = 100_000;
+export const MAX_RECURRENCE_INTERVAL_DAYS = 365;
 
 export type RenderableEvent = { status: EventStatus; scheduledAt: number; maxParticipants: number; registrationEnabled: boolean; waitlistEnabled: boolean };
 

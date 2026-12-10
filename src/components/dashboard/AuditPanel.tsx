@@ -8,8 +8,7 @@ import { useApiResource, usePanelAction } from "./hooks.ts";
 import { AsyncContent, CardHeader, confirmAction, Select } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
-import type { AuditListDto } from "#contracts/dashboard.ts";
-import { guildEndpoint } from "#contracts/dashboard.ts";
+import { guildEndpoint, type AuditListDto } from "#contracts/dashboard.ts";
 
 export function DashboardAuditLog() {
   const { guildId, fail } = useDashboard();
@@ -45,7 +44,7 @@ export function DashboardAuditLog() {
           <Select value={section} onChange={setSection} ariaLabel="Раздел журнала"
             options={[{ value: "all", label: "Все разделы" }, ...AUDIT_SECTIONS.map(section => ({ value: section, label: section }))]}/>
         </label></div>}/>
-    </article><article className="card audit-list"><AsyncContent loading={loading} error={error} onRetry={reload} empty={!loading && !error && entries?.length === 0} emptyText="Изменений ещё не было"><>{entries?.map(entry => <div className="audit-item" key={entry.id}><time dateTime={new Date(entry.createdAt).toISOString()}>{formatTime(entry.createdAt)}</time><span className="audit-user">{entry.userName}</span><span className="pill pill-info">{entry.section}</span><p>{entry.summary}</p></div>)}{entries && entries.length < total && <button type="button" className="btn secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Загружаем…" : `Показать ещё (${entries.length} из ${total})`}</button>}</></AsyncContent></article></section>;
+    </article><article className="card audit-list"><AsyncContent loading={loading} error={error} onRetry={reload} empty={entries?.length === 0} emptyText="Изменений ещё не было"><>{entries?.map(entry => <div className="audit-item" key={entry.id}><time dateTime={new Date(entry.createdAt).toISOString()}>{formatTime(entry.createdAt)}</time><span className="audit-user">{entry.userName}</span><span className="pill pill-info">{entry.section}</span><p>{entry.summary}</p></div>)}{entries && entries.length < total && <button type="button" className="btn secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Загружаем…" : `Показать ещё (${entries.length} из ${total})`}</button>}</></AsyncContent></article></section>;
 }
 
 export function ServerDataCleanup() {
@@ -57,10 +56,11 @@ export function ServerDataCleanup() {
     setActive(target.key);
     try {
       await run(
-        () => apiJson<{ removed?: number }>(guildEndpoint(guildId, "cleanup"), "POST", { target: target.key }, "Не удалось очистить данные."),
+        () => apiJson<{ removed?: number; warning?: string }>(guildEndpoint(guildId, "cleanup"), "POST", { target: target.key }, "Не удалось очистить данные."),
         data => {
           const removedCount = data.removed ?? 0;
-          return { message: `${target.done.ru}${removedCount ? ` Удалено записей: ${removedCount}.` : ""}${target.key === "audit" ? " Запись об очистке останется в журнале." : ""}` };
+          const warning = data.warning ? ` ${data.warning}` : "";
+          return { message: `${target.done.ru}${removedCount ? ` Удалено записей: ${removedCount}.` : ""}${target.key === "audit" ? " Запись об очистке останется в журнале." : ""}${warning}`, ...(data.warning ? { tone: "warn" as const } : {}) };
         },
       );
     } finally {

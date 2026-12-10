@@ -5,11 +5,14 @@ import type {
   DataVersionRow, EventGuildParticipantRow,
   EventNextSeriesRow, EventNextWaitlistedRow, GuildDailyChannelStatRow, GuildDailyMetricRow,
   GuildDailyUserStatRow, GuildHourlyMessageRow, GuildIdRow, GuildNameRow,
-  LevelRankRow, LevelSettingsRow, LevelTopRow, LoggingSettingsReadRow, MemberLevelRow,
+  LevelRankRow, LevelSettingsRow, LevelTopRow, LoggingSettingsReadRow, LoggingSettingsRow, MemberLevelRow,
   MessageCacheRow, MessageContentRow, MusicSessionRow, MusicSettingsRow,
   ReactionPanelRow, ReminderDueRow, SelfRoleOptionEmojiRow,
-  SelfRolePanelReadRow, TempChannelRow, WarnRow,
+  SelfRolePanelReadRow, TempChannelRow, WarnRow, WelcomeSettingsRow,
 } from "./rows.ts";
+import type { AuditEntrySource } from "../contracts/dashboard.ts";
+import type { EmbedSendingSource, EmbedSource } from "../contracts/embeds.ts";
+import type { RolePanelRowSource } from "../contracts/roles.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
 import type { TempPresetRow } from "../lib/tempchannels.ts";
 import type { LevelReward } from "../lib/levels.ts";
@@ -70,7 +73,7 @@ export const stmt = {
   sendingDeleteByMessage: write("DELETE FROM embed_sendings WHERE guild_id=? AND channel_id=? AND message_id=?"),
   sendingDeleteByChannel: write("DELETE FROM embed_sendings WHERE guild_id=? AND channel_id=?"),
   warns: read<WarnRow>("SELECT m.reason,m.created_at FROM moderation_actions m WHERE m.guild_id=? AND m.user_id=? AND m.type='warn' AND NOT EXISTS(SELECT 1 FROM appeals a WHERE a.punishment_id=m.id AND a.status='approved') ORDER BY m.created_at DESC"),
-  moderationInsert: write("INSERT INTO moderation_actions(guild_id,user_id,moderator_id,type,reason,created_at) VALUES(?,?,?,?,?,?)"),
+  moderationInsert: write("INSERT INTO moderation_actions(guild_id,user_id,type,reason,created_at) VALUES(?,?,?,?,?)"),
   warnDelete: write("DELETE FROM moderation_actions WHERE guild_id=? AND type='warn' AND (? IS NULL OR user_id=?)"),
   appealDeleteForWarns: write("DELETE FROM appeals WHERE punishment_id IN (SELECT id FROM moderation_actions WHERE guild_id=? AND type='warn' AND (? IS NULL OR user_id=?))"),
   dataVersion: read<DataVersionRow>("PRAGMA data_version"),
@@ -85,7 +88,7 @@ export const stmt = {
   messageDelete: write("DELETE FROM message_cache WHERE message_id=?"),
   messagePrune: write("DELETE FROM message_cache WHERE guild_id=? AND message_id NOT IN (SELECT message_id FROM message_cache WHERE guild_id=? ORDER BY created_at DESC, message_id DESC LIMIT ?)"),
   musicSettings: read<MusicSettingsRow>("SELECT * FROM music_settings WHERE guild_id=?"),
-  autoroleSettings: read<AutoroleSettingsRow>("SELECT guild_id, enabled, role_id, updated_at FROM autorole_settings WHERE guild_id=?"),
+  autoroleSettings: read<AutoroleSettingsRow>("SELECT guild_id, enabled, role_id FROM autorole_settings WHERE guild_id=?"),
   musicSessionUpsert: upsert<MusicSessionRow>(
     "music_sessions",
     ["guild_id", "channel_id", "message_id"],
@@ -93,7 +96,7 @@ export const stmt = {
   ),
   autoroleUpsert: upsert<AutoroleSettingsRow>(
     "autorole_settings",
-    ["guild_id", "enabled", "role_id", "updated_at"],
+    ["guild_id", "enabled", "role_id"],
     ["guild_id"],
   ),
   musicSessionDelete: write("DELETE FROM music_sessions WHERE guild_id=?"),
@@ -101,16 +104,16 @@ export const stmt = {
   levelSettings: read<LevelSettingsRow>("SELECT * FROM level_settings WHERE guild_id=?"),
   levelSettingsUpsert: upsert<LevelSettingsRow>(
     "level_settings",
-    ["guild_id", "enabled", "xp_per_message", "message_cooldown_seconds", "min_message_length", "xp_per_voice_minute", "base_xp", "growth_percent", "ignored_channel_ids_json", "ignored_role_ids_json", "notify_mode", "notify_channel_id", "updated_at"],
+    ["guild_id", "enabled", "xp_per_message", "message_cooldown_seconds", "min_message_length", "xp_per_voice_minute", "base_xp", "growth_percent", "ignored_channel_ids_json", "ignored_role_ids_json", "notify_mode", "notify_channel_id"],
     ["guild_id"],
   ),
   levelRow: read<Pick<MemberLevelRow, "xp" | "level" | "messages" | "voice_seconds">>("SELECT xp,level,messages,voice_seconds FROM member_levels WHERE guild_id=? AND user_id=?"),
   levelRowsFor: read<MemberLevelRow>("SELECT * FROM member_levels WHERE guild_id=? AND user_id IN (SELECT value FROM json_each(?))"),
   levelUpsert: upsert<MemberLevelRow>(
     "member_levels",
-    ["guild_id", "user_id", "xp", "level", "messages", "voice_seconds", "updated_at"],
+    ["guild_id", "user_id", "xp", "level", "messages", "voice_seconds"],
     ["guild_id", "user_id"],
-    ["xp=xp+excluded.xp", "level=MAX(level,excluded.level)", "messages=messages+excluded.messages", "voice_seconds=voice_seconds+excluded.voice_seconds", "updated_at=excluded.updated_at"],
+    ["xp=xp+excluded.xp", "level=MAX(level,excluded.level)", "messages=messages+excluded.messages", "voice_seconds=voice_seconds+excluded.voice_seconds"],
   ),
   levelRank: read<LevelRankRow>("SELECT COUNT(*)+1 AS rank FROM member_levels WHERE guild_id=? AND xp>?"),
   levelTop: read<LevelTopRow>("SELECT user_id,xp FROM member_levels WHERE guild_id=? ORDER BY xp DESC LIMIT ?"),
@@ -154,7 +157,7 @@ export const stmt = {
   remindersDue: read<ReminderDueRow>("SELECT id,event_id FROM event_reminders WHERE due_at<=? AND sent_at IS NULL"),
   eventParticipantsByGuild: read<EventGuildParticipantRow>("SELECT p.event_id AS eventId, p.user_id AS userId, p.joined_at AS joinedAt, p.waitlist FROM event_participants p JOIN events e ON e.id=p.event_id WHERE e.guild_id=? ORDER BY p.waitlist, p.joined_at"),
   cleanupAudit: write("DELETE FROM dashboard_audit WHERE guild_id=?"),
-  dashboardAuditInsert: write("INSERT INTO dashboard_audit(guild_id,user_id,user_name,section,summary,created_at) VALUES(?,?,?,?,?,?)"),
+  dashboardAuditInsert: write("INSERT INTO dashboard_audit(guild_id,user_name,section,summary,created_at) VALUES(?,?,?,?,?)"),
   dashboardAuditPrune: write("DELETE FROM dashboard_audit WHERE guild_id=? AND created_at < (SELECT created_at FROM dashboard_audit WHERE guild_id=? ORDER BY created_at DESC LIMIT 1 OFFSET ?)"),
   cleanupMarker: read<{ target: string; updated_at: number }>("SELECT target,updated_at FROM cleanup_markers WHERE guild_id=?"),
   cleanupMarkerSet: write("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id) DO UPDATE SET target=excluded.target,updated_at=excluded.updated_at"),
@@ -177,3 +180,105 @@ export function isForeignKeyError(error: unknown): boolean {
 export function aliveGuildIds(): Set<string> {
   return new Set(stmt.guildIds.all().map(row => row.id));
 }
+export const welcomeQueries = {
+  upsert: upsert<Omit<WelcomeSettingsRow, "background_path">>(
+    "welcome_settings",
+    ["guild_id", "enabled", "channel_id", "message", "image_enabled", "image_config_json", "goodbye_enabled", "goodbye_channel_id", "goodbye_message"],
+    ["guild_id"],
+  ),
+  backgroundUpsert: upsert<WelcomeSettingsRow>(
+    "welcome_settings",
+    ["guild_id", "enabled", "channel_id", "message", "image_enabled", "image_config_json", "goodbye_enabled", "goodbye_channel_id", "goodbye_message", "background_path"],
+    ["guild_id"],
+    ["background_path=excluded.background_path", "image_enabled=excluded.image_enabled"],
+  ),
+  clearBackground: write("UPDATE welcome_settings SET background_path=NULL WHERE guild_id=?"),
+};
+
+export const rolesQueries = {
+  list: read<RolePanelRowSource>("SELECT p.*,o.role_id,o.label,o.emoji,o.button_color FROM self_role_panels p LEFT JOIN self_role_options o ON o.panel_id=p.id WHERE p.guild_id=? ORDER BY p.updated_at DESC"),
+  embedTemplate: read<{ name: string }>("SELECT name FROM embeds WHERE id=? AND guild_id=?"),
+  panelGet: read<{ channel_id: string | null; message_id: string | null; title: string; style: string; role_limit: number; role_mode: string; notify_enabled: number; notify_template: string }>("SELECT channel_id,message_id,title,style,role_limit,role_mode,notify_enabled,notify_template FROM self_role_panels WHERE id=? AND guild_id=?"),
+  insert: write("INSERT INTO self_role_panels(guild_id,channel_id,message_id,title,style,role_limit,role_mode,notify_enabled,notify_template,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"),
+  update: write("UPDATE self_role_panels SET channel_id=?,message_id=?,title=?,style=?,role_limit=?,role_mode=?,notify_enabled=?,notify_template=?,updated_at=? WHERE id=? AND guild_id=?"),
+  delete: write("DELETE FROM self_role_panels WHERE id=? AND guild_id=?"),
+  optionsDelete: write("DELETE FROM self_role_options WHERE panel_id=?"),
+  optionInsert: write("INSERT INTO self_role_options(panel_id,role_id,label,emoji,button_color) VALUES(?,?,?,?,?)"),
+  forDelete: read<{ channel_id: string; message_id: string; style: string; title: string }>("SELECT p.channel_id,p.message_id,p.style,p.title FROM self_role_panels p WHERE p.id=? AND p.guild_id=?"),
+};
+
+export const embedsQueries = {
+  list: read<EmbedSource>("SELECT * FROM embeds WHERE guild_id=? ORDER BY updated_at DESC"),
+  sendings: read<EmbedSendingSource>("SELECT s.id,s.embed_id,s.channel_id,s.message_id,s.sent_at FROM embed_sendings s WHERE s.guild_id=? ORDER BY s.sent_at DESC LIMIT 50"),
+  payloads: read<{ payload_json: string }>("SELECT payload_json FROM embeds WHERE guild_id=?"),
+  saveUpdate: write("UPDATE embeds SET name=?,payload_json=?,mode=?,channel_id=COALESCE(NULLIF(?,''),channel_id),updated_at=? WHERE id=? AND guild_id=?"),
+  saveInsert: write("INSERT INTO embeds(guild_id,name,payload_json,channel_id,mode,updated_at) VALUES(?,?,?,?,?,?)"),
+  byId: read<{ channel_id: string | null; message_id: string | null; payload_json: string; name: string; mode: "embed" | "text" }>("SELECT channel_id,message_id,payload_json,name,mode FROM embeds WHERE id=? AND guild_id=?"),
+  publishUpdate: write("UPDATE embeds SET name=?,payload_json=?,channel_id=?,message_id=?,mode=?,updated_at=? WHERE id=? AND guild_id=?"),
+  publishInsert: write("INSERT INTO embeds(guild_id,name,payload_json,channel_id,message_id,mode,updated_at) VALUES(?,?,?,?,?,?,?)"),
+  sendingInsert: write("INSERT INTO embed_sendings(guild_id,embed_id,channel_id,message_id,sent_at) VALUES(?,?,?,?,?)"),
+  sendingById: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE id=? AND guild_id=?"),
+  sendingsByEmbed: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE guild_id=? AND embed_id=?"),
+  sendingByMessage: read<{ id: number }>("SELECT id FROM embed_sendings WHERE guild_id=? AND channel_id=? AND message_id=? LIMIT 1"),
+  sendingDelete: write("DELETE FROM embed_sendings WHERE id=? AND guild_id=?"),
+  delete: write("DELETE FROM embeds WHERE id=? AND guild_id=?"),
+};
+
+export function deleteEmbedSendings(guildId: string, ids: readonly number[]) {
+  if (!ids.length) return;
+  const placeholders = ids.map(() => "?").join(",");
+  write(`DELETE FROM embed_sendings WHERE guild_id=? AND id IN (${placeholders})`).run(guildId, ...ids);
+}
+
+export const statsQueries = {
+  daily: read<{ day: string; joins: number; leaves: number; messages: number; moderation: number }>("SELECT day,joins,leaves,messages,moderation FROM guild_daily_metrics WHERE guild_id=? AND day>=? ORDER BY day"),
+  hourly: read<{ day: string; hour: number; messages: number; joins: number; leaves: number }>("SELECT day,hour,messages,joins,leaves FROM guild_hourly_messages WHERE guild_id=? AND day>=? ORDER BY day,hour"),
+  moderation: read<{ type: string; count: number }>("SELECT type,COUNT(*) AS count FROM moderation_actions WHERE guild_id=? AND created_at>? GROUP BY type ORDER BY count DESC"),
+  topChannels: read<{ id: string; messages: number }>("SELECT channel_id AS id,SUM(messages) AS messages FROM guild_daily_channel_stats WHERE guild_id=? AND day>=? GROUP BY channel_id ORDER BY messages DESC LIMIT 5"),
+  topUsers: read<{ id: string; messages: number }>("SELECT user_id AS id,SUM(messages) AS messages FROM guild_daily_user_stats WHERE guild_id=? AND day>=? GROUP BY user_id ORDER BY messages DESC LIMIT 5"),
+  peakHour: read<{ day: string; hour: number; messages: number }>("SELECT day,hour,messages FROM guild_hourly_messages WHERE guild_id=? AND day>=? ORDER BY messages DESC LIMIT 1"),
+};
+
+const auditBase = "SELECT id,user_name,section,summary,created_at FROM dashboard_audit WHERE guild_id=?";
+export const auditQueries = {
+  list: read<AuditEntrySource>(`${auditBase} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
+  bySection: read<AuditEntrySource>(`${auditBase} AND section=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
+  count: read<{ total: number }>("SELECT COUNT(*) AS total FROM dashboard_audit WHERE guild_id=?"),
+  countBySection: read<{ total: number }>("SELECT COUNT(*) AS total FROM dashboard_audit WHERE guild_id=? AND section=?"),
+};
+
+export const adminQueries = {
+  activity7d: read<{ m: number; mod: number }>("SELECT COALESCE(SUM(messages),0) AS m, COALESCE(SUM(moderation),0) AS mod FROM guild_daily_metrics WHERE day>=?"),
+  guilds: read<{ id: string; name: string; messages: number; panels: number; events: number }>(`
+    SELECT g.id, g.name,
+      COALESCE((SELECT SUM(m.messages) FROM guild_daily_metrics m WHERE m.guild_id=g.id), 0) AS messages,
+      (SELECT COUNT(*) FROM self_role_panels p WHERE p.guild_id=g.id) AS panels,
+      (SELECT COUNT(*) FROM events e WHERE e.guild_id=g.id) AS events
+    FROM guilds g ORDER BY g.name`),
+};
+
+export const loggingQueries = {
+  upsert: upsert<LoggingSettingsRow>(
+    "logging_settings",
+    ["guild_id", "channel_id", "categories_json"],
+    ["guild_id"],
+  ),
+};
+
+export const langQueries = {
+  get: read<{ lang: string }>("SELECT lang FROM guilds WHERE id=?"),
+  update: write("UPDATE guilds SET lang=? WHERE id=? AND lang<>?"),
+};
+
+export const musicQueries = {
+  upsert: upsert<MusicSettingsRow>(
+    "music_settings",
+    ["guild_id", "command_channel_id", "voice_channel_ids_json", "allowed_role_ids_json", "leave_after_seconds", "playlists_enabled", "playlist_role_ids_json"],
+    ["guild_id"],
+  ),
+};
+
+export const tempchannelQueries = {
+  delete: write("DELETE FROM temp_channel_presets WHERE guild_id=?"),
+  insert: write("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)"),
+};

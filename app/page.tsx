@@ -3,6 +3,7 @@ import { AppImage } from "#components/brand.tsx";
 import { SiteHeader } from "#components/site-header.tsx";
 import { accountAccess } from "#lib/access.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
+import "./styles/landing.css";
 
 export const dynamic = "force-dynamic";
 

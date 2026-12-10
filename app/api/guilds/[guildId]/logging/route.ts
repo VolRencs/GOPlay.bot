@@ -1,4 +1,4 @@
-import { loggingQueries } from "#db/queries.ts";
+import { loggingQueries } from "#db/statements.ts";
 import { parseLoggingInput, type LoggingDto } from "#contracts/logging.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
 import { loggingState, loggingView } from "#lib/settings-views.ts";
@@ -18,7 +18,7 @@ export const PUT = settingsPutRoute<LoggingDto>({
   },
   view: loggingView,
   save: (guildId, state) => {
-    loggingQueries.upsert.run({ guild_id: guildId, channel_id: state.channelId, categories_json: JSON.stringify(state.categories), updated_at: Date.now() });
+    loggingQueries.upsert.run({ guild_id: guildId, channel_id: state.channelId, categories_json: JSON.stringify(state.categories) });
   },
   section: AUDIT_SECTION.logging,
   prefix: "Журнал событий: ",

@@ -5,6 +5,7 @@ import { invalidateGuildLang } from "../lib/i18n/bot.ts";
 import { invalidateAutoroleSettings } from "../lib/autorole.ts";
 import { invalidateMusicSettings } from "../lib/music-settings.ts";
 import { invalidateWelcomeSettings } from "./welcome.ts";
+import { dataVersion } from "../lib/data-version.ts";
 
 const VERSION_CHECK_MS = 1_000;
 let lastDataVersion = -1;
@@ -43,7 +44,7 @@ function syncCaches(): void {
   if (now - lastVersionCheck < VERSION_CHECK_MS) return;
   lastVersionCheck = now;
   try {
-    const version = stmt.dataVersion.get()!.data_version;
+    const version = dataVersion();
     dataVersionFailures = 0;
     if (version === lastDataVersion) return;
     lastDataVersion = version;
@@ -70,8 +71,7 @@ export function invalidateReactionPanels(guildId: string) {
 }
 
 export function purgeConfigCaches(guildId: string) {
-  reactionPanelCache.delete(guildId);
-  panelInfoCache.clear();
+  invalidateReactionPanels(guildId);
   invalidateAutoroleSettings(guildId);
   invalidateGuildLang(guildId);
   invalidateMusicSettings(guildId);

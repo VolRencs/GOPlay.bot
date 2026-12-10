@@ -5,8 +5,10 @@ import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
 import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
 import { isoDay } from "../lib/format.ts";
+import { DAY_MS } from "../lib/constants.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
+type CounterMetric = Exclude<MetricKey, "messages">;
 type Counts = Record<MetricKey, number>;
 
 const pending = new Map<string, Map<string, Counts>>();
@@ -39,7 +41,7 @@ function ensureTimer() {
   if (!timer) { timer = setInterval(flushMetrics, FLUSH_INTERVAL).unref(); }
 }
 
-export function addMetric(guildId: string, metric: MetricKey) {
+export function addMetric(guildId: string, metric: CounterMetric) {
   const date = new Date();
   const day = isoDay(date.getTime());
   countsFor(guildId, day)[metric] += 1;
@@ -133,11 +135,11 @@ function evictDeadGuildKeys(): Set<string> {
 
 cleanupTimer = setInterval(() => {
   try {
-    const cutoff = isoDay(Date.now() - RETENTION_DAYS * 86_400_000);
+    const cutoff = isoDay(Date.now() - RETENTION_DAYS * DAY_MS);
     withTransaction(() => {
       for (const cleanup of [stmt.cleanupChannelStats, stmt.cleanupUserStats, stmt.cleanupHourlyStats, stmt.cleanupDailyStats]) cleanup.run(cutoff);
-      stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * 86_400_000);
-      pruneAutomodEvents(Date.now() - 30 * 86_400_000);
+      stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * DAY_MS);
+      pruneAutomodEvents(Date.now() - 30 * DAY_MS);
       pruneOldEvents();
     });
   } catch (error) {

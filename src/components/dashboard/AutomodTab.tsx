@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESETS, PRESET_LABELS, PUNISHMENTS, RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type FieldSpec, type Punishment, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
 import { punishmentLabelsM } from "#lib/labels.ts";
 import { STARTER_WORDS } from "#lib/automod/starter-words.ts";
@@ -8,10 +8,13 @@ import { MAX_TIMEOUT_SECONDS } from "#lib/constants.ts";
 import { stableJson } from "#lib/json.ts";
 import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
-import { useApiLoad } from "./hooks.ts";
+import { useApiLoad, useConfigDraft } from "./hooks.ts";
 import type { Channel } from "./types.ts";
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, channelOptions, useAsyncAction } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, Select, StatusPill, ToggleRow, channelOptions, useAsyncAction, Workbench, settingsGate } from "./ui.tsx";
 import { guildEndpoint } from "#contracts/dashboard.ts";
+
+type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
+const emptyAutomodDraft = (): AutomodDraft => ({ settings: defaultSettings(), rules: {} });
 
 function configOf(rule: Rule): Record<string, unknown> {
   return rule.config as Record<string, unknown>;
@@ -161,7 +164,7 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
           {rule.punishment === "timeout" && (
             <NumberField label="Тайм-аут, минут" min={1} max={Math.floor(MAX_TIMEOUT_SECONDS / 60)} value={Math.max(1, Math.round(rule.timeoutSeconds / 60))} onChange={minutes => onChange({ ...rule, timeoutSeconds: Math.min(MAX_TIMEOUT_SECONDS, Math.max(1, minutes) * 60) })}/>
           )}
-          {rule.punishment === "timeout" && def.supportsEscalation && (
+          {rule.punishment === "timeout" && (
             <ToggleRow label="Усиливать при повторах" checked={rule.escalation} onChange={escalation => onChange({ ...rule, escalation })}/>
           )}
         </aside>
@@ -174,28 +177,26 @@ function RuleEditor({ rule, channels, onChange }: { rule: Rule; channels: Channe
 
 export function AutomodTab() {
   const { guildId, resources, notify, fail } = useDashboard();
-  const [settings, setSettings] = useState<AutomodSettings>(defaultSettings);
-  const [rules, setRules] = useState<Record<string, Rule>>({});
-  const [savedSettings, setSavedSettings] = useState<AutomodSettings | null>(null);
-  const [savedRules, setSavedRules] = useState<Record<string, Rule> | null>(null);
+  const draft = useConfigDraft<AutomodDraft>(emptyAutomodDraft);
+  const { settings, rules } = draft.value;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [selectedKind, setSelectedKind] = useState<RuleKind>("presets");
   const { busy: saving, run } = useAsyncAction();
+  const setSettings = (next: AutomodSettings) => draft.setValue(current => ({ ...current, settings: next }));
+  const setRules = (next: Record<string, Rule> | ((current: Record<string, Rule>) => Record<string, Rule>)) => draft.setValue(current => ({ ...current, rules: typeof next === "function" ? next(current.rules) : next }));
 
   const { error: loadError, reload } = useApiLoad<AutomodGet>({
     request: signal => apiSend<AutomodGet>(guildEndpoint(guildId, "automod"), { signal }, "Не удалось загрузить автомодерацию."),
     onData: data => {
       const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
-      setRules(next);
-      setSettings(data.settings);
-      setSavedRules(next);
-      setSavedSettings(data.settings);
+      draft.commit({ rules: next, settings: data.settings });
     },
   }, [guildId]);
 
-  const ruleDirty = (kind: string) => savedRules !== null && (savedRules[kind] === undefined || stableJson(savedRules[kind]) !== stableJson(rules[kind]));
-  const rulesDirty = RULE_LIST.some(def => ruleDirty(def.kind));
-  const settingsDirty = savedSettings !== null && stableJson(savedSettings) !== stableJson(settings);
-  const dirty = rulesDirty || settingsDirty;
+  const ruleDirty = (kind: string) => draft.saved !== null && (draft.saved.rules[kind] === undefined || stableJson(draft.saved.rules[kind]) !== stableJson(rules[kind]));
+  const settingsDirty = draft.saved !== null && stableJson(draft.saved.settings) !== stableJson(settings);
+  const dirty = draft.dirty;
   const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState !== "synced");
   const hasSyncError = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error");
 
@@ -206,29 +207,32 @@ export function AutomodTab() {
   }, [needsSync, dirty, reload]);
 
   async function saveRule(kind: string): Promise<boolean> {
-    if (savedRules === null) return false;
-    const current = rules[kind] ?? defaultRule(kind as RuleKind);
+    const currentDraft = draftRef.current;
+    if (currentDraft.saved === null) return false;
+    const current = currentDraft.value.rules[kind] ?? defaultRule(kind as RuleKind);
     const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "rule", rule: current }, "Не удалось сохранить правило.");
     if (!sent.ok) { fail(sent.error); return false; }
     const saved = { ...current, ...(sent.data.syncState ? { syncState: sent.data.syncState } : {}) } as Rule;
-    setRules(value => stableJson(value[kind] ?? defaultRule(kind as RuleKind)) === stableJson(current) ? { ...value, [kind]: saved } : value);
-    setSavedRules(value => value ? { ...value, [kind]: saved } : { [kind]: saved });
+    const apply = (value: AutomodDraft): AutomodDraft => ({ ...value, rules: { ...value.rules, [kind]: saved } });
+    if (stableJson(currentDraft.value.rules[kind] ?? defaultRule(kind as RuleKind)) === stableJson(current)) currentDraft.patch(apply);
+    else currentDraft.markSaved(apply);
     return true;
   }
 
   async function saveSettings(): Promise<boolean> {
     const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "settings", settings }, "Не удалось сохранить общие настройки.");
     if (!sent.ok) { fail(sent.error); return false; }
-    setSavedSettings(settings);
+    const currentDraft = draftRef.current;
+    currentDraft.markSaved(value => ({ ...value, settings }));
     if (sent.data.syncState === "pending") {
-      setRules(value => markNativePending(value));
-      setSavedRules(value => value ? markNativePending(value) : value);
+      currentDraft.setValue(value => ({ ...value, rules: markNativePending(value.rules) }));
+      currentDraft.markSaved(value => ({ ...value, rules: markNativePending(value.rules) }));
     }
     return true;
   }
 
   async function save(report = true): Promise<boolean> {
-    if (savedRules === null || savedSettings === null) return false;
+    if (draftRef.current.saved === null) return false;
     let ok = true;
     if (settingsDirty) ok = await saveSettings() && ok;
     for (const def of RULE_LIST) if (ruleDirty(def.kind)) ok = await saveRule(def.kind) && ok;
@@ -237,14 +241,12 @@ export function AutomodTab() {
   }
 
   function discard() {
-    if (savedRules) setRules(savedRules);
-    if (savedSettings) setSettings(savedSettings);
+    draftRef.current.reset();
   }
 
   useRegisterChanges("automod", { dirty, save, discard });
 
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (savedRules === null || savedSettings === null) return <p className="muted">Загрузка настроек…</p>;
+  if (loadError || draft.saved === null) return settingsGate(loadError, draft.saved !== null, reload, "Загрузка настроек…");
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const enabledCount = RULE_LIST.filter(def => rules[def.kind]?.enabled).length;
@@ -281,15 +283,14 @@ export function AutomodTab() {
         </details>
       </article>
 
-      <div className="workbench">
-        <aside className="card workbench-list">
-          <span className="workbench-group-title">Discord AutoMod</span>
-          {NATIVE_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
-          <span className="workbench-group-title">Фильтры бота</span>
-          {BOT_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
-        </aside>
+      <Workbench list={<>
+        <span className="workbench-group-title">Discord AutoMod</span>
+        {NATIVE_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
+        <span className="workbench-group-title">Фильтры бота</span>
+        {BOT_RULES.map(def => <RuleRow key={def.kind} def={def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => setSelectedKind(def.kind)}/>)}
+      </>}>
         <RuleEditor rule={selectedRule} channels={channels} onChange={rule => setRules(value => ({ ...value, [rule.kind]: rule }))}/>
-      </div>
+      </Workbench>
     </section>
   );
 }

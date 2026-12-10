@@ -2,7 +2,7 @@ import { NextResponse } from "next/server.js";
 import { discordFetch, guildRoute, isSnowflake, jsonError, readJson, requireBotToken } from "#lib/guild-access.ts";
 import { withTransaction } from "#db/database.ts";
 import { stmt } from "#db/statements.ts";
-import { embedsQueries, rolesQueries } from "#db/queries.ts";
+import { embedsQueries, rolesQueries } from "#db/statements.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { logger } from "#lib/logger.ts";
@@ -187,19 +187,23 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   if (tokenError) return tokenError;
   const headers = { "content-type": "application/json" };
   let response: Response | undefined;
+  let discordFailed = false;
   try {
-  if (panel.style === "reaction") {
-    const options = stmt.panelOptionEmoji.all(id);
-    for (const option of options) {
-      const current = await discordFetch(`/channels/${panel.channel_id}/messages/${panel.message_id}/reactions/${encodeURIComponent(toDiscordReaction(option.emoji ?? "✅"))}/@me`, { method: "DELETE" });
-      if (response === undefined && !current.ok && current.status !== 404) response = current;
+    if (panel.style === "reaction") {
+      const options = stmt.panelOptionEmoji.all(id);
+      for (const option of options) {
+        const current = await discordFetch(`/channels/${panel.channel_id}/messages/${panel.message_id}/reactions/${encodeURIComponent(toDiscordReaction(option.emoji ?? "✅"))}/@me`, { method: "DELETE" });
+        if (response === undefined && !current.ok && current.status !== 404) response = current;
+      }
+    } else {
+      response = await discordFetch(`/channels/${panel.channel_id}/messages/${panel.message_id}`, { method: "PATCH", headers, body: JSON.stringify({ components: [] }) });
     }
-  } else {
-    response = await discordFetch(`/channels/${panel.channel_id}/messages/${panel.message_id}`, { method: "PATCH", headers, body: JSON.stringify({ components: [] }) });
+  } catch (error) {
+    discordFailed = true;
+    logger.warn("[ROLES] Не удалось удалить элементы панели в Discord", guildId, id, error);
   }
-  } catch { response = undefined; }
   rolesQueries.delete.run(id, guildId);
   recordDashboardChange(guildId, user, AUDIT_SECTION.roles, `Удалена панель «${panel.title}»`);
-  if (response && !response.ok && response.status !== 404) return NextResponse.json({ ok: true, warning: "Панель удалена из dashboard, но Discord не подтвердил удаление элементов." });
+  if (discordFailed || (response && !response.ok && response.status !== 404)) return NextResponse.json({ ok: true, warning: "Панель удалена из dashboard, но Discord не подтвердил удаление элементов." });
   return NextResponse.json({ ok: true });
 });

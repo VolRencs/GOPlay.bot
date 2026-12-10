@@ -33,6 +33,11 @@ const STR = {
   automodFailed: { ru: "Наказание не применено", en: "Punishment not applied" },
   automodBot: { ru: "Бот", en: "Bot" },
   automodNative: { ru: "Discord AutoMod", en: "Discord AutoMod" },
+  unitSec: { ru: "с", en: "s" },
+  unitMin: { ru: "мин", en: "min" },
+  unitHour: { ru: "ч", en: "h" },
+  unitDay: { ru: "д", en: "d" },
+  yes: { ru: "Да", en: "Yes" },
 } as const satisfies Record<string, Bi>;
 
 function text(value: unknown, max: number): string {
@@ -47,12 +52,12 @@ function add(embed: EmbedBuilder, name: string, value: string | null | undefined
   if (value) embed.addFields({ name, value: value.slice(0, 1024), inline });
 }
 
-function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds} с`;
+function formatDuration(seconds: number, lang: Locale): string {
+  if (seconds < 60) return `${seconds} ${STR.unitSec[lang]}`;
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} мин`;
+  if (minutes < 60) return `${minutes} ${STR.unitMin[lang]}`;
   const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours} ч` : `${Math.round(hours / 24)} д`;
+  return hours < 24 ? `${hours} ${STR.unitHour[lang]}` : `${Math.round(hours / 24)} ${STR.unitDay[lang]}`;
 }
 
 function roles(value: readonly RoleSnapshot[] | undefined): string | null {
@@ -111,7 +116,7 @@ export function renderLogEvent(event: LogEvent, context: RenderContext): EmbedBu
   if (event.reason) add(embed, t("reason"), text(event.reason, 900), false);
   if (event.timeoutSeconds !== undefined) {
     const value = event.expiresAt && event.expiresAt > Date.now()
-      ? `${formatDuration(event.timeoutSeconds ?? 0)} · <t:${Math.floor(event.expiresAt / 1000)}:R>`
+      ? `${formatDuration(event.timeoutSeconds ?? 0, context.lang)} · <t:${Math.floor(event.expiresAt / 1000)}:R>`
       : t("timeoutRemoved");
     add(embed, t("timeout"), value);
   }
@@ -129,7 +134,7 @@ export function renderLogEvent(event: LogEvent, context: RenderContext): EmbedBu
   if (event.automodAction) add(embed, t("automodAction"), text(event.automodAction, 100));
   if (event.automodKeyword) add(embed, t("automodKeyword"), text(event.automodKeyword, 200));
   if (event.automodDeleted) add(embed, t("automodDeleted"), String(event.automodDeleted));
-  if (event.automodFailed) add(embed, t("automodFailed"), "Да");
+  if (event.automodFailed) add(embed, t("automodFailed"), t("yes"));
   while (embed.length > 5900 && (embed.data.fields?.length ?? 0) > 0) embed.spliceFields(embed.data.fields!.length - 1, 1);
   return embed;
 }

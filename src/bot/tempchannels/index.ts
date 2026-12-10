@@ -14,22 +14,19 @@ import { fetchMember, fetchMemberCached } from "../utils/members.ts";
 import { onInteraction } from "../events.ts";
 
 const SETTINGS_TTL = 10_000;
-const configCache = ttlCacheSync<string, Map<string, TempConfig> | null>((guildId) => {
+const configCache = ttlCacheSync<string, Map<string, TempConfig>>((guildId) => {
   const configs = new Map<string, TempConfig>();
   for (const preset of stmt.tempPresets.all(guildId)) {
     const { category_id, name_template, user_limit, can_rename, can_manage_access, can_close } = preset;
     const value: TempConfig = { category_id, name_template, user_limit, can_rename, can_manage_access, can_close };
     for (const channelId of parseStringArray(preset.trigger_channel_ids_json)) configs.set(channelId, value);
   }
-  return configs.size ? configs : null;
+  return configs;
 }, SETTINGS_TTL);
 
-const guildConfig = configCache.get;
-
 export function getConfig(guildId: string, sourceChannelId: string | null): TempConfig {
-  const configs = guildConfig(guildId);
-  if (!configs || !sourceChannelId) return DEFAULT_SETTINGS;
-  return configs.get(sourceChannelId) ?? DEFAULT_SETTINGS;
+  if (!sourceChannelId) return DEFAULT_SETTINGS;
+  return configCache.get(guildId).get(sourceChannelId) ?? DEFAULT_SETTINGS;
 }
 
 export function renderName(template: string, member: { user: { username: string }; displayName: string }): string {
@@ -69,13 +66,12 @@ async function handleOwnerLeave(guild: Guild, userId: string) {
 
 async function handleVoiceState(oldState: VoiceState, newState: VoiceState) {
   count("events.voice_state");
-  const guild = newState.guild ?? oldState.guild;
-  const config = guildConfig(guild.id);
+  const guild = newState.guild;
+  const config = configCache.get(guild.id);
   if (oldState.channelId && oldState.channelId !== newState.channelId) {
     const row = stmt.tempByChannel.get(oldState.channelId);
     if (row) scheduleEmptinessCheck(guild, oldState.channelId);
   }
-  if (!config) return;
   const member = newState.member ?? oldState.member;
   if (!member || member.user.bot) return;
 

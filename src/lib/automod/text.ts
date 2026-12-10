@@ -15,20 +15,14 @@ type FeatureInput = {
   attachments: readonly { name: string; contentType: string | null }[];
   embeds: readonly { url?: string | null; image?: { url?: string | null } | null; video?: { url?: string | null } | null; thumbnail?: { url?: string | null } | null }[];
   stickerCount: number;
-  mentionCount: number;
-  everyone: boolean;
 };
 export type MessageFeatures = {
   channelId: string;
-  content: string;
   canonical: string;
-  urls: string[];
   hosts: string[];
   invites: string[];
   inviteHosts: string[];
   emojiCount: number;
-  mentionCount: number;
-  everyone: boolean;
   attachments: AttachmentFeature[];
   mediaTypes: Set<"image" | "video">;
   hasMedia: boolean;
@@ -160,15 +154,11 @@ export function extractFeatures(input: FeatureInput): MessageFeatures {
   if (input.stickerCount > 0) mediaTypes.add("image");
   return {
     channelId: input.channelId,
-    content: input.content,
     canonical: canonical(input.content),
-    urls,
     hosts,
     invites,
     inviteHosts,
     emojiCount: emojiCount(input.content),
-    mentionCount: input.mentionCount,
-    everyone: input.everyone,
     attachments,
     mediaTypes,
     hasMedia: mediaTypes.size > 0,

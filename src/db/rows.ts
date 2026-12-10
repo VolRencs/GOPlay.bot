@@ -9,7 +9,6 @@ export type DataVersionRow = { data_version: number };
 export type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
 
 export type TempChannelRow = {
-  id: number;
   guild_id: string;
   channel_id: string;
   owner_id: string;
@@ -36,7 +35,7 @@ export type MusicSessionRow = {
   message_id: string;
 };
 
-export type AutoroleSettingsRow = AutoroleDomain & { guild_id: string; updated_at: number };
+export type AutoroleSettingsRow = AutoroleDomain & { guild_id: string };
 
 export type LevelSettingsRow = {
   guild_id: string;
@@ -51,7 +50,6 @@ export type LevelSettingsRow = {
   ignored_role_ids_json: string;
   notify_mode: string;
   notify_channel_id: string | null;
-  updated_at: number;
 };
 
 export type MemberLevelRow = {
@@ -61,7 +59,6 @@ export type MemberLevelRow = {
   level: number;
   messages: number;
   voice_seconds: number;
-  updated_at: number;
 };
 
 export type LevelRankRow = { rank: number };
@@ -86,13 +83,12 @@ export type EventNextWaitlistedRow = { user_id: string };
 export type ReminderDueRow = { id: number; event_id: string };
 export type EventGuildParticipantRow = { eventId: string; userId: string; joinedAt: number; waitlist: number };
 
-export type WelcomeSettingsRow = WelcomeDomain & { guild_id: string; updated_at: number };
+export type WelcomeSettingsRow = WelcomeDomain & { guild_id: string };
 
 export type LoggingSettingsRow = {
   guild_id: string;
   channel_id: string | null;
   categories_json: string;
-  updated_at: number;
 };
 
 export type MusicSettingsRow = {

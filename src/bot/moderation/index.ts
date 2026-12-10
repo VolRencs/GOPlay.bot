@@ -15,10 +15,10 @@ import { guildTr } from "../../lib/i18n/bot.ts";
 import { trModeration } from "../../lib/i18n/bot/moderation.ts";
 import type { LogType } from "../../lib/logging/registry.ts";
 function canTarget(actor: GuildMember, target: GuildMember) { return actor.id !== target.id && actor.roles.highest.position > target.roles.highest.position && target.manageable; }
-type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string; moderatorId: string | null };
+type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string };
 function recordPunishment(input: PunishmentInput): number | null {
   try {
-    const result = stmt.moderationInsert.run(input.guildId, input.userId, input.moderatorId, input.type, input.reason, Date.now());
+    const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
     addMetric(input.guildId, "moderation");
     return Number(result.lastInsertRowid);
   } catch (error) {
@@ -42,7 +42,7 @@ export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentIn
     const created = withTransaction(() => {
       const raced = hasRecentPunishment(input.guildId, input.userId, input.type, Date.now() - withinMs);
       if (raced !== null) return { id: raced, created: false };
-      const result = stmt.moderationInsert.run(input.guildId, input.userId, input.moderatorId, input.type, input.reason, Date.now());
+      const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
       addMetric(input.guildId, "moderation");
       return { id: Number(result.lastInsertRowid), created: true };
     });
@@ -79,11 +79,12 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
       return i.editReply({ content: content.slice(0, 2000) });
     }
     if (command === "warn") {
-      recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason, moderatorId: i.user.id });
+      recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason });
       emitLog({ type: "member_warn", guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now() });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }
     const logType = spec.logType;
+    const timeoutMinutes = command === "timeout" ? Math.max(1, i.options.getInteger("minutes") ?? 10) : 0;
     try {
       const target = await i.guild.members.fetch(user.id).catch(() => null);
       if (command === "ban") {
@@ -99,21 +100,21 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
         if (!target || !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
         if (logType) markBotAction(i.guildId!, logType, user.id);
         if (command === "kick") await target.kick(reason);
-        if (command === "timeout") await target.timeout((i.options.getInteger("minutes") ?? 10) * 60_000, reason);
+        if (command === "timeout") await target.timeout(timeoutMinutes * 60_000, reason);
         if (command === "untimeout") await target.timeout(null, reason);
       }
     } catch (error) {
       if (logType) clearBotAction(i.guildId!, logType, user.id);
       throw error;
     }
-    recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason, moderatorId: i.user.id });
+    recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason });
     if (logType) {
       const timeout = command === "timeout"
-        ? { timeoutSeconds: Math.max(1, (i.options.getInteger("minutes") ?? 10) * 60) }
+        ? { timeoutSeconds: timeoutMinutes * 60 }
         : command === "untimeout"
           ? { timeoutSeconds: 0, expiresAt: null }
           : {};
-      emitLog({ type: logType, guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now(), ...timeout, ...(command === "timeout" ? { expiresAt: Date.now() + Math.max(1, (i.options.getInteger("minutes") ?? 10) * 60) * 1000 } : {}) });
+      emitLog({ type: logType, guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now(), ...timeout, ...(command === "timeout" ? { expiresAt: Date.now() + timeoutMinutes * 60_000 } : {}) });
     }
     return i.editReply(`✅ ${command}: ${user.username}`);
   } catch (error) {

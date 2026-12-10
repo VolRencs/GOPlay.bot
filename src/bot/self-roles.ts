@@ -1,21 +1,22 @@
-import type { GuildMember, MessageReaction, PartialMessageReaction, PartialUser, User } from "discord.js";
+import type { Guild, MessageReaction, PartialMessageReaction, PartialUser, User } from "discord.js";
 import { normalizeEmojiText, sameEmojiValue } from "goemoji/discord";
 import { count } from "../lib/perf.ts";
 import { createKeyedLock } from "../lib/cache.ts";
 import { cachedPanel, reactionPanel } from "./config-cache.ts";
-import { fetchMember } from "./utils/members.ts";
+import { fetchMember, fetchMemberFresh } from "./utils/members.ts";
 import { selfRolesTr, guildLang } from "../lib/i18n/bot.ts";
+import { logger } from "../lib/logger.ts";
 
 const ROLE_LOCK_TIMEOUT_MS = 10_000;
 const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
 
-async function applyPanelRole(guildId: string, panelId: number, roleId: string, member: GuildMember) {
-  return withRoleLock(`${guildId}:${member.id}`, async () => {
-    // Re-read the member inside the lock: role mutations return clones and do not update this snapshot.
-    const fresh = await fetchMember(member.guild, member.id) ?? member;
+async function applyPanelRole(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string) {
+  return withRoleLock(`${guildId}:${userId}`, async () => {
+    // Role mutations return clones and do not update the guild cache, so force a REST read here.
+    const fresh = await fetchMemberFresh(guild, userId);
     const panel = cachedPanel(guildId, panelId);
-    const role = fresh.guild.roles.cache.get(roleId);
-    if (!panel || !role || role.managed || !role.editable) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
+    const role = fresh?.guild.roles.cache.get(roleId);
+    if (!fresh || !panel || !role || role.managed || !role.editable) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
     const options = panel.options;
     if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
     const has = fresh.roles.cache.has(roleId);
@@ -24,12 +25,18 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
       if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(guildLang(guildId), "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
     }
     await fresh.roles[action](role);
-    return { text: panel.notify_template.replaceAll("{role}", () => role.name), notify: Boolean(panel.notify_enabled) };
+    const text = action === "remove"
+      ? selfRolesTr(guildLang(guildId), "roleRemoved", { role: role.name })
+      : panel.notify_template.replaceAll("{role}", () => role.name);
+    return { text, notify: Boolean(panel.notify_enabled) };
   });
 }
 
-export function applyPanelRoleSafe(guildId: string, panelId: number, roleId: string, member: GuildMember): Promise<{ text: string; notify: boolean }> {
-  return applyPanelRole(guildId, panelId, roleId, member).catch(() => ({ text: selfRolesTr(guildLang(guildId), "roleUpdateFail"), notify: true }));
+export function applyPanelRoleSafe(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string): Promise<{ text: string; notify: boolean }> {
+  return applyPanelRole(guildId, panelId, roleId, guild, userId).catch((error: unknown) => {
+    logger.warn("[SELF-ROLES] Не удалось обновить роль", guildId, panelId, roleId, error);
+    return { text: selfRolesTr(guildLang(guildId), "roleUpdateFail"), notify: true };
+  });
 }
 
 export function panelNotifies(guildId: string, panelId: number): boolean {
@@ -54,12 +61,14 @@ export async function handleReaction(reaction: MessageReaction | PartialMessageR
   if (!member) return;
   if (removing) {
     await withRoleLock(`${message.guild.id}:${author.id}`, async () => {
-      const fresh = await fetchMember(member.guild, member.id) ?? member;
-      const role = fresh.guild.roles.cache.get(option.role_id);
-      if (role?.editable && fresh.roles.cache.has(role.id)) await fresh.roles.remove(role).catch(() => null);
+      const fresh = await fetchMemberFresh(member.guild, member.id);
+      const role = fresh?.guild.roles.cache.get(option.role_id);
+      if (fresh && role?.editable && fresh.roles.cache.has(role.id)) {
+        await fresh.roles.remove(role).catch((error: unknown) => logger.warn("[SELF-ROLES] Не удалось снять роль", message.guildId, option.role_id, error));
+      }
     });
     return;
   }
-  const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, member);
+  const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, message.guild, author.id);
   if (result.notify) await member.send(result.text).catch(() => null);
 }

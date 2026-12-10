@@ -14,6 +14,7 @@ import { registerEvents } from "./events/index.ts";
 import { registerMusic } from "./music/index.ts";
 import { commands } from "./commands.ts";
 import { handleReaction } from "./self-roles.ts";
+import { memberRoleIds } from "./utils/members.ts";
 import { sendMemberEvent } from "./welcome.ts";
 import { getWelcomeRenderer } from "../lib/welcome-render.ts";
 import { registerLevels } from "./levels/index.ts";
@@ -68,7 +69,7 @@ on(client, Events.GuildMemberAdd, "MEMBER_JOIN", member => {
     const autoroleRoleId = autorole.roleId;
     if (autorole.enabled && autoroleRoleId) {
       guard("AUTOROLE", async () => {
-        const role = member.guild.roles.cache.get(autoroleRoleId) ?? await member.guild.roles.fetch(autoroleRoleId).catch(() => null);
+        const role = await member.guild.roles.fetch(autoroleRoleId).catch(() => null);
         if (!role || role.managed || !role.editable) return;
         await member.roles.add(role).catch(error => logger.warn("[AUTOROLE] Не удалось выдать роль", member.guild.id, autoroleRoleId, error));
       });
@@ -82,7 +83,7 @@ on(client, Events.GuildMemberAdd, "MEMBER_JOIN", member => {
       accountCreatedAt: member.user.createdTimestamp,
       joinedAt: member.joinedTimestamp,
       memberCount: member.guild.memberCount,
-      roles: [...member.roles.cache].filter(([, role]) => role.name !== "@everyone").map(([id, role]) => ({ id, name: role.name })),
+      roles: memberRoleIds(member.roles.cache),
       at: Date.now(),
     });
   }

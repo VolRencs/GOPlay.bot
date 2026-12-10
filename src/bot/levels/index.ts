@@ -66,7 +66,7 @@ export function flushLevels(): LevelUp[] {
           const row = rows.get(entry.userId);
           const newXp = (row?.xp ?? 0) + entry.xp;
           const newLevel = levelFromXp(newXp, settings.base_xp, settings.growth_percent);
-          stmt.levelUpsert.run({ guild_id: entry.guildId, user_id: entry.userId, xp: entry.xp, level: newLevel, messages: entry.messages, voice_seconds: entry.voiceSeconds, updated_at: Date.now() });
+          stmt.levelUpsert.run({ guild_id: entry.guildId, user_id: entry.userId, xp: entry.xp, level: newLevel, messages: entry.messages, voice_seconds: entry.voiceSeconds });
           if (newLevel > (row?.level ?? 0)) levelUps.push({ guildId: entry.guildId, userId: entry.userId, level: newLevel });
         }
       }
@@ -107,8 +107,8 @@ function handleMessage(message: Message): void {
   addPending(message.guild.id, message.author.id, settings.xp_per_message, 1, 0);
 }
 
-function handleVoiceState(oldState: VoiceState, newState: VoiceState): void {
-  const guild = newState.guild ?? oldState.guild;
+function handleVoiceState(newState: VoiceState): void {
+  const guild = newState.guild;
   const key = keyFor(guild.id, newState.id);
   if (!newState.channelId || newState.member?.user.bot) voiceSessions.delete(key);
   else voiceSessions.set(key, { guildId: guild.id, userId: newState.id, channelId: newState.channelId });
@@ -208,7 +208,7 @@ function seedVoiceSessions(client: Client): void {
 
 export function registerLevels(client: Client): void {
   client.on(Events.MessageCreate, message => guard("LEVELS", () => handleMessage(message)));
-  client.on(Events.VoiceStateUpdate, (oldState, newState) => guard("LEVELS_VOICE", () => handleVoiceState(oldState, newState)));
+  client.on(Events.VoiceStateUpdate, newState => guard("LEVELS_VOICE", () => handleVoiceState(newState)));
   client.on(Events.GuildDelete, guild => purgeLevelsGuild(guild.id));
   client.once(Events.ClientReady, () => seedVoiceSessions(client));
   levelTimer = setInterval(() => {

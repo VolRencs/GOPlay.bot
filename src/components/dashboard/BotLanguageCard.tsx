@@ -1,6 +1,6 @@
 "use client";
 
-import { CardHeader, SaveButton, SectionError, Select } from "./ui.tsx";
+import { CardHeader, SaveButton, Select, settingsGate } from "./ui.tsx";
 import type { LangCode, LangDto } from "#contracts/dashboard.ts";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -14,8 +14,7 @@ export function BotLanguageCard() {
     savedMessage: "Язык сообщений бота сохранён.",
     settingsKey: "lang",
   });
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   return (
     <article className="card settings-card">
       <CardHeader title="Язык сообщений бота"

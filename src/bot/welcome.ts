@@ -7,11 +7,28 @@ import { resolveChannel } from "./logging/index.ts";
 import { logger } from "../lib/logger.ts";
 import { MAX_UPLOAD_BYTES } from "../lib/constants.ts";
 import { ttlCacheSync } from "../lib/cache.ts";
+import { dataVersion } from "../lib/data-version.ts";
 import { time } from "../lib/perf.ts";
 import { userRef } from "../lib/format.ts";
 import { hasDiscordError } from "../lib/errors.ts";
 
 const welcomeSettingsCache = ttlCacheSync<string, WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null, 10_000);
+const VERSION_CHECK_MS = 1_000;
+let lastDataVersion = -1;
+let lastVersionCheck = 0;
+
+function welcomeSettingsFor(guildId: string): WelcomeDomain | null {
+  const now = Date.now();
+  if (now - lastVersionCheck >= VERSION_CHECK_MS) {
+    lastVersionCheck = now;
+    const version = dataVersion();
+    if (version !== lastDataVersion) {
+      lastDataVersion = version;
+      welcomeSettingsCache.clear();
+    }
+  }
+  return welcomeSettingsCache.get(guildId);
+}
 
 export function invalidateWelcomeSettings(guildId: string): void {
   welcomeSettingsCache.delete(guildId);
@@ -25,7 +42,7 @@ function memberTemplate(template: string, member: GuildMember) {
   });
 }
 
-async function renderMemberImage(member: GuildMember, setting: WelcomeDomain, event: "welcome" | "goodbye") {
+async function renderMemberImage(member: GuildMember, setting: WelcomeDomain) {
   const started = performance.now();
   try {
     return await welcomeImage({
@@ -39,7 +56,7 @@ async function renderMemberImage(member: GuildMember, setting: WelcomeDomain, ev
       config: setting.image_config_json,
     });
   } catch (error) {
-    logger.warn(`[${event}] Рендер изображения не удался`, member.guild.id, error);
+    logger.warn("[WELCOME] Рендер изображения не удался", member.guild.id, error);
     return null;
   } finally {
     time("welcome.render", performance.now() - started);
@@ -51,7 +68,7 @@ function attachmentRejected(error: unknown): boolean {
 }
 
 export async function sendMemberEvent(member: GuildMember, event: "welcome" | "goodbye") {
-  const setting = welcomeSettingsCache.get(member.guild.id);
+  const setting = welcomeSettingsFor(member.guild.id);
   const welcome = event === "welcome";
   const enabled = welcome ? setting?.enabled : setting?.goodbye_enabled;
   const channelId = welcome ? setting?.channel_id : setting?.goodbye_channel_id;
@@ -59,12 +76,12 @@ export async function sendMemberEvent(member: GuildMember, event: "welcome" | "g
   const channel = await resolveChannel(channelId);
   if (!channel) return;
   const content = memberTemplate(welcome ? setting.message : setting.goodbye_message, member).slice(0, 2000) || "\u200b";
-  let image = welcome && setting.image_enabled ? await renderMemberImage(member, setting, event) : null;
+  let image = welcome && setting.image_enabled ? await renderMemberImage(member, setting) : null;
   if (image && image.length > MAX_UPLOAD_BYTES) {
     logger.warn(`[${event}] Картинка больше лимита Discord`, member.guild.id, image.length);
     image = null;
   }
-  const payload: MessageCreateOptions = { content, allowedMentions: { parse: [], users: [member.id] } };
+  const payload: MessageCreateOptions = { content, allowedMentions: { parse: [] } };
   if (!image) {
     await channel.send(payload).catch(error => logger.warn(`[${event}] Доставка сообщения не удалась`, member.guild.id, error));
     return;

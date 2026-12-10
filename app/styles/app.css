@@ -1836,12 +1836,7 @@ button.workbench-item-main {
 }
 
 .emoji-popover {
-  position: absolute;
-  top: calc(100% + .45rem);
-  right: 0;
-  z-index: 20;
   width: min(340px, calc(100vw - 1.5rem));
-  overflow: hidden;
   background: var(--panel-solid);
   border: 1px solid #9b3dff;
   border-radius: var(--r-3);
@@ -2121,8 +2116,6 @@ button.workbench-item-main {
 
   .coordinate-grid, .rule-config { grid-template-columns: 1fr; }
   .level-fields, .level-exclusions { grid-template-columns: 1fr; }
-
-  .nav-user-area { gap: .55rem; }
 
   .user-menu-dropdown { min-width: 240px; }
 

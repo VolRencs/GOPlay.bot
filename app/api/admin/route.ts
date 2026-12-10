@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server.js";
 import { adminRoute, discordFetch } from "#lib/guild-access.ts";
-import { adminQueries } from "#db/queries.ts";
+import { adminQueries } from "#db/statements.ts";
 import { ttlCacheAsync } from "#lib/cache.ts";
 import { DAY_MS } from "#lib/constants.ts";
 import { isoDay } from "#lib/format.ts";
@@ -27,7 +27,8 @@ const memberTotal = ttlCacheAsync<string, number>(async () => {
 }, 300_000);
 
 export const GET = adminRoute(async () => {
-  const cutoff = isoDay(Date.now() - 7 * DAY_MS);
+  // Day buckets include today; 7d means today plus the previous six days.
+  const cutoff = isoDay(Date.now() - 6 * DAY_MS);
   const activity = adminQueries.activity7d.get(cutoff)!;
   const members = await memberTotal.get("total").catch(() => null);
   const rows = adminQueries.guilds.all();

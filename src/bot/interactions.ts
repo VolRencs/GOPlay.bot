@@ -5,7 +5,6 @@ import { handleMusicCommand } from "./music/index.ts";
 import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { guildLang } from "../lib/i18n/bot.ts";
 import { failInteraction } from "../lib/errors.ts";
-import { fetchMember } from "./utils/members.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
 import { count } from "../lib/perf.ts";
 import { onInteraction, registerInteractionDispatcher } from "./events.ts";
@@ -16,12 +15,12 @@ export function registerInteractions(client: Client): void {
 }
 
 async function handleRoleInteraction(i: ButtonInteraction | StringSelectMenuInteraction, panelId: number, roleIds: string[]): Promise<void> {
-  const member = i.guild ? await fetchMember(i.guild, i.user.id) : null;
-  if (!member || !Number.isInteger(panelId) || panelId < 1) return;
-  const ephemeral = panelNotifies(i.guildId!, panelId);
+  const guild = i.guild;
+  if (!guild || !Number.isInteger(panelId) || panelId < 1) return;
+  const ephemeral = panelNotifies(guild.id, panelId);
   if (ephemeral) await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => null);
   else await i.deferUpdate().catch(() => null);
-  const results = await Promise.all(roleIds.map(roleId => applyPanelRoleSafe(i.guildId!, panelId, roleId, member)));
+  const results = await Promise.all(roleIds.map(roleId => applyPanelRoleSafe(guild.id, panelId, roleId, guild, i.user.id)));
   const messages = results.filter(result => result.notify).map(result => result.text);
   if (messages.length) {
     if (ephemeral) await i.editReply({ content: messages.join("\n") }).catch(() => null);

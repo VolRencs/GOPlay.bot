@@ -1,7 +1,8 @@
 "use client";
 
-import { CardHeader, CheckList, NumberField, SaveButton, SectionError, Select, ToggleRow, channelOptions } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, SaveButton, Select, ToggleRow, channelOptions, settingsGate } from "./ui.tsx";
 import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
+import { MAX_MUSIC_LEAVE_SECONDS } from "#lib/constants.ts";
 import { formatLeaveAfter } from "#lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -25,8 +26,7 @@ export function MusicSettingsCard() {
     savedMessage: "Настройки музыки сохранены.",
     settingsKey: "music",
   });
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const channels = resources?.channels ?? [];
   const voiceChannels = resources?.voiceChannels ?? [];
   const roles = resources?.roles ?? [];
@@ -91,7 +91,7 @@ export function MusicSettingsCard() {
               <p className="hint">Бездействие: в канале нет слушателей, играет тишина или плеер на паузе.</p>
             </div>
             <div className="music-leave-row">
-              <NumberField label="Секунд" hint="(0 — выкл; 30–3600)" min={0} max={3600}
+              <NumberField label="Секунд" hint={`(0 — выкл; 30–${MAX_MUSIC_LEAVE_SECONDS})`} min={0} max={MAX_MUSIC_LEAVE_SECONDS}
                 value={value.leaveAfterSeconds}
                 onChange={leaveAfterSeconds => setValue({ ...value, leaveAfterSeconds })}/>
               <div className="music-presets" role="group" aria-label="Быстрый выбор автовыхода">

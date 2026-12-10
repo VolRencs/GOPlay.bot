@@ -6,11 +6,19 @@ import { applyLevelUps, flushLevels, flushRewards, stopLevels } from "./levels/i
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { flushLogs } from "./logging/index.ts";
 import { stopEvents } from "./events/index.ts";
-import { stopAutomod } from "./automod/index.ts";
+import { stopPendingNativeEvents } from "./automod/sync.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
 
 let shuttingDown = false;
+
+function flushBuffers(stage: string): ReturnType<typeof flushLevels> {
+  let levelUps: ReturnType<typeof flushLevels> = [];
+  try { flushMetrics(); } catch (error) { logger.warn(`[METRICS] Не удалось слить метрики ${stage}`, error); }
+  try { levelUps = flushLevels(); } catch (error) { logger.warn(`[LEVELS] Не удалось слить XP ${stage}`, error); }
+  try { flushMessageCache(); } catch (error) { logger.warn(`[CACHE] Не удалось слить буфер ${stage}`, error); }
+  return levelUps;
+}
 
 export async function shutdown(client: Client) {
   if (shuttingDown) return;
@@ -19,18 +27,13 @@ export async function shutdown(client: Client) {
   stopMetrics();
   stopLevels();
   stopEvents();
-  stopAutomod();
+  stopPendingNativeEvents();
   stopMessageCache();
-  try { flushMetrics(); } catch (error) { logger.warn("[METRICS] Не удалось слить метрики при остановке", error); }
-  let levelUps: ReturnType<typeof flushLevels> = [];
-  try { levelUps = flushLevels(); } catch (error) { logger.warn("[LEVELS] Не удалось слить XP при остановке", error); }
-  try { flushMessageCache(); } catch (error) { logger.warn("[CACHE] Не удалось слить буфер при остановке", error); }
+  let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");
   try { await flushLogs(2_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
   // Events may have arrived while logs were draining; flush the final window once more.
-  try { flushMetrics(); } catch (error) { logger.warn("[METRICS] Не удалось слить финальные метрики", error); }
-  try { levelUps = levelUps.concat(flushLevels()); } catch (error) { logger.warn("[LEVELS] Не удалось слить финальный XP", error); }
-  try { flushMessageCache(); } catch (error) { logger.warn("[CACHE] Не удалось слить финальный буфер", error); }
+  levelUps = levelUps.concat(flushBuffers("после отправки логов"));
   if (levelUps.length) {
     try { await applyLevelUps(client, levelUps); } catch (error) { logger.warn("[LEVELS] Не удалось обработать повышения при остановке", error); }
   }

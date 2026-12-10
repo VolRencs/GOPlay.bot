@@ -52,9 +52,7 @@ let recovering = false;
 async function recoverMessages(client: Client): Promise<void> {
   recovering = true;
   try {
-    for (const event of eventsMissingMessage()) {
-      if (client.guilds.cache.has(event.guild_id)) await publishEventMessage(event);
-    }
+    await publishMissingEvents(client, new Set(), Date.now(), false);
     for (const event of eventsWithMessage()) {
       if (!event.message_id || !client.guilds.cache.has(event.guild_id)) continue;
       const channel = await resolveChannel(event.channel_id);
@@ -72,7 +70,7 @@ export function stopEvents(): void {
 }
 
 async function handleInteraction(i: Interaction): Promise<void> {
-  if (!i.isButton()) return;
+  if (!i.isButton() || !i.customId.startsWith("event:")) return;
   const [, key, eventId] = i.customId.split(":");
   if ((key !== "join" && key !== "leave") || !eventId) return;
   const tr = guildTr(eventsTr, i.guildId ?? "");
@@ -89,7 +87,9 @@ async function handleInteraction(i: Interaction): Promise<void> {
       const result = leaveEvent(eventId, i.user.id, event.guild_id);
       if (!result.ok) { await i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null); return; }
       await i.reply({ content: result.action === "not_registered" ? tr("notRegistered") : result.action === "left_waitlist" ? tr("leftWaitlist") : result.promotedUserId ? tr("leftPromoted") : tr("left"), flags: MessageFlags.Ephemeral }).catch(() => null);
-      await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, false));
+      if (result.action === "left" || result.action === "promoted") {
+        await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, false));
+      }
       if (result.promotedUserId) await withEventRoleLock(`${event.guild_id}:${result.promotedUserId}`, () => applyEventRole(event.guild_id, result.promotedUserId!, event.event_role_id, true));
     }
     void refreshMessage(event.guild_id, event.id);
@@ -151,6 +151,19 @@ async function sendReminders(event: EventRow): Promise<void> {
   }
 }
 
+async function publishMissingEvents(client: Client, createdIds: Set<string>, now: number, backoff: boolean): Promise<void> {
+  const missing = eventsMissingMessage();
+  const missingIds = new Set(missing.map(event => event.id));
+  for (const id of publishRetryAt.keys()) if (!missingIds.has(id)) publishRetryAt.delete(id);
+  for (const event of missing) {
+    if (createdIds.has(event.id) || !client.guilds.cache.has(event.guild_id)) continue;
+    if (backoff && (publishRetryAt.get(event.id) ?? 0) > now) continue;
+    if (backoff) publishRetryAt.set(event.id, now + 60_000);
+    await publishEventMessage(event);
+    if (getEvent(event.id)?.message_id) publishRetryAt.delete(event.id);
+  }
+}
+
 let ticking = false;
 async function tick(client: Client) {
   if (ticking || recovering) return;
@@ -171,16 +184,7 @@ async function tick(client: Client) {
     }
     const createdIds = new Set(created.map(event => event.id));
     for (const follower of created) await publishEventMessage(follower);
-    const missing = eventsMissingMessage();
-    const missingIds = new Set(missing.map(event => event.id));
-    for (const id of publishRetryAt.keys()) if (!missingIds.has(id)) publishRetryAt.delete(id);
-    for (const event of missing) {
-      if (createdIds.has(event.id) || !inGuild(event.guild_id)) continue;
-      if ((publishRetryAt.get(event.id) ?? 0) > now) continue;
-      publishRetryAt.set(event.id, now + 60_000);
-      await publishEventMessage(event);
-      if (getEvent(event.id)?.message_id) publishRetryAt.delete(event.id);
-    }
+    await publishMissingEvents(client, createdIds, now, true);
     for (const event of changed) void refreshMessage(event.guild_id, event.id);
   } catch (error) {
     logger.error("[EVENTS] Ошибка в цикле событий:", error);

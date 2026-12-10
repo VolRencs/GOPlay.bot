@@ -5,6 +5,7 @@ import { roleRef, userRef } from "../lib/format.ts";
 import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { moderate } from "./moderation/index.ts";
 import type { LogType } from "../lib/logging/registry.ts";
+import { MAX_TIMEOUT_SECONDS } from "../lib/constants.ts";
 
 type CommandOption = { name: string; description: string; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
 type ChannelAction = "purge" | "slowmode" | "lock" | "unlock";
@@ -21,7 +22,7 @@ const COMMAND_SPECS: CommandSpec[] = [
   { name: "top", description: "Топ участников сервера по уровню", descriptionEn: "Show the XP leaderboard" },
   { name: "ban", description: "Забанить пользователя", descriptionEn: "Ban a user", admin: true, logType: "member_ban", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "kick", description: "Исключить пользователя с сервера", descriptionEn: "Kick a user", admin: true, logType: "member_kick", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: 40320 }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
+  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: Math.floor(MAX_TIMEOUT_SECONDS / 60) }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "untimeout", description: "Снять тайм-аут с пользователя", descriptionEn: "Remove timeout", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "warn", description: "Выдать предупреждение пользователю", descriptionEn: "Warn a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
   { name: "warnings", description: "Показать предупреждения пользователя", descriptionEn: "Show warnings", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }] },
@@ -38,7 +39,6 @@ export const commands = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _log
   description_localizations: { "en-US": descriptionEn, "en-GB": descriptionEn },
 }));
 
-const commandDescriptionsEn = Object.fromEntries(COMMAND_SPECS.map(spec => [spec.name, spec.descriptionEn]));
 const commandSpecs = new Map(COMMAND_SPECS.map(spec => [spec.name, spec]));
 
 type CommandHandler = (i: ChatInputCommandInteraction) => Promise<void>;
@@ -48,7 +48,7 @@ const handlers: Record<string, CommandHandler> = {
   help: async i => {
     const cmdLang = guildLang(i.guildId ?? "");
     const tC = guildTr(commandsTr, i.guildId ?? "");
-    const lines = commands.map(c => tC("helpCommand", { name: c.name, desc: cmdLang === "en" ? commandDescriptionsEn[c.name]! : c.description })).join("\n");
+    const lines = commands.map(c => tC("helpCommand", { name: c.name, desc: cmdLang === "en" ? commandSpecs.get(c.name)!.descriptionEn : c.description })).join("\n");
     await i.reply({ embeds: [new EmbedBuilder().setTitle(tC("helpTitle")).setDescription(lines)], flags: MessageFlags.Ephemeral });
   },
   user: async i => {

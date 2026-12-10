@@ -13,7 +13,6 @@ CREATE TABLE IF NOT EXISTS welcome_settings (
   channel_id TEXT,
   message TEXT NOT NULL DEFAULT 'Добро пожаловать, {user}!',
   image_enabled INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL,
   background_path TEXT,
   image_config_json TEXT NOT NULL DEFAULT '{}',
   goodbye_enabled INTEGER NOT NULL DEFAULT 0,
@@ -36,7 +35,6 @@ CREATE TABLE IF NOT EXISTS self_role_panels (
 );
 
 CREATE TABLE IF NOT EXISTS self_role_options (
-  id INTEGER PRIMARY KEY,
   panel_id INTEGER NOT NULL REFERENCES self_role_panels(id) ON DELETE CASCADE,
   role_id TEXT NOT NULL,
   label TEXT NOT NULL,
@@ -48,8 +46,7 @@ CREATE TABLE IF NOT EXISTS self_role_options (
 CREATE TABLE IF NOT EXISTS autorole_settings (
   guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
   enabled INTEGER NOT NULL DEFAULT 0,
-  role_id TEXT,
-  updated_at INTEGER NOT NULL
+  role_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS embeds (
@@ -76,7 +73,6 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
   id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
-  moderator_id TEXT,
   type TEXT NOT NULL,
   reason TEXT,
   created_at INTEGER NOT NULL
@@ -85,8 +81,7 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
 CREATE TABLE IF NOT EXISTS logging_settings (
   guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
   channel_id TEXT,
-  categories_json TEXT NOT NULL DEFAULT '{}',
-  updated_at INTEGER NOT NULL
+  categories_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS guild_daily_metrics (
@@ -128,7 +123,6 @@ CREATE TABLE IF NOT EXISTS guild_hourly_messages (
 CREATE TABLE IF NOT EXISTS dashboard_audit (
   id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL,
   user_name TEXT NOT NULL,
   section TEXT NOT NULL,
   summary TEXT NOT NULL,
@@ -152,12 +146,10 @@ CREATE TABLE IF NOT EXISTS temp_channel_presets (
   user_limit INTEGER NOT NULL DEFAULT 0,
   can_rename INTEGER NOT NULL DEFAULT 1,
   can_manage_access INTEGER NOT NULL DEFAULT 1,
-  can_close INTEGER NOT NULL DEFAULT 1,
-  updated_at INTEGER NOT NULL
+  can_close INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS temp_channels (
-  id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   channel_id TEXT NOT NULL UNIQUE,
   owner_id TEXT NOT NULL,
@@ -194,8 +186,7 @@ CREATE TABLE IF NOT EXISTS level_settings (
   ignored_channel_ids_json TEXT NOT NULL DEFAULT '[]',
   ignored_role_ids_json TEXT NOT NULL DEFAULT '[]',
   notify_mode TEXT NOT NULL DEFAULT 'channel',
-  notify_channel_id TEXT,
-  updated_at INTEGER NOT NULL
+  notify_channel_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS member_levels (
@@ -205,7 +196,6 @@ CREATE TABLE IF NOT EXISTS member_levels (
   level INTEGER NOT NULL DEFAULT 0,
   messages INTEGER NOT NULL DEFAULT 0,
   voice_seconds INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL,
   PRIMARY KEY (guild_id, user_id)
 );
 
@@ -303,12 +293,10 @@ CREATE TABLE IF NOT EXISTS guild_security_settings (
   exempt_role_ids_json TEXT NOT NULL DEFAULT '[]',
   exempt_channel_ids_json TEXT NOT NULL DEFAULT '[]',
   trap_channel_id TEXT,
-  alert_channel_id TEXT,
-  updated_at INTEGER NOT NULL
+  alert_channel_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS automod_rules (
-  id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   engine TEXT NOT NULL CHECK(engine IN ('discord','bot')),
   kind TEXT NOT NULL,
@@ -320,22 +308,16 @@ CREATE TABLE IF NOT EXISTS automod_rules (
   external_id TEXT,
   sync_state TEXT NOT NULL DEFAULT 'pending' CHECK(sync_state IN ('pending','synced','error')),
   sync_error TEXT,
-  synced_at INTEGER,
   updated_at INTEGER NOT NULL,
   UNIQUE(guild_id, engine, kind)
 );
 
 CREATE TABLE IF NOT EXISTS automod_events (
-  id INTEGER PRIMARY KEY,
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   engine TEXT NOT NULL,
   rule_kind TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  channel_id TEXT,
-  message_id TEXT,
   action TEXT NOT NULL,
-  matched_keyword TEXT,
-  detail TEXT,
   created_at INTEGER NOT NULL
 );
 

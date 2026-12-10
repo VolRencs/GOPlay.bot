@@ -19,7 +19,7 @@ export const PUT = settingsPutRoute<AutoroleDto>({
   view: autoroleView,
   save: (guildId, state) => {
     const row = fromAutoroleDto(state);
-    stmt.autoroleUpsert.run({ guild_id: guildId, enabled: row.enabled, role_id: row.role_id, updated_at: Date.now() });
+    stmt.autoroleUpsert.run({ guild_id: guildId, enabled: row.enabled, role_id: row.role_id });
     invalidateAutoroleSettings(guildId);
   },
   section: AUDIT_SECTION.roles,

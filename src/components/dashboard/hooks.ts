@@ -87,12 +87,26 @@ export function usePanelAction(options: { onDone: PanelNotify; onError: PanelFai
   return { busy, run };
 }
 
-export function useConfigDraft<T>(initial: T) {
-  const [value, setValue] = useState<T>(initial);
-  const [saved, setSaved] = useState<T | null>(null);
-  const commit = (next: T) => { setValue(next); setSaved(next); };
-  const markSaved = (next: T) => setSaved(next);
-  const patch = (update: (current: T) => T) => { setValue(update); setSaved(current => current === null ? current : update(current)); };
-  const reset = () => { if (saved !== null) setValue(saved); };
+export function useConfigDraft<T>(initial: T | (() => T), initiallySaved = false) {
+  const [state, setState] = useState(() => {
+    const value = typeof initial === "function" ? (initial as () => T)() : initial;
+    return { value, saved: initiallySaved ? value : null as T | null };
+  });
+  const { value, saved } = state;
+  const setValue = (next: T | ((current: T) => T)) => setState(current => ({
+    ...current,
+    value: typeof next === "function" ? (next as (current: T) => T)(current.value) : next,
+  }));
+  const commit = (next: T) => setState({ value: next, saved: next });
+  const markSaved = (next: T | ((current: T) => T)) => setState(current => {
+    if (current.saved === null) return current;
+    const saved = typeof next === "function" ? (next as (current: T) => T)(current.saved) : next;
+    return { ...current, saved };
+  });
+  const patch = (update: (current: T) => T) => setState(current => ({
+    value: update(current.value),
+    saved: current.saved === null ? null : update(current.saved),
+  }));
+  const reset = () => setState(current => current.saved === null ? current : { ...current, value: current.saved });
   return { value, setValue, saved, commit, markSaved, patch, reset, dirty: saved !== null && stableJson(value) !== stableJson(saved) };
 }

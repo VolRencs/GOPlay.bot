@@ -1,6 +1,6 @@
 "use client";
 
-import { CardHeader, SaveButton, SectionError, Select, ToggleRow } from "./ui.tsx";
+import { CardHeader, SaveButton, Select, ToggleRow, settingsGate } from "./ui.tsx";
 import type { AutoroleDto } from "#contracts/roles.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -16,8 +16,7 @@ export function AutoroleSettings() {
     savedMessage: "Автороль при входе сохранена.",
     settingsKey: "autorole",
   });
-  if (loadError) return <SectionError message={loadError} onRetry={reload}/>;
-  if (saved === null) return <p className="muted">Загрузка…</p>;
+  if (loadError || saved === null) return settingsGate(loadError, saved !== null, reload);
   const roles = resources?.roles ?? [];
   return (
     <section className="card settings-card">

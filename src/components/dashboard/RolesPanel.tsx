@@ -1,21 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type EmbedsGetDto, type Role, type RolePanelRowDto, type SavedRolePanel, type ServerEmoji } from "./types.ts";
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, ToggleRow } from "./ui.tsx";
+import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
-import { useApiResource, usePanelAction } from "./hooks.ts";
+import { useApiResource, useConfigDraft, usePanelAction } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { stableJson } from "../../lib/json.ts";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
+type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: "buttons" | "select" | "reaction"; limit: number; mode: string; notify: boolean; template: string };
 const defaultPanelOption = { roleId: "", label: "", emoji: "", buttonColor: "primary" };
+const emptyPanelDraft = (): PanelDraft => ({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
 
 function RoleOptionRow({ option, index, roles, emojis, style, onChange, onRemove, removable }: { option: PanelOptionInput; index: number; roles: Role[]; emojis: ServerEmoji[]; style: "buttons" | "select" | "reaction"; onChange: (change: Partial<PanelOptionInput>) => void; onRemove: () => void; removable: boolean }) {
   return (
@@ -79,57 +81,29 @@ export function RoleSettings() {
     { embeds: [] as EmbedDto[], sendings: [] as EmbedSendingDto[], panels: [] as SavedRolePanel[] },
   );
   const { busy, run } = usePanelAction({ onDone, onError });
-  const [panelId, setPanelId] = useState<number | undefined>();
-  const [sendingId, setSendingId] = useState("");
-  const [options, setOptions] = useState<PanelOptionInput[]>([defaultPanelOption]);
-  const [style, setStyle] = useState<"buttons" | "select" | "reaction">("buttons");
-  const [limit, setLimit] = useState(0);
-  const [mode, setMode] = useState("toggle");
-  const [notify, setNotify] = useState(true);
-  const [template, setTemplate] = useState(DEFAULT_NOTIFY_TEMPLATE);
-  const snapshot = (panel?: number, sending = "", opts: PanelOptionInput[] = [defaultPanelOption], panelStyle = "buttons", roleLimit = 0, roleMode = "toggle", notifyEnabled = true, notifyTemplate = DEFAULT_NOTIFY_TEMPLATE) =>
-    stableJson({ panel, sending, opts, panelStyle, roleLimit, roleMode, notifyEnabled, notifyTemplate });
-  const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot());
-  const currentSnapshotRef = useRef("");
-  currentSnapshotRef.current = snapshot(panelId, sendingId, options, style, limit, mode, notify, template);
-
-  const updateOption = (index: number, change: Partial<PanelOptionInput>) => setOptions(options.with(index, { ...options[index]!, ...change }));
-
-  type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: typeof style; limit: number; mode: string; notify: boolean; template: string };
-  const applyDraft = (draft: PanelDraft) => {
-    setPanelId(draft.panelId);
-    setSendingId(draft.sendingId);
-    setOptions(draft.options);
-    setStyle(draft.style);
-    setLimit(draft.limit);
-    setMode(draft.mode);
-    setNotify(draft.notify);
-    setTemplate(draft.template);
-  };
+  const draft = useConfigDraft<PanelDraft>(emptyPanelDraft, true);
+  const { value: form, dirty } = draft;
+  const { panelId, sendingId, options, style, limit, mode, notify, template } = form;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const set = (patch: Partial<PanelDraft>) => draft.setValue(current => ({ ...current, ...patch }));
+  const updateOption = (index: number, change: Partial<PanelOptionInput>) => set({ options: options.with(index, { ...options[index]!, ...change }) });
 
   async function edit(panel: SavedRolePanel) {
     if (!(await confirmDiscard(dirty))) return;
     const matched = sendings.find(s => s.channelId === panel.channelId && s.messageId === panel.messageId);
-    const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor ?? "primary" })) : [defaultPanelOption];
+    const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor })) : [defaultPanelOption];
     const nextSending = matched ? String(matched.id) : "";
-    applyDraft({ panelId: panel.id, sendingId: nextSending, options: nextOptions, style: panel.style, limit: panel.roleLimit, mode: panel.roleMode, notify: panel.notifyEnabled, template: panel.notifyTemplate });
-    setSavedSnapshot(snapshot(panel.id, nextSending, nextOptions, panel.style, panel.roleLimit, panel.roleMode, panel.notifyEnabled, panel.notifyTemplate));
+    draft.commit({ panelId: panel.id, sendingId: nextSending, options: nextOptions, style: panel.style, limit: panel.roleLimit, mode: panel.roleMode, notify: panel.notifyEnabled, template: panel.notifyTemplate });
   }
 
   async function reset(force = false) {
     if (!force && !(await confirmDiscard(dirty))) return;
-    applyDraft({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
-    setSavedSnapshot(snapshot());
+    draft.commit(emptyPanelDraft());
   }
 
   function restoreSaved() {
-    try {
-      const saved = JSON.parse(savedSnapshot) as {
-        panel?: number; sending: string; opts: PanelOptionInput[]; panelStyle: typeof style;
-        roleLimit: number; roleMode: string; notifyEnabled: boolean; notifyTemplate: string;
-      };
-      applyDraft({ panelId: saved.panel, sendingId: saved.sending, options: saved.opts, style: saved.panelStyle, limit: saved.roleLimit, mode: saved.roleMode, notify: saved.notifyEnabled, template: saved.notifyTemplate });
-    } catch { void reset(true); }
+    draft.reset();
   }
 
   async function remove(panel: SavedRolePanel) {
@@ -149,14 +123,15 @@ export function RoleSettings() {
     const sending = sendings.find(x => x.id === Number(sendingId));
     if (!sending) { onError("Выберите отправленное сообщение."); return false; }
     if (!options.some(o => o.roleId)) { onError("Добавьте хотя бы одну роль."); return false; }
-    const requestSnapshot = currentSnapshotRef.current;
+    const requestValue = draftRef.current.value;
+    const requestSnapshot = stableJson(requestValue);
     const ok = await run(
       () => apiJson<{ panelId?: number }>(guildEndpoint(guildId, "roles"), "POST", { panelId, embedId: sending.embedId, channelId: sending.channelId, messageId: sending.messageId, style, roleLimit: limit, roleMode: mode, notifyEnabled: notify, notifyTemplate: template, options }, "Не удалось сохранить панель."),
       data => {
-        if (currentSnapshotRef.current !== requestSnapshot) return undefined;
-        const nextPanelId = panelId ?? data.panelId;
-        if (nextPanelId) setPanelId(nextPanelId);
-        setSavedSnapshot(snapshot(nextPanelId, sendingId, options, style, limit, mode, notify, template));
+        if (stableJson(draftRef.current.value) !== requestSnapshot) return undefined;
+        const next = { ...requestValue, panelId: requestValue.panelId ?? data.panelId };
+        if (draftRef.current.value === requestValue) draftRef.current.commit(next);
+        else draftRef.current.markSaved(next);
         return report ? { message: panelId ? "Панель самовыдачи обновлена." : "Панель самовыдачи сохранена." } : undefined;
       },
       reload,
@@ -164,7 +139,6 @@ export function RoleSettings() {
     return ok === true;
   }
 
-  const dirty = snapshot(panelId, sendingId, options, style, limit, mode, notify, template) !== savedSnapshot;
   useRegisterChanges("roles", { dirty, save: publish, discard: restoreSaved });
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
@@ -176,32 +150,23 @@ export function RoleSettings() {
         <CardHeader title="Панели самовыдачи" note={`${panels.length} панелей`}
           action={<SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"}/>}/>
       </article>
-      <div className="workbench">
-        <aside className="card workbench-list">
-          <div className="workbench-side-head">
-            <span className="field-label">Панели</span>
-            <button type="button" className="btn secondary small" onClick={() => void reset()}>Новая</button>
-          </div>
-          {panels.length ? panels.map(panel => (
-            <div className={`workbench-item${panelId === panel.id ? " active" : ""}`} key={panel.id}>
-              <button type="button" className="workbench-item-main" onClick={() => void edit(panel)}>
-                <strong>{panel.title}</strong>
-                <small>{roleStyleLabels[panel.style]} · {panel.options.length} ролей</small>
-              </button>
-              <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={14}/></button>
-            </div>
-          )) : <p className="muted">Панелей пока нет.</p>}
-        </aside>
+      <Workbench list={<>
+        <WorkbenchSideHead label="Панели" action={<button type="button" className="btn secondary small" onClick={() => void reset()}>Новая</button>}/>
+        {panels.length ? panels.map(panel => (
+          <WorkbenchItem key={panel.id} active={panelId === panel.id} onClick={() => void edit(panel)} title={panel.title} meta={<>{roleStyleLabels[panel.style]} · {panel.options.length} ролей</>} actions={
+            <button type="button" className="btn danger small icon-only" disabled={busy} onClick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={14}/></button>
+          }/>
+        )) : <p className="muted">Панелей пока нет.</p>}
+      </>}>
         <article className="card workbench-editor">
           <div className="workbench-editor-head">
             <h2>{panelId ? "Редактирование панели" : "Новая панель самовыдачи"}</h2>
             {panelId && <button type="button" className="btn secondary small" disabled={busy} onClick={() => void reset()}>Новая</button>}
           </div>
-          <div className="workbench-editor-body is-simple">
-            <div className="rule-config">
+          <WorkbenchEditorBody>
               <label>Отправленное сообщение<Select
                 value={sendingId}
-                onChange={setSendingId}
+                onChange={sendingId => set({ sendingId })}
                 ariaLabel="Отправленное сообщение"
                 placeholder="Выберите сообщение"
                 options={[{ value: "", label: "Выберите сообщение" }, ...sendings.map(s => {
@@ -211,7 +176,7 @@ export function RoleSettings() {
                 })]}/></label>
               <label>Тип<Select
                 value={style}
-                onChange={value => setStyle(value as typeof style)}
+                onChange={value => set({ style: value as PanelDraft["style"] })}
                 ariaLabel="Тип панели"
                 options={[{ value: "buttons", label: "Кнопка" }, { value: "select", label: "Меню выбора" }, { value: "reaction", label: "Реакция" }]}/></label>
               <div className="field-wide">
@@ -226,25 +191,24 @@ export function RoleSettings() {
                       emojis={emojis}
                       style={style}
                       onChange={change => updateOption(index, change)}
-                      onRemove={() => setOptions(options.filter((_, n) => n !== index))}
+                      onRemove={() => set({ options: options.filter((_, n) => n !== index) })}
                       removable={options.length > 1}
                     />
                   ))}
                 </div>
-                <button type="button" className="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onClick={() => setOptions([...options, defaultPanelOption])}>Добавить роль</button>
+                <button type="button" className="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onClick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
               </div>
-              <label>Лимит ролей: {limit || "без лимита"}<input type="range" min="0" max="25" value={limit} onChange={e => setLimit(Number(e.target.value))} aria-label="Лимит ролей"/></label>
+              <label>Лимит ролей: {limit || "без лимита"}<input type="range" min="0" max={SELECT_OPTION_LIMIT} value={limit} onChange={e => set({ limit: Number(e.target.value) })} aria-label="Лимит ролей"/></label>
               <label>Режим<Select
                 value={mode}
-                onChange={setMode}
+                onChange={mode => set({ mode })}
                 ariaLabel="Режим выдачи"
                 options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}/></label>
-              <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={setNotify}/>
-              {notify && <label>Текст уведомления<input value={template} onChange={e => setTemplate(e.target.value)}/></label>}
-            </div>
-          </div>
+              <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={notify => set({ notify })}/>
+              {notify && <label>Текст уведомления<input value={template} onChange={e => set({ template: e.target.value })}/></label>}
+          </WorkbenchEditorBody>
         </article>
-      </div>
+      </Workbench>
     </section>
   );
 }

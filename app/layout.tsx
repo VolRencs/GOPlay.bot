@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./styles/tokens.css";
 import "./styles/shared.css";
-import "./styles/app.css";
-import "./styles/landing.css";
 
 export const metadata: Metadata = {
   title: { default: "GOPlay — Discord-бот и панель управления", template: "%s · GOPlay" },

@@ -92,11 +92,5 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
       entries.delete(key);
       pending.delete(key);
     },
-    clear() {
-      epoch++;
-      generations.clear();
-      entries.clear();
-      pending.clear();
-    },
   };
 }

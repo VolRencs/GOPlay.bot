@@ -19,7 +19,7 @@ const base: LogEvent = {
   accountCreatedAt: 1_000,
   joinedAt: 2_000,
   memberCount: 42,
-  roles: [{ id: "r1", name: "Role" }],
+  roles: [{ id: "r1" }],
   at: 3_000,
 };
 

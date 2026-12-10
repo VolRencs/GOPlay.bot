@@ -93,7 +93,7 @@ function promoteFromWaitlist(event: EventRow, joined: number): string | null {
   return next.user_id;
 }
 
-export function removeParticipant(eventId: string, userId: string, guildId?: string): { action: "removed" | "promoted"; promotedUserId: string | null } | null {
+export function removeParticipant(eventId: string, userId: string, guildId?: string): { promotedUserId: string | null; wasJoined: boolean } | null {
   return withTransaction(() => {
     const event = stmt.eventGet.get(eventId);
     if (!event || (guildId !== undefined && event.guild_id !== guildId)) return null;
@@ -102,7 +102,7 @@ export function removeParticipant(eventId: string, userId: string, guildId?: str
     const counts = eventCounts(event.id);
     stmt.participantDelete.run(eventId, userId);
     const promotedUserId = row.waitlist ? null : promoteFromWaitlist(event, counts.joined - 1);
-    return { action: promotedUserId ? "promoted" : "removed", promotedUserId };
+    return { promotedUserId, wasJoined: !row.waitlist };
   });
 }
 

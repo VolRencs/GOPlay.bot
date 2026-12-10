@@ -7,7 +7,7 @@ export type LogType =
   | "channel_create" | "channel_delete" | "automod";
 
 export type LogGroupKey = "members" | "messages" | "channels" | "moderation";
-export type RoleSnapshot = { id: string; name: string };
+export type RoleSnapshot = { id: string };
 type AttachmentSnapshot = { name: string; url: string };
 
 export type LogEvent = {
@@ -49,7 +49,6 @@ type LogDefinition = {
   group: LogGroupKey;
   title: Bi;
   color: number;
-  defaultEnabled: boolean;
 };
 
 export const LOG_GROUPS: readonly { key: LogGroupKey; title: Bi }[] = [
@@ -60,27 +59,27 @@ export const LOG_GROUPS: readonly { key: LogGroupKey; title: Bi }[] = [
 ];
 
 export const LOG_DEFS = {
-  member_join: { group: "members", title: { ru: "Участник присоединился", en: "Member joined" }, color: 0x57f287, defaultEnabled: true },
-  member_leave: { group: "members", title: { ru: "Участник покинул сервер", en: "Member left" }, color: 0x747f8d, defaultEnabled: true },
-  member_roles: { group: "members", title: { ru: "Роли участника изменены", en: "Member roles changed" }, color: 0x5865f2, defaultEnabled: true },
-  member_ban: { group: "members", title: { ru: "Участник забанен", en: "Member banned" }, color: 0xed4245, defaultEnabled: true },
-  member_unban: { group: "members", title: { ru: "Участник разбанен", en: "Member unbanned" }, color: 0x57f287, defaultEnabled: true },
-  member_kick: { group: "members", title: { ru: "Участник исключён", en: "Member kicked" }, color: 0xed4245, defaultEnabled: true },
-  member_timeout: { group: "members", title: { ru: "Тайм-аут изменён", en: "Timeout changed" }, color: 0xfaa61a, defaultEnabled: true },
-  member_warn: { group: "members", title: { ru: "Предупреждение выдано", en: "Warning issued" }, color: 0xfaa61a, defaultEnabled: true },
-  member_warn_clear: { group: "members", title: { ru: "Предупреждения сняты", en: "Warnings cleared" }, color: 0xfaa61a, defaultEnabled: true },
-  message_delete: { group: "messages", title: { ru: "Сообщение удалено", en: "Message deleted" }, color: 0xed4245, defaultEnabled: true },
-  message_edit: { group: "messages", title: { ru: "Сообщение изменено", en: "Message edited" }, color: 0xfaa61a, defaultEnabled: true },
-  message_purge: { group: "messages", title: { ru: "Сообщения очищены", en: "Messages purged" }, color: 0xed4245, defaultEnabled: true },
-  channel_create: { group: "channels", title: { ru: "Канал создан", en: "Channel created" }, color: 0x57f287, defaultEnabled: true },
-  channel_delete: { group: "channels", title: { ru: "Канал удалён", en: "Channel deleted" }, color: 0xed4245, defaultEnabled: true },
-  automod: { group: "moderation", title: { ru: "Автомодерация", en: "AutoMod" }, color: 0xeb459e, defaultEnabled: true },
+  member_join: { group: "members", title: { ru: "Участник присоединился", en: "Member joined" }, color: 0x57f287 },
+  member_leave: { group: "members", title: { ru: "Участник покинул сервер", en: "Member left" }, color: 0x747f8d },
+  member_roles: { group: "members", title: { ru: "Роли участника изменены", en: "Member roles changed" }, color: 0x5865f2 },
+  member_ban: { group: "members", title: { ru: "Участник забанен", en: "Member banned" }, color: 0xed4245 },
+  member_unban: { group: "members", title: { ru: "Участник разбанен", en: "Member unbanned" }, color: 0x57f287 },
+  member_kick: { group: "members", title: { ru: "Участник исключён", en: "Member kicked" }, color: 0xed4245 },
+  member_timeout: { group: "members", title: { ru: "Тайм-аут изменён", en: "Timeout changed" }, color: 0xfaa61a },
+  member_warn: { group: "members", title: { ru: "Предупреждение выдано", en: "Warning issued" }, color: 0xfaa61a },
+  member_warn_clear: { group: "members", title: { ru: "Предупреждения сняты", en: "Warnings cleared" }, color: 0xfaa61a },
+  message_delete: { group: "messages", title: { ru: "Сообщение удалено", en: "Message deleted" }, color: 0xed4245 },
+  message_edit: { group: "messages", title: { ru: "Сообщение изменено", en: "Message edited" }, color: 0xfaa61a },
+  message_purge: { group: "messages", title: { ru: "Сообщения очищены", en: "Messages purged" }, color: 0xed4245 },
+  channel_create: { group: "channels", title: { ru: "Канал создан", en: "Channel created" }, color: 0x57f287 },
+  channel_delete: { group: "channels", title: { ru: "Канал удалён", en: "Channel deleted" }, color: 0xed4245 },
+  automod: { group: "moderation", title: { ru: "Автомодерация", en: "AutoMod" }, color: 0xeb459e },
 } as const satisfies Record<LogType, LogDefinition>;
 
 export const LOG_TYPES = Object.keys(LOG_DEFS) as LogType[];
 
 export function defaultLogCategories(): Record<LogType, boolean> {
-  return Object.fromEntries(LOG_TYPES.map(type => [type, LOG_DEFS[type].defaultEnabled])) as Record<LogType, boolean>;
+  return Object.fromEntries(LOG_TYPES.map(type => [type, true])) as Record<LogType, boolean>;
 }
 
 export function logGroupEvents(group: LogGroupKey): LogType[] {

@@ -11,7 +11,7 @@ const { stmt } = await import("../src/db/statements.ts");
 const { recordPunishmentAndOffer } = await import("../src/bot/moderation/index.ts");
 
 await seedGuilds(["g1", "g2"]);
-const punishment = (id: number, guildId: string, userId: string, type: string) => db.prepare("INSERT INTO moderation_actions(id,guild_id,user_id,moderator_id,type,reason,created_at) VALUES(?,?,?,?,?,?,?)").run(id, guildId, userId, "mod", type, `${type} reason`, 1_000_000);
+const punishment = (id: number, guildId: string, userId: string, type: string) => db.prepare("INSERT INTO moderation_actions(id,guild_id,user_id,type,reason,created_at) VALUES(?,?,?,?,?,?)").run(id, guildId, userId, type, `${type} reason`, 1_000_000);
 punishment(1, "g1", "u1", "ban");
 punishment(2, "g1", "u1", "timeout");
 punishment(3, "g1", "u2", "warn");
@@ -221,7 +221,7 @@ test("review is recorded in the dashboard audit log", () => {
   assert.ok(appeal.ok);
   const reviewed = reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "closed", reviewerId: "mod1" });
   assert.ok(reviewed.ok);
-  recordDashboardChange("g1", { id: "mod1", name: "Модератор" }, "Апелляции", `Апелляция #${appeal.value.id}: статус «Закрыта»`);
+  recordDashboardChange("g1", { name: "Модератор" }, "Апелляции", `Апелляция #${appeal.value.id}: статус «Закрыта»`);
   const entry = db.prepare("SELECT section,summary FROM dashboard_audit WHERE guild_id='g1' ORDER BY created_at DESC LIMIT 1").get() as { section: string; summary: string };
   assert.equal(entry.section, "Апелляции");
   assert.match(entry.summary, /Апелляция #\d+/);
@@ -242,16 +242,15 @@ test("an approved warn appeal removes the warn from the warnings list", () => {
 test("recordPunishmentAndOffer writes the row and offers only for punishable types", () => {
   const sent: { userId: string; content: string }[] = [];
   const fakeClient = { users: { send: async (userId: string, payload: { content: string }) => { sent.push({ userId, content: payload.content }); return null; } } } as unknown as Client;
-  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "timeout", reason: "ручной тайм-аут", moderatorId: null });
-  const row = db.prepare("SELECT * FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='timeout' AND reason='ручной тайм-аут'").get() as { id: number; moderator_id: string | null };
+  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "timeout", reason: "ручной тайм-аут" });
+  const row = db.prepare("SELECT * FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='timeout' AND reason='ручной тайм-аут'").get();
   assert.ok(row, "строка наказания записана");
-  assert.equal(row.moderator_id, null);
   assert.equal(sent.length, 1, "оффер отправлен");
   assert.match(sent[0]!.content, /Тайм-аут/);
-  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "kick", reason: "ручной кик", moderatorId: null });
+  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "kick", reason: "ручной кик" });
   assert.equal(sent.length, 1, "кик не предлагает апелляцию");
   assert.ok(db.prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='kick' AND reason='ручной кик'").get(), "кик всё равно записывается");
-  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "untimeout", reason: "снят", moderatorId: "mod1" });
+  recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "untimeout", reason: "снят" });
   assert.equal(sent.length, 1, "untimeout не предлагает апелляцию");
   assert.equal((db.prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='untimeout'").get() as { count: number }).count, 1, "untimeout всё равно записывается");
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server.js";
 import { guildRoute } from "#lib/guild-access.ts";
 import { parsePagination } from "#lib/format.ts";
-import { auditQueries } from "#db/queries.ts";
+import { auditQueries } from "#db/statements.ts";
 import { toAuditDto, type AuditListDto } from "#contracts/dashboard.ts";
 
 export const GET = guildRoute(async (request, { guildId }) => {

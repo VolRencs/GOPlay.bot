@@ -1,5 +1,5 @@
 import { stmt } from "../db/statements.ts";
-import { langQueries } from "../db/queries.ts";
+import { langQueries } from "../db/statements.ts";
 import { levelRewardsFor, levelSettingsFromRow } from "./levels-store.ts";
 import type { NotifyMode } from "./levels.ts";
 import { toDto as toLevelsDto, type LevelsDto } from "../contracts/levels.ts";

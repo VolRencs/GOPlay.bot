@@ -2,18 +2,18 @@ import { createHash } from "node:crypto";
 import { Events, PermissionFlagsBits, type AutoModerationActionExecution, type AutoModerationRule, type AutoModerationRuleCreateOptions, type AutoModerationRuleEditOptions, type AutoModerationRuleEventType, type AutoModerationRuleTriggerType, type AutoModerationActionType, type AutoModerationTriggerMetadataOptions, type Client, type Guild } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
+import { MENTION_SPAM_ERROR_PREFIX, NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
 import { ruleTitle, type AutomodSettings, type Rule } from "../../lib/automod/rules.ts";
 import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../db/automod.ts";
 import { on } from "../events.ts";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
-import { enforcePunishment, logIncident, recordIncident } from "./execute.ts";
+import { enforcePunishment, reportIncident } from "./execute.ts";
 import { claimNative } from "./state.ts";
 
 const syncing = new Set<string>();
 const syncQueued = new Set<string>();
-const pending = new Map<string, { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; actions: Set<number>; timer: ReturnType<typeof setTimeout> }>();
+const pending = new Map<string, { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; timeout: boolean; timer: ReturnType<typeof setTimeout> }>();
 
 function toOptions(payload: NativePayload): AutoModerationRuleCreateOptions {
   const metadata: AutoModerationTriggerMetadataOptions = {};
@@ -57,7 +57,7 @@ function errorText(error: unknown): string {
     .join(" ");
 }
 
-const DEFAULT_MENTION_ERROR = "Встроенное правило Discord Mention Spam нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.";
+const DEFAULT_MENTION_ERROR = `${MENTION_SPAM_ERROR_PREFIX} нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.`;
 
 function syncErrorMessage(error: unknown): string {
   if (isMaxRulesOfTypeError(error)) {
@@ -118,10 +118,10 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
   try {
     const actual = await guild.autoModerationRules.fetch();
     const desiredKinds = new Set(rules.map(rule => rule.kind));
+    const botId = client.user!.id;
     for (const rule of rules) {
       try {
         const payload = buildNativePayload(rule, settings, t("blocked", { rule: ruleTitle(rule.kind, lang) }));
-        const botId = client.user!.id;
         let current = rule.externalId ? actual.get(rule.externalId) : undefined;
         if (current && current.triggerType !== payload.trigger_type) current = undefined;
         if (current && current.creatorId !== botId && rule.kind !== "mentions") current = undefined;
@@ -175,10 +175,6 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
           markNativeSynced(guild.id, rule.kind, edited.id, rule.updatedAt);
           continue;
         }
-        if (!payload.enabled) {
-          markNativeSynced(guild.id, rule.kind, null, rule.updatedAt);
-          continue;
-        }
         const created = await guild.autoModerationRules.create(toOptions(payload));
         markNativeSynced(guild.id, rule.kind, created.id, rule.updatedAt);
       } catch (error) {
@@ -188,7 +184,7 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
     }
     for (const value of actual.values()) {
       const kind = nativeKindFromName(value.name);
-      if (kind && value.creatorId === client.user!.id && !desiredKinds.has(kind)) {
+      if (kind && value.creatorId === botId && !desiredKinds.has(kind)) {
         await value.delete("Правило больше не используется ботом").catch(() => null);
       }
     }
@@ -203,22 +199,23 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
   }
 }
 
+async function syncGuildIds(client: Client, guildIds: Iterable<string>): Promise<void> {
+  for (const guildId of guildIds) {
+    const guild = client.guilds.cache.get(guildId);
+    if (guild) await syncGuild(client, guild);
+  }
+}
+
 async function syncAll(client: Client): Promise<void> {
-  for (const guild of client.guilds.cache.values()) await syncGuild(client, guild);
+  await syncGuildIds(client, client.guilds.cache.keys());
 }
 
 async function syncPending(client: Client): Promise<void> {
-  for (const guildId of pendingNativeGuildIds()) {
-    const guild = client.guilds.cache.get(guildId);
-    if (guild) await syncGuild(client, guild);
-  }
+  await syncGuildIds(client, pendingNativeGuildIds());
 }
 
 async function retryFailed(client: Client): Promise<void> {
-  for (const guildId of retryNativeGuildIds()) {
-    const guild = client.guilds.cache.get(guildId);
-    if (guild) await syncGuild(client, guild);
-  }
+  await syncGuildIds(client, retryNativeGuildIds());
 }
 
 function eventKey(event: AutoModerationActionExecution): string {
@@ -227,13 +224,13 @@ function eventKey(event: AutoModerationActionExecution): string {
 }
 
 async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): Promise<void> {
-  const { client, guild, rule, settings, userId, channelId, messageId, content, keyword, actions } = entry;
+  const { client, guild, rule, settings, userId, channelId, messageId, content, keyword, timeout } = entry;
   const lang = guildLang(guild.id);
   const reason = trFor(automodTr, lang)("reason", { rule: ruleTitle(rule.kind, lang) });
-  const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, rule, userId, reason, settings, 10_000, actions.has(NATIVE_ACTION.timeout));
+  const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, rule, userId, reason, settings, 10_000, timeout);
   const action = result.applied ? result.action : "none";
   const failed = attemptPunishment && !result.applied;
-  recordIncident({
+  reportIncident({
     guildId: guild.id,
     engine: "discord",
     kind: rule.kind,
@@ -241,11 +238,14 @@ async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): 
     channelId,
     messageId,
     action,
+    ruleTitle: ruleTitle(rule.kind, lang),
+    source: "native",
     keyword,
     detail: failed ? "Наказание не применено" : rule.punishment !== "none" && !attemptPunishment ? "Повтор в окне" : null,
+    content,
+    failed,
     countMetric: !result.applied || result.action === "none",
   });
-  logIncident({ guildId: guild.id, userId, ruleTitle: ruleTitle(rule.kind, lang), source: "native", action, channelId, messageId, keyword, content, failed });
 }
 
 function handleNativeEvent(client: Client, event: AutoModerationActionExecution): void {
@@ -256,7 +256,7 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
   const key = eventKey(event);
   const existing = pending.get(key);
   if (existing) {
-    existing.actions.add(event.action.type);
+    existing.timeout ||= event.action.type === NATIVE_ACTION.timeout;
     return;
   }
   if (!claimNative(key, 10_000)) return;
@@ -271,7 +271,7 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
     messageId: event.messageId,
     content: event.content ?? "",
     keyword: event.matchedKeyword,
-    actions: new Set<number>([event.action.type]),
+    timeout: event.action.type === NATIVE_ACTION.timeout,
     timer: setTimeout(() => {
       pending.delete(key);
       void flushNative(entry).catch(error => logger.warn("[AUTOMOD] Не удалось обработать событие AutoMod", event.guild.id, error));

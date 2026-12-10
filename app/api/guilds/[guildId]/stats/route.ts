@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server.js";
 import { guildMemberNamesFor, guildRoute } from "#lib/guild-access.ts";
-import { statsQueries } from "#db/queries.ts";
+import { statsQueries } from "#db/statements.ts";
 import { guildResourceSnapshot } from "#lib/guild-resources.ts";
 import { moderationCountLabel } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";

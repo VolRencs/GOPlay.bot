@@ -118,6 +118,7 @@ pnpm test    # node --test test/*.test.ts
 | `pnpm migrate:auth` | Синхронизация таблиц better-auth в той же SQLite |
 | `pnpm logs:rotate` | Переносит `data/logs/bot.log` в архив с меткой времени при превышении 5 МБ и хранит 7 дней |
 | `pnpm test` | `node --test test/*.test.ts` |
+| `pnpm test:coverage` | Тот же набор с `--experimental-test-coverage` и порогами (используется в CI) |
 | `pnpm check` | `next typegen` + `tsc --noEmit` |
 
 ## Структура проекта
@@ -130,7 +131,7 @@ src/bot/              Точка входа бота (index.ts) + модули:
                       commands, moderation, automod, appeals, logging, tempchannels, music
                       (panel/command/shared), events, levels, welcome, self-roles,
                       onboarding, interactions, config-cache, metrics, heartbeat, shutdown
-src/db/               database.ts (node:sqlite, WAL), queries.ts + migrations/*.sql
+src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/*.sql
 src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg стек), i18n

@@ -12,7 +12,7 @@
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — запуск (бот + веб вместе, `http://localhost:3000`).
 - `pnpm check` (`next typegen && tsc --noEmit`) и `pnpm test` (`node --test test/*.test.ts`) —
-  обязательны перед каждым PR. CI выполняет то же самое плюс `pnpm build`.
+  обязательны перед каждым PR. CI выполняет то же самое плюс `pnpm test:coverage` и `pnpm build`.
 
 ## Как оформлять изменения
 

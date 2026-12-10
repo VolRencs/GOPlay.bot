@@ -6,8 +6,7 @@ import { apiGet } from "./api.ts";
 import { useApiResource } from "./hooks.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { AsyncContent, CardHeader, StatCard } from "./ui.tsx";
-import { formatNumber } from "../../lib/format.ts";
-import { formatDay } from "../../lib/format.ts";
+import { formatDay, formatNumber } from "../../lib/format.ts";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type TopRow = { key: string; name: string; value: number };
@@ -56,7 +55,7 @@ export function ServerStatistics() {
           <button type="button" key={key} className={period === key ? "active" : ""} onClick={() => setPeriod(key)}>{label}</button>
         ))}
       </div>
-      <AsyncContent loading={loading} error={error} onRetry={reload} empty={!loading && !error && data === null} emptyText="Нет данных за период">
+      <AsyncContent loading={loading} error={error} onRetry={reload} empty={data === null} emptyText="Нет данных за период">
       <div className="stat-cards">
         <StatCard label="Участники" value={stats.members != null ? formatNumber(stats.members) : "—"} hint="сейчас на сервере"/>
         <StatCard label="Онлайн" value={stats.online != null ? formatNumber(stats.online) : "—"} hint="в сети сейчас"/>

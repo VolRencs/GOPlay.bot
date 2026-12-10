@@ -3,6 +3,7 @@ import { stableJson } from "../json.ts";
 import type { AutomodSettings, Preset, Rule, RuleKind } from "./rules.ts";
 
 const MANAGED_PREFIX = "GoPlay AutoMod:";
+export const MENTION_SPAM_ERROR_PREFIX = "Встроенное правило Discord Mention Spam";
 export const NATIVE_TRIGGER = { keyword: 1, spam: 3, preset: 4, mentions: 5, profile: 6 } as const;
 export const NATIVE_ACTION = { block: 1, alert: 2, timeout: 3, blockInteraction: 4 } as const;
 const NATIVE_PRESET: Record<Preset, number> = { profanity: 1, sexual: 2, slurs: 3 };

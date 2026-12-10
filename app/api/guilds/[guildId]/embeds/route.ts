@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server.js";
 import { DiscordRateLimitError, discordFetch, guildRoute, isSnowflake, jsonError, readFormDataJson, requireBotToken } from "#lib/guild-access.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withTransaction } from "#db/database.ts";
-import { deleteEmbedSendings, embedsQueries } from "#db/queries.ts";
+import { deleteEmbedSendings, embedsQueries } from "#db/statements.ts";
 import { stmt } from "#db/statements.ts";
 import { safeJson, stableJson } from "#lib/json.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
@@ -14,6 +14,7 @@ import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { deleteDiscordMessage } from "#lib/discord-api.ts";
 
 type RequestData = { id?: number; saveOnly?: boolean; updateMessage?: boolean; name: string; channelId?: string; mode?: "embed" | "text"; payload: EmbedContent };
 
@@ -24,13 +25,6 @@ function draftImageNames(payloadJson:string,guildId:string) {
 
 async function cleanupUnusedDraftImages(guildId:string) {
   await cleanupUnusedUploads(embedUploadsDir(guildId), embedsQueries.payloads.all(guildId), row => draftImageNames(row.payload_json, guildId), 60 * 60_000);
-}
-
-async function deleteDiscordMessage(channelId: string, messageId: string): Promise<boolean> {
-  try {
-    const response = await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" });
-    return response.ok || response.status === 404;
-  } catch { return false; }
 }
 
 function payloadDisplay(payloadJson: string): Record<string, unknown> {

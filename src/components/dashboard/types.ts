@@ -18,7 +18,7 @@ export type {
   StatsGet,
 } from "../../contracts/dashboard.ts";
 export type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "../../contracts/embeds.ts";
-export type { RoleMode, RolePanelRowDto, RoleStyle } from "../../contracts/roles.ts";
+export type { RolePanelRowDto } from "../../contracts/roles.ts";
 
 export type PanelNotify = (message: string, tone?: "ok" | "warn") => void;
 export type PanelFail = (message: string) => void;

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { logger } from "../logger.ts";
 import { count, time } from "../perf.ts";
 import { createLimiter } from "../cache.ts";
+import { memoProbe } from "../probe.ts";
 import { backendOptions, resolveAudioMedia, resolveMedia, type BackendFailure } from "./backend.ts";
 import { MAX_DURATION_SECONDS, MAX_PLAYLIST, type Track } from "./types.ts";
 import type { ResolveResult, VideoResult } from "ytrust";
@@ -68,20 +69,6 @@ async function probeBinary(command: string, args: string[], capture: boolean, ve
   let stdout = "";
   if (capture) proc.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
   try { return verdict((await once(proc, "close"))[0] as number | null, stdout); } catch { return false; }
-}
-
-const PROBE_RETRY_MS = 60_000;
-function memoProbe(probe: () => Promise<boolean>): () => Promise<boolean> {
-  let cached: Promise<boolean> | null = null;
-  let retryAt = 0;
-  return () => {
-    if (cached) return cached;
-    if (Date.now() < retryAt) return Promise.resolve(false);
-    const pending = probe();
-    cached = pending;
-    void pending.then(ok => { if (!ok) { cached = null; retryAt = Date.now() + PROBE_RETRY_MS; } }, () => { cached = null; retryAt = Date.now() + PROBE_RETRY_MS; });
-    return pending;
-  };
 }
 
 export const probeFfmpeg = memoProbe(() => probeBinary(FFMPEG, ["-version"], false, code => code === 0));

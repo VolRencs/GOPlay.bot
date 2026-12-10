@@ -4,6 +4,7 @@ import { forgetGuildMessages } from "../db/message-cache.ts";
 import { clearWarns } from "./warns.ts";
 import { deleteEventsByGuild } from "./events/store.ts";
 import { invalidateMusicSettings } from "./music-settings.ts";
+import { DAY_MS } from "./constants.ts";
 import type { CleanupTarget } from "./labels.ts";
 
 const statsDeletes = [stmt.cleanupStatsMetrics, stmt.cleanupStatsChannelStats, stmt.cleanupStatsUserStats, stmt.cleanupStatsHourlyMessages];
@@ -64,5 +65,5 @@ export function wipeGuildData(guildId: string) {
 }
 
 export function pruneOldEvents(): void {
-  stmt.eventsPrune.run(Date.now() - 90 * 86_400_000);
+  stmt.eventsPrune.run(Date.now() - 90 * DAY_MS);
 }

@@ -43,7 +43,12 @@ test("buildWelcomeSvg: использует те же координаты, чт
     subtitle: "Добро пожаловать",
     config,
   });
-  assert.match(svg, /<ellipse cx="450" cy="175" rx="82" ry="82"\/>/);
-  assert.match(svg, /<text x="450" y="315"[^>]*font-size="38"/);
-  assert.match(svg, /<text x="450" y="360"[^>]*font-size="22"/);
+  const ellipse = svg.match(/<ellipse\b[^>]*>/)?.[0] ?? "";
+  assert.match(ellipse, /cx="450"/);
+  assert.match(ellipse, /cy="175"/);
+  assert.match(ellipse, /rx="82"/);
+  assert.match(ellipse, /ry="82"/);
+  const texts = [...svg.matchAll(/<text\b[^>]*>/g)].map(match => match[0]);
+  assert.ok(texts.some(text => /x="450"/.test(text) && /y="315"/.test(text) && /font-size="38"/.test(text)));
+  assert.ok(texts.some(text => /x="450"/.test(text) && /y="360"/.test(text) && /font-size="22"/.test(text)));
 });
