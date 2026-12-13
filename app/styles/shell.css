@@ -120,7 +120,7 @@
 .event-grid,
 .chart-card {
   display: grid;
-  gap: 1rem;
+  gap: var(--gap-stack);
 }
 
 .settings-shell {
@@ -146,7 +146,7 @@
   width: 100%;
   max-width: var(--container);
   margin-inline: auto;
-  padding: 1.25rem clamp(1.15rem, 3vw, 2.75rem) 2.5rem;
+  padding: var(--space-5) clamp(var(--space-4), 3vw, var(--space-7)) var(--space-7);
 }
 
 .nav-item {

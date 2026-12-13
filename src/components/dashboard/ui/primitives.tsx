@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { COLOR_PRESETS, type Channel } from "../types.ts";
@@ -91,6 +91,55 @@ export function ToggleRow({ label, checked, onChange, disabled = false, classNam
     <label className={className ? `toggle-row ${className}` : "toggle-row"}>
       <span className="toggle-row-text"><span>{label}</span></span>
       <span className="switch"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)}/><span/></span>
+    </label>
+  );
+}
+
+export function ToggleList({ children, label }: { children: ReactNode; label?: string }) {
+  return <div className="toggle-list" role="group" aria-label={label}>{children}</div>;
+}
+
+export function SettingsColumns({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return <div className="settings-columns">
+    <div className="settings-column">{left}</div>
+    <div className="settings-column">{right}</div>
+  </div>;
+}
+
+export function RangeField({ label, value, min, max, step = 1, onChange, formatValue, hint, minLabel, maxLabel, disabled = false, className }: {
+  label: ReactNode;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+  formatValue?: (value: number) => string;
+  hint?: string;
+  minLabel?: string;
+  maxLabel?: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const percent = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <label className={className ? `range-field ${className}` : "range-field"}>
+      <div className="range-head">
+        <span className="field-label">{label}</span>
+        <output className="range-value">{formatValue ? formatValue(value) : String(value)}</output>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        aria-label={typeof label === "string" ? label : undefined}
+        style={{ "--range-fill": `${Math.min(100, Math.max(0, percent))}%` } as CSSProperties}
+        onChange={event => onChange(Number(event.currentTarget.value))}
+      />
+      {(minLabel !== undefined || maxLabel !== undefined) && <div className="range-scale"><span>{minLabel ?? min}</span><span>{maxLabel ?? max}</span></div>}
+      {hint && <span className="hint">{hint}</span>}
     </label>
   );
 }

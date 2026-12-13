@@ -1,6 +1,6 @@
 "use client";
 
-import { Select, ToggleRow, settingsGate } from "./ui.tsx";
+import { CardHeader, Select, ToggleRow, settingsGate } from "./ui.tsx";
 import type { AutoroleDto } from "#contracts/roles.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -20,7 +20,7 @@ export function AutoroleSettings() {
   const roles = resources?.roles ?? [];
   return (
     <section className="card settings-card">
-      <span className="field-label">Автороль при входе</span>
+      <CardHeader title="Автороль при входе" muted="Роль, которая выдаётся новым участникам автоматически."/>
       <ToggleRow label="Выдавать роль при входе" checked={value.enabled} onChange={enabled => setValue({ ...value, enabled })} disabled={saving}/>
       {value.enabled && (
         <label>

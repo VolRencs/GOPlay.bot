@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
 import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
-import { CardHeader, CheckList, NumberField, Select, channelOptions, confirmAction, settingsGate } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, RangeField, Select, SettingsColumns, StatusPill, channelOptions, confirmAction, settingsGate } from "./ui.tsx";
 import { formatNumber } from "../../lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -14,11 +14,15 @@ const notifyOptions: { value: NotifyMode; label: string }[] = [
   { value: "off", label: "Не уведомлять" },
 ];
 
+const curveLevels = [1, 2, 3, 5, 10] as const;
+
 function nextRewardLevel(rewards: LevelRewardDto[]): number | null {
   const used = new Set(rewards.map(reward => reward.level));
   for (let level = 1; level <= MAX_LEVEL; level++) if (!used.has(level)) return level;
   return null;
 }
+
+const sortRewards = (rewards: LevelRewardDto[]): LevelRewardDto[] => rewards.toSorted((a, b) => a.level - b.level);
 
 export function LevelsPanel() {
   const { resources } = useDashboard();
@@ -37,44 +41,87 @@ export function LevelsPanel() {
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const value = levels.settings;
-  const rewards = levels.rewards;
+  const rewards = sortRewards(levels.rewards);
   const onChange = (settings: LevelSettingsDto) => setValue({ ...levels, settings });
-  const onRewardsChange = (rewards: LevelRewardDto[]) => setValue({ ...levels, rewards });
+  const onRewardsChange = (next: LevelRewardDto[]) => setValue({ ...levels, rewards: sortRewards(next) });
   const set = (change: Partial<LevelSettingsDto>) => onChange({ ...value, ...change });
   const needsChannel = value.notifyMode === "channel";
   const addLevel = nextRewardLevel(rewards);
-  const preview = value.growthPercent === 0
-    ? `У всех уровней одинаковый порог — ${formatNumber(value.baseXp)} XP.`
-    : [1, 2, 3, 4].map(level => `Ур. ${level} — ${formatNumber(xpForLevel(level, value.baseXp, value.growthPercent))} XP`).join(" · ");
+  const curve = curveLevels.map(level => {
+    const total = xpForLevel(level, value.baseXp, value.growthPercent);
+    const previous = xpForLevel(level - 1, value.baseXp, value.growthPercent);
+    return { level, total, step: total - previous };
+  });
+
+  const setRewardLevel = (reward: LevelRewardDto, input: string) => {
+    const level = Math.max(1, Math.min(MAX_LEVEL, Math.trunc(Number(input) || 1)));
+    if (level !== reward.level && rewards.some(entry => entry.level === level)) return;
+    onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, level } : entry));
+  };
+
   return (
     <section className="panel-stack">
-      <article className={value.enabled ? "card settings-card level-card" : "card settings-card level-card is-off"}>
-        <CardHeader title="Настройки"
+      <article className={value.enabled ? "card settings-card level-hero" : "card settings-card level-hero is-off"}>
+        <CardHeader
+          title="Система уровней"
+          note={<StatusPill tone={value.enabled ? "pill-ok" : ""}>{value.enabled ? "Включена" : "Выключена"}</StatusPill>}
           action={<label className="switch">
             <input type="checkbox" aria-label="Включить систему уровней" checked={value.enabled} onChange={e => set({ enabled: e.target.checked })}/>
             <span/>
           </label>}/>
-        <div className="level-sections">
-          <section className="level-section">
-            <span className="field-label">Опыт за активность</span>
-            <div className="level-fields">
-              <NumberField label="XP за сообщение" hint="(0 — выкл)" value={value.xpPerMessage} min={levelRangesDto.xpPerMessage.min} max={levelRangesDto.xpPerMessage.max} onChange={xpPerMessage => set({ xpPerMessage })}/>
-              <NumberField label="Пауза, сек" hint="(0 — без паузы)" value={value.messageCooldownSeconds} min={levelRangesDto.messageCooldownSeconds.min} max={levelRangesDto.messageCooldownSeconds.max} onChange={messageCooldownSeconds => set({ messageCooldownSeconds })}/>
-              <NumberField label="Мин. длина, символов" value={value.minMessageLength} min={levelRangesDto.minMessageLength.min} max={levelRangesDto.minMessageLength.max} onChange={minMessageLength => set({ minMessageLength })}/>
-              <NumberField label="XP за минуту в голосе" hint="(0 — выкл)" value={value.xpPerVoiceMinute} min={levelRangesDto.xpPerVoiceMinute.min} max={levelRangesDto.xpPerVoiceMinute.max} onChange={xpPerVoiceMinute => set({ xpPerVoiceMinute })}/>
+        <div className="level-metrics">
+          <div className="level-metric"><span>За сообщение</span><strong>{value.xpPerMessage ? `+${formatNumber(value.xpPerMessage)} XP` : "Выкл"}</strong></div>
+          <div className="level-metric"><span>За голос</span><strong>{value.xpPerVoiceMinute ? `+${formatNumber(value.xpPerVoiceMinute)} XP/мин` : "Выкл"}</strong></div>
+          <div className="level-metric"><span>Порог 1 уровня</span><strong>{formatNumber(value.baseXp)} XP</strong></div>
+          <div className="level-metric"><span>Награды</span><strong>{rewards.length}</strong></div>
+        </div>
+        {!value.enabled && <p className="level-note">Опыт не начисляется, пока система выключена. Настройки можно подготовить заранее.</p>}
+      </article>
+
+      <SettingsColumns
+        left={<>
+          <article className="card settings-card">
+            <CardHeader title="Сообщения" muted="Опыт за активность в текстовых каналах."/>
+            <div className="settings-field-grid">
+              <NumberField label="XP за сообщение" hint="(0 — выключить)" value={value.xpPerMessage} min={levelRangesDto.xpPerMessage.min} max={levelRangesDto.xpPerMessage.max} onChange={xpPerMessage => set({ xpPerMessage })}/>
+              <NumberField label="Минимальная длина" hint="(символов)" value={value.minMessageLength} min={levelRangesDto.minMessageLength.min} max={levelRangesDto.minMessageLength.max} onChange={minMessageLength => set({ minMessageLength })}/>
+              <NumberField label="Пауза между сообщениями" hint="(секунды)" value={value.messageCooldownSeconds} min={levelRangesDto.messageCooldownSeconds.min} max={levelRangesDto.messageCooldownSeconds.max} onChange={messageCooldownSeconds => set({ messageCooldownSeconds })}/>
             </div>
-          </section>
-          <section className="level-section">
-            <span className="field-label">Уровни</span>
-            <div className="level-fields">
+          </article>
+
+          <article className="card settings-card">
+            <CardHeader title="Порог уровней" muted="Сколько XP нужно для каждого уровня."/>
+            <div className="settings-field-grid">
               <NumberField label="XP для 1 уровня" value={value.baseXp} min={levelRangesDto.baseXp.min} max={levelRangesDto.baseXp.max} onChange={baseXp => set({ baseXp })}/>
-              <NumberField label="Рост порога, %" hint="(0 — одинаковый)" value={value.growthPercent} min={levelRangesDto.growthPercent.min} max={levelRangesDto.growthPercent.max} onChange={growthPercent => set({ growthPercent })}/>
+              <RangeField label="Рост порога" value={value.growthPercent} min={levelRangesDto.growthPercent.min} max={levelRangesDto.growthPercent.max}
+                formatValue={growth => `${growth}%`} minLabel="0% — одинаково" maxLabel="100%"
+                onChange={growthPercent => set({ growthPercent })}/>
             </div>
-            <p className="hint level-preview">{preview}</p>
-          </section>
-          <section className="level-section level-wide">
-            <span className="field-label">Уведомления о новом уровне</span>
-            <div className="level-fields">
+            <div className="level-curve" role="table" aria-label="Пороги уровней">
+              <div className="level-curve-head" role="row"><span role="columnheader">Уровень</span><span role="columnheader">Всего XP</span><span role="columnheader">Прирост</span></div>
+              {curve.map(row => (
+                <div className="level-curve-row" role="row" key={row.level}>
+                  <span className="level-curve-level" role="cell">{row.level}</span>
+                  <span role="cell">{formatNumber(row.total)} XP</span>
+                  <span className="muted" role="cell">+{formatNumber(row.step)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="hint">«Всего XP» — суммарный опыт для уровня, «Прирост» — сколько нужно на сам уровень.</p>
+          </article>
+        </>}
+        right={<>
+          <article className="card settings-card">
+            <CardHeader title="Голос" muted="Опыт за время в голосовых каналах."/>
+            <div className="settings-field-grid">
+              <NumberField label="XP за минуту" hint="(0 — выключить)" value={value.xpPerVoiceMinute} min={levelRangesDto.xpPerVoiceMinute.min} max={levelRangesDto.xpPerVoiceMinute.max} onChange={xpPerVoiceMinute => set({ xpPerVoiceMinute })}/>
+            </div>
+            <p className="hint">Опыт начисляется, если в канале есть ещё хотя бы один участник. AFK-каналы, mute и deaf не учитываются.</p>
+          </article>
+
+          <article className="card settings-card">
+            <CardHeader title="Уведомления" muted="Сообщение о новом уровне."/>
+            <div className="settings-field-grid">
               <label>
                 Куда отправлять
                 <Select value={value.notifyMode} onChange={mode => set({ notifyMode: mode as NotifyMode })} ariaLabel="Куда отправлять уведомления об уровне"
@@ -88,45 +135,56 @@ export function LevelsPanel() {
                 </label>
               )}
             </div>
-          </section>
-          <section className="level-section level-wide">
-            <span className="field-label">Где опыт не начисляется</span>
-            <div className="level-exclusions">
+            {value.enabled && needsChannel && !value.notifyChannelId && <p className="hint level-warning">Выберите канал — без него настройки не сохранятся.</p>}
+            <p className="hint">Пользователь получает поздравление с новым уровнем выбранным способом.</p>
+          </article>
+
+          <article className="card settings-card">
+            <CardHeader title="Где опыт не начисляется" muted="Исключения для сообщений и голоса."/>
+            <div className="settings-field-grid">
               <div>
-                <span className="muted">Каналы</span>
+                <span className="field-label">Каналы</span>
                 <CheckList items={channels} selected={value.ignoredChannelIds} channel label="Каналы" onChange={ignoredChannelIds => set({ ignoredChannelIds })}/>
                 <p className="hint">Если ничего не выбрано, опыт начисляется во всех каналах.</p>
               </div>
               <div>
-                <span className="muted">Роли</span>
+                <span className="field-label">Роли</span>
                 <CheckList items={roles} selected={value.ignoredRoleIds} label="Роли" onChange={ignoredRoleIds => set({ ignoredRoleIds })}/>
                 <p className="hint">Если ничего не выбрано, опыт получают все участники.</p>
               </div>
             </div>
-          </section>
-          <section className="level-section level-wide">
-            <span className="field-label">Роли за уровни</span>
-            <p className="hint">Одна роль на уровень: при получении следующей прежняя снимается.</p>
-            {rewards.length > 0 && (
-              <div className="reward-rows">
-                {rewards.map((reward, index) => (
-                  <div className="reward-row" key={index}>
-                    <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" value={reward.level}
-                      onChange={e => { const level = Math.max(1, Math.min(MAX_LEVEL, Number(e.target.value) || 1)); if (rewards.some((entry, n) => n !== index && entry.level === level)) return; onRewardsChange(rewards.with(index, { ...reward, level })); }}/>
-                    <Select value={reward.roleId} placeholder="Выберите роль" ariaLabel={`Роль за ${reward.level} уровень`}
-                      onChange={roleId => onRewardsChange(rewards.with(index, { ...reward, roleId }))}
-                      options={roles.map(role => ({ value: role.id, label: role.name }))}/>
-                    <button type="button" className="btn danger small icon-only" onClick={() => void confirmAction("Удалить награду за этот уровень?", "Удалить", "danger").then(ok => ok && onRewardsChange(rewards.filter((_, n) => n !== index)))} aria-label={`Удалить награду за уровень ${reward.level}`}><Trash2 size={14}/></button>
-                  </div>
-                ))}
+          </article>
+        </>}
+      />
+
+      <article className="card settings-card">
+        <CardHeader title="Роли за уровни" muted="Награда выдаётся только при точном достижении уровня; следующая заменяет предыдущую."/>
+        {rewards.length > 0 ? (
+          <div className="reward-rows">
+            {rewards.map(reward => (
+              <div className="reward-row" key={reward.level}>
+                <label className="reward-level">Уровень
+                  <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" value={reward.level}
+                    onChange={e => setRewardLevel(reward, e.currentTarget.value)}/>
+                </label>
+                <label className="reward-role">Роль
+                  <Select value={reward.roleId} placeholder="Выберите роль" ariaLabel={`Роль за ${reward.level} уровень`}
+                    onChange={roleId => onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, roleId } : entry))}
+                    options={roles.map(role => ({ value: role.id, label: role.name }))}/>
+                </label>
+                <div className="reward-remove">
+                  <button type="button" className="btn danger small icon-only" onClick={() => void confirmAction("Удалить награду за этот уровень?", "Удалить", "danger").then(ok => ok && onRewardsChange(rewards.filter(entry => entry !== reward)))} aria-label={`Удалить награду за уровень ${reward.level}`}><Trash2 size={14}/></button>
+                </div>
               </div>
-            )}
-            {rewards.length < MAX_REWARDS && addLevel !== null && (
-              <button type="button" className="btn secondary" disabled={!roles.length}
-                onClick={() => onRewardsChange([...rewards, { level: addLevel, roleId: roles[0]?.id ?? "" }])}>Добавить награду</button>
-            )}
-            {!roles.length && <p className="hint">Нет ролей, которые бот может выдавать: поднимите его роль выше нужных в Discord.</p>}
-          </section>
+            ))}
+          </div>
+        ) : <p className="hint">Награды не настроены. Добавьте роль, которую бот будет выдавать за достижение уровня.</p>}
+        <div className="row-actions">
+          {rewards.length < MAX_REWARDS && addLevel !== null && (
+            <button type="button" className="btn secondary" disabled={!roles.length}
+              onClick={() => onRewardsChange([...rewards, { level: addLevel, roleId: roles[0]?.id ?? "" }])}>Добавить награду</button>
+          )}
+          {!roles.length && <p className="hint">Нет ролей, которые бот может выдавать: поднимите его роль выше нужных в Discord.</p>}
         </div>
       </article>
     </section>

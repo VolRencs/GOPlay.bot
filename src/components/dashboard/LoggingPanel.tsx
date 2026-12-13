@@ -5,7 +5,7 @@ import { LOG_DEFS, LOG_GROUPS, logGroupEvents, type LogGroupKey, type LogType } 
 import { loggingDefaults, fromDto, type LoggingDto } from "#contracts/logging.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
-import { Select, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
+import { CardHeader, Select, ToggleList, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
 
 export function LoggingSettings() {
   const { resources } = useDashboard();
@@ -37,6 +37,7 @@ export function LoggingSettings() {
   return (
     <section className="panel-stack">
       <article className="card settings-card">
+        <CardHeader title="Канал журнала" muted="Сюда бот отправляет выбранные события."/>
         <label>
           Канал
           <Select value={value.channelId ?? ""} onChange={channelId => setValue({ ...value, channelId: channelId || null })} ariaLabel="Канал журнала" options={channelOptions(channels, "Не выбран")}/>
@@ -69,11 +70,11 @@ export function LoggingSettings() {
               <span/>
             </label>
           </div>
-          <div className="log-group">
+          <ToggleList label={group.title.ru}>
             {groupEvents.map(type => (
               <ToggleRow key={type} label={LOG_DEFS[type].title.ru} checked={categories[type]} onChange={checked => setCategory(type, checked)}/>
             ))}
-          </div>
+          </ToggleList>
         </article>
       </Workbench>
     </section>

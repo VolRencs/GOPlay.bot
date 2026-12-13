@@ -10,7 +10,7 @@ import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { trackSave, useApiLoad, useConfigDraft } from "./hooks.ts";
 import type { Channel } from "./types.ts";
-import { CardHeader, CheckList, NumberField, Select, StatusPill, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, Select, StatusPill, ToggleList, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
@@ -80,20 +80,19 @@ function Field({ spec, value, channels, onChange }: { spec: FieldSpec; value: un
   if (spec.type === "presetList") {
     const selected = Array.isArray(value) ? value as string[] : spec.default;
     return (
-      <div className="choice-field field-wide">
+      <div className="field-wide">
         <span className="field-label">{spec.label.ru}</span>
-        {PRESETS.map(preset => (
-          <label className="check-row" key={preset}>
-            <input type="checkbox" checked={selected.includes(preset)} onChange={event => onChange(event.currentTarget.checked ? [...selected, preset] : selected.filter(item => item !== preset))}/>
-            {PRESET_LABELS[preset].ru}
-          </label>
-        ))}
+        <ToggleList label={spec.label.ru}>
+          {PRESETS.map(preset => (
+            <ToggleRow key={preset} label={PRESET_LABELS[preset].ru} checked={selected.includes(preset)} onChange={checked => onChange(checked ? [...selected, preset] : selected.filter(item => item !== preset))}/>
+          ))}
+        </ToggleList>
       </div>
     );
   }
   if (spec.type === "channelList") {
     return (
-      <div className="choice-field field-wide">
+      <div className="field-wide">
         <span className="field-label">{spec.label.ru}</span>
         <CheckList items={channels} selected={Array.isArray(value) ? value as string[] : spec.default} channel onChange={onChange} label={spec.label.ru}/>
       </div>
@@ -262,29 +261,24 @@ export function AutomodTab() {
         <CardHeader
           title="Автомодерация"
           note={`${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}`}/>
-        <details className="settings-details">
-          <summary>Исключения и служебные каналы</summary>
-          <div className="automod-global-grid">
-            <div>
-              <span className="field-label">Роли-исключения</span>
-              <CheckList items={roles} selected={settings.exemptRoleIds} onChange={value => setSettings({ ...settings, exemptRoleIds: value })} label="Роли-исключения"/>
-            </div>
-            <div>
-              <span className="field-label">Каналы-исключения</span>
-              <CheckList items={channels} selected={settings.exemptChannelIds} onChange={value => setSettings({ ...settings, exemptChannelIds: value })} channel label="Каналы-исключения"/>
-            </div>
+        <div className="settings-field-grid">
+          <div>
+            <span className="field-label">Роли-исключения</span>
+            <CheckList items={roles} selected={settings.exemptRoleIds} onChange={value => setSettings({ ...settings, exemptRoleIds: value })} label="Роли-исключения"/>
           </div>
-          <div className="automod-global-grid">
-            <label>
-              Trap-канал
-              <Select value={settings.trapChannelId ?? ""} onChange={value => setSettings({ ...settings, trapChannelId: value || null })} ariaLabel="Trap-канал" options={channelOptions(channels, "Не выбран")}/>
-            </label>
-            <label>
-              Канал уведомлений AutoMod
-              <Select value={settings.alertChannelId ?? ""} onChange={value => setSettings({ ...settings, alertChannelId: value || null })} ariaLabel="Канал уведомлений AutoMod" options={channelOptions(channels, "Не выбран")}/>
-            </label>
+          <div>
+            <span className="field-label">Каналы-исключения</span>
+            <CheckList items={channels} selected={settings.exemptChannelIds} onChange={value => setSettings({ ...settings, exemptChannelIds: value })} channel label="Каналы-исключения"/>
           </div>
-        </details>
+          <label>
+            Trap-канал
+            <Select value={settings.trapChannelId ?? ""} onChange={value => setSettings({ ...settings, trapChannelId: value || null })} ariaLabel="Trap-канал" options={channelOptions(channels, "Не выбран")}/>
+          </label>
+          <label>
+            Канал уведомлений AutoMod
+            <Select value={settings.alertChannelId ?? ""} onChange={value => setSettings({ ...settings, alertChannelId: value || null })} ariaLabel="Канал уведомлений AutoMod" options={channelOptions(channels, "Не выбран")}/>
+          </label>
+        </div>
       </article>
 
       <Workbench list={<>

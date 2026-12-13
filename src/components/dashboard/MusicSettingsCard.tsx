@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckList, NumberField, Select, ToggleRow, channelOptions, settingsGate } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, Select, SettingsColumns, ToggleRow, channelOptions, settingsGate } from "./ui.tsx";
 import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
 import { MAX_MUSIC_LEAVE_SECONDS } from "#lib/constants.ts";
 import { useDashboard } from "./DashboardContext.tsx";
@@ -32,13 +32,10 @@ export function MusicSettingsCard() {
   const roles = resources?.roles ?? [];
   return (
     <section className="panel-stack">
-      <article className="card settings-card">
-        <div className="music-settings-grid">
-          <section className="music-section">
-            <div>
-              <span className="field-label">Команда /play</span>
-              <p className="hint">Если канал не выбран, команда доступна в любом текстовом канале.</p>
-            </div>
+      <SettingsColumns
+        left={<>
+          <article className="card settings-card">
+            <CardHeader title="Команда /play" muted="Если канал не выбран, команда доступна в любом текстовом канале."/>
             <label>
               Канал для команды
               <Select value={value.commandChannelId ?? ""} ariaLabel="Канал для команды /play"
@@ -51,22 +48,17 @@ export function MusicSettingsCard() {
                 onChange={ids => setValue({ ...value, allowedRoleIds: ids })}/>
               <p className="hint">Пусто — команда доступна всем участникам.</p>
             </div>
-          </section>
+          </article>
 
-          <section className="music-section">
-            <div>
-              <span className="field-label">Голосовые каналы</span>
-              <p className="hint">Пусто — бот может подключаться к любому голосовому каналу.</p>
-            </div>
+          <article className="card settings-card">
+            <CardHeader title="Голосовые каналы" muted="Пусто — бот может подключаться к любому голосовому каналу."/>
             <CheckList items={voiceChannels} selected={value.voiceChannelIds} channel label="Голосовые каналы"
               onChange={ids => setValue({ ...value, voiceChannelIds: ids })}/>
-          </section>
-
-          <section className="music-section music-section-wide">
-            <div>
-              <span className="field-label">Плейлисты и миксы</span>
-              <p className="hint">Если выключено, из плейлиста будет добавлен только первый трек.</p>
-            </div>
+          </article>
+        </>}
+        right={<>
+          <article className="card settings-card">
+            <CardHeader title="Плейлисты и миксы" muted="Если выключено, из плейлиста будет добавлен только первый трек."/>
             <ToggleRow label="Разрешать добавление плейлистов" checked={value.playlistsEnabled} onChange={playlistsEnabled => setValue({ ...value, playlistsEnabled })}/>
             {value.playlistsEnabled && (
               <div>
@@ -76,13 +68,10 @@ export function MusicSettingsCard() {
                 <p className="hint">Пусто — все, у кого есть доступ к /play. Администраторы могут всегда.</p>
               </div>
             )}
-          </section>
+          </article>
 
-          <section className="music-section music-section-wide">
-            <div>
-              <span className="field-label">Автовыход при бездействии</span>
-              <p className="hint">Бездействие: в канале нет слушателей, играет тишина или плеер на паузе.</p>
-            </div>
+          <article className="card settings-card">
+            <CardHeader title="Автовыход при бездействии" muted="Нет слушателей, играет тишина или плеер на паузе."/>
             <div className="music-leave-row">
               <NumberField label="Секунд" hint={`(0 — выкл; 30–${MAX_MUSIC_LEAVE_SECONDS})`} min={0} max={MAX_MUSIC_LEAVE_SECONDS}
                 value={value.leaveAfterSeconds}
@@ -98,9 +87,9 @@ export function MusicSettingsCard() {
                 ))}
               </div>
             </div>
-          </section>
-        </div>
-      </article>
+          </article>
+        </>}
+      />
     </section>
   );
 }

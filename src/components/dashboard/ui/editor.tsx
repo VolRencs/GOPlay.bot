@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from "react";
 import { ArrowDown, ArrowRight, Image, User } from "lucide-react";
 import { EMBED_LIMITS } from "#contracts/embeds.ts";
 import type { EmbedField } from "../types.ts";
-import { ColorRow } from "./primitives.tsx";
+import { ColorRow, ToggleRow } from "./primitives.tsx";
 
 type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
 
@@ -106,7 +106,7 @@ type EmbedComposerProps = {
 export function EmbedComposer({ color, onColorChange, value, onChange, image, thumbnail, author, timestamp }: EmbedComposerProps) {
   return <div className="embed-form" style={{ borderLeftColor: color }}>
     <ColorRow color={color} onChange={onColorChange}/>
-    {timestamp && <label className="check-row"><input type="checkbox" checked={timestamp.checked} onChange={event => timestamp.onChange(event.target.checked)}/> Показывать дату события в сообщении (Discord @time)</label>}
+    {timestamp && <ToggleRow label="Показывать дату события в сообщении (Discord @time)" checked={timestamp.checked} onChange={timestamp.onChange}/>}
     {author && <div className="embed-author-row">
       <input value={author.name} maxLength={EMBED_LIMITS.authorName} placeholder="Имя автора" onChange={event => author.onChange({ name: event.target.value })}/>
       {author.name && (

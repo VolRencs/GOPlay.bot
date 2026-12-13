@@ -267,7 +267,7 @@ export function EmbedsPanel() {
             </div>
           </div>
           <WorkbenchEditorBody>
-              <div className="compact-form-grid field-wide">
+              <div className="settings-field-grid field-wide">
                 <label>Название<input value={form.name} maxLength={100} onChange={e => setForm({ name: e.target.value })}/></label>
                 <label>Тип
                   <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения"

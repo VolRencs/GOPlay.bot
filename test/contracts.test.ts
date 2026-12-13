@@ -59,9 +59,11 @@ test("role, appeal, audit and temp DTOs expose camelCase", () => {
   const role = toRole({ id: 1, channel_id: "2", message_id: "3", title: "T", style: "buttons", role_limit: 2, role_mode: "toggle", notify_enabled: 1, notify_template: null, role_id: "4", label: "L", emoji: null, button_color: "primary" });
   assert.equal(role.notifyEnabled, true);
   assert.equal(role.channelId, "2");
-  const appeal = toAppeal({ id: 1, number: 2, guild_id: "3", user_id: "4", punishment_id: 5, type: "warn", reason: "r", moderator_comment: null, status: "pending", created_at: 6, updated_at: 7, reviewed_by: null, reviewed_at: null, punishment_reason: "p", punishment_created_at: 8 });
+  const appeal = toAppeal({ id: 1, number: 2, guild_id: "3", user_id: "4", punishment_id: 5, type: "warn", reason: "r", moderator_comment: null, status: "pending", created_at: 6, updated_at: 7, reviewed_by: "9", reviewed_at: 10, punishment_reason: "p", punishment_created_at: 8 }, new Map([["4", "Участник"], ["9", "Модератор"]]));
   assert.equal(appeal.punishmentReason, "p");
   assert.equal(appeal.createdAt, 6);
+  assert.equal(appeal.userName, "Участник");
+  assert.equal(appeal.reviewerName, "Модератор");
   const audit = toAudit({ id: 1, user_name: "U", actor_account_id: null, section: "S", summary: "M", created_at: 9 });
   assert.equal(audit.userName, "U");
   assert.equal(audit.createdAt, 9);

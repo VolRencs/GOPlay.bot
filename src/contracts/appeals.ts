@@ -42,6 +42,7 @@ export type AppealDto = {
   number: number;
   guildId: string;
   userId: string;
+  userName: string | null;
   punishmentId: number;
   type: string;
   reason: string;
@@ -50,6 +51,7 @@ export type AppealDto = {
   createdAt: number;
   updatedAt: number;
   reviewedBy: string | null;
+  reviewerName: string | null;
   reviewedAt: number | null;
   punishmentReason: string | null;
   punishmentCreatedAt: number;
@@ -79,12 +81,13 @@ export type AppealSource = AppealFields & {
   punishment_created_at: number;
 };
 
-export function toDto(row: AppealSource): AppealDto {
+export function toDto(row: AppealSource, names?: ReadonlyMap<string, string>): AppealDto {
   return {
     id: row.id,
     number: row.number,
     guildId: row.guild_id,
     userId: row.user_id,
+    userName: names?.get(row.user_id) ?? null,
     punishmentId: row.punishment_id,
     type: row.type,
     reason: row.reason,
@@ -93,6 +96,7 @@ export function toDto(row: AppealSource): AppealDto {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     reviewedBy: row.reviewed_by,
+    reviewerName: row.reviewed_by ? names?.get(row.reviewed_by) ?? null : null,
     reviewedAt: row.reviewed_at,
     punishmentReason: row.punishment_reason,
     punishmentCreatedAt: row.punishment_created_at,

@@ -76,13 +76,20 @@ export function AppealsPanel() {
                   <strong>#{row.number}</strong>
                   <span className={`pill ${meta.tone}`}>{meta.label.ru}</span>
                 </span>
-                <span className="appeal-user">{row.userId}</span>
+                <span className="appeal-user">
+                  {row.userName && <strong title={row.userName}>{row.userName}</strong>}
+                  <small title={row.userId}>{row.userId}</small>
+                </span>
                 <span className="appeal-punishment">{punishmentLabel("ru",row.type)} · {(row.punishmentReason??row.reason).slice(0,60)}</span>
                 <time dateTime={new Date(row.createdAt).toISOString()}>{formatTime(row.createdAt)}</time>
                 <span className="appeal-expand">{expanded===row.id?"▲":"▼"}</span>
               </button>
               {expanded===row.id&&<div className="appeal-detail">
                 <div className="appeal-grid">
+                  <div>
+                    <span className="field-label">Пользователь</span>
+                    <p>{row.userName ? <><strong>{row.userName}</strong> · </> : null}<code>{row.userId}</code></p>
+                  </div>
                   <div>
                     <span className="field-label">Текст пользователя</span>
                     <p>{row.reason}</p>
@@ -93,7 +100,7 @@ export function AppealsPanel() {
                   </div>
                   {row.reviewedBy&&<div>
                     <span className="field-label">Рассмотрел</span>
-                    <p>{row.reviewedBy}{row.reviewedAt?` · ${formatTime(row.reviewedAt)}`:""}</p>
+                    <p>{row.reviewerName ? <><strong>{row.reviewerName}</strong> · </> : null}{row.reviewedBy}{row.reviewedAt?` · ${formatTime(row.reviewedAt)}`:""}</p>
                   </div>}
                   {row.moderatorComment&&<div>
                     <span className="field-label">Комментарий модератора</span>

@@ -11,6 +11,7 @@
 - Акцент: `--violet`, `--accent-2`, `--grad`; градиент — только primary-действие и акценты.
 - Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`.
 - Отступы: `--space-1..8` (4–48 px), базовый ритм 4 px.
+- Семантика отступов: `--pad-card`, `--gap-stack`, `--gap-grid`, `--gap-field`, `--gap-label`.
 - Типографика: `--text-xs..2xl`, `--leading-tight|normal`.
 - Контролы: `--control-sm|md|lg`.
 - Радиусы: `--r-1..4`, `--r-full`.
@@ -49,7 +50,15 @@ app/styles/
 - `ui/overlays.tsx` — `useFloatingPopover` и `placeSelectPopover`;
 - `drafts.ts` — session draft и парсинг полей.
 
-Базовые: `CardHeader`, `SaveButton`, `NumberField`, `ToggleRow`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`.
+Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
+
+Правила контролов:
+
+- Все булевы настройки — только `ToggleRow` внутри `ToggleList` или как одиночная строка.
+- Галочки — только внутри прокручиваемого `CheckList` для выбора каналов и ролей.
+- Все ползунки — только `RangeField`; не использовать сырой `input[type="range"]` в компонентах.
+- Сетки настроек: `SettingsColumns`/`.settings-columns` для двух независимых колонок карточек, `.settings-field-grid` для полей.
+- Новые отступы не задаются вручную: использовать `--pad-card`, `--gap-stack`, `--gap-grid`, `--gap-field`, `--gap-label`.
 
 Правила:
 

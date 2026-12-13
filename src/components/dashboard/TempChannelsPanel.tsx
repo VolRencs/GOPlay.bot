@@ -2,31 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
-import type { Channel } from "./types.ts";
-import { defaultTempConfig, type TempChannelConfigDto, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-import { CheckList, confirmAction, confirmDiscard, NumberField, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchSideHead, settingsGate } from "./ui.tsx";
+import { defaultTempConfig, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
+import { CardHeader, CheckList, confirmAction, confirmDiscard, NumberField, Select, ToggleList, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchSideHead, settingsGate } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
-function TempChannelConfigForm({ categories, value, onChange }: { categories: Channel[]; value: TempChannelConfigDto; onChange: (value: TempChannelConfigDto) => void }) {
-  return (
-    <>
-      <label>Категория создания<Select value={value.categoryId ?? ""} onChange={v => onChange({ ...value, categoryId: v || null })} ariaLabel="Категория создания"
-        options={[{ value: "", label: "Без категории" }, ...categories.map(c => ({ value: c.id, label: c.name }))]}/></label>
-      <label>Шаблон названия<input value={value.nameTemplate} maxLength={100} onChange={e => onChange({ ...value, nameTemplate: e.target.value })}/></label>
-      <p className="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>
-      <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={value.userLimit} onChange={userLimit => onChange({ ...value, userLimit: Math.trunc(userLimit) })}/>
-      <ToggleRow label="Владелец может переименовывать канал" checked={value.canRename} onChange={canRename => onChange({ ...value, canRename })}/>
-      <ToggleRow label="Владелец может управлять доступом и передавать владение" checked={value.canManageAccess} onChange={canManageAccess => onChange({ ...value, canManageAccess })}/>
-      <ToggleRow label="Владелец может закрывать и открывать канал" checked={value.canClose} onChange={canClose => onChange({ ...value, canClose })}/>
-    </>
-  );
-}
-
-const channelPlural = new Intl.PluralRules("ru-RU");
+const plural = new Intl.PluralRules("ru-RU");
 const channelLabel = (count: number) => {
-  const form = channelPlural.select(count);
+  const form = plural.select(count);
   return `${count} ${form === "one" ? "канал" : form === "few" ? "канала" : "каналов"}`;
+};
+const presetLabel = (count: number) => {
+  const form = plural.select(count);
+  return `${count} ${form === "one" ? "шаблон" : form === "few" ? "шаблона" : "шаблонов"}`;
 };
 
 export function TemporaryChannelsSettings() {
@@ -83,6 +71,9 @@ export function TemporaryChannelsSettings() {
 
   return (
     <section className="panel-stack">
+      <article className="card settings-card">
+        <CardHeader title="Шаблоны временных каналов" note={presetLabel(value.presets.length)} muted="Комнаты создаются, когда участник заходит в канал-триггер."/>
+      </article>
       <Workbench list={<>
         <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" disabled={saving} onClick={() => void newPreset()}>Новый</button>}/>
         {value.presets.length ? value.presets.map(preset => {
@@ -105,13 +96,31 @@ export function TemporaryChannelsSettings() {
                 <button type="button" className="btn danger small icon-only" disabled={saving} onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
               </div>
               <WorkbenchEditorBody>
-                  <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>
+                <div className="settings-stack field-wide">
+                  <div className="settings-field-grid">
+                    <label>Название шаблона<input value={editing.name} maxLength={100} onChange={e => update({ name: e.target.value })}/></label>
+                    <label>Категория создания<Select value={editing.config.categoryId ?? ""} onChange={categoryId => update({ config: { ...editing.config, categoryId: categoryId || null } })} ariaLabel="Категория создания"
+                      options={[{ value: "", label: "Без категории" }, ...categories.map(c => ({ value: c.id, label: c.name }))]}/></label>
+                    <label>Шаблон названия<input value={editing.config.nameTemplate} maxLength={100} onChange={e => update({ config: { ...editing.config, nameTemplate: e.target.value } })}/></label>
+                    <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={editing.config.userLimit} onChange={userLimit => update({ config: { ...editing.config, userLimit: Math.trunc(userLimit) } })}/>
+                  </div>
+                  <p className="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>
+
                   <div>
                     <span className="field-label">Голосовые каналы-триггеры</span>
                     <CheckList channel items={voiceChannels} selected={editing.triggerChannelIds} onChange={ids => update({ triggerChannelIds: ids })} label={`Каналы-триггеры шаблона «${editing.name || "без названия"}»`}/>
-                    <span className="hint">Можно выбрать несколько. При входе в любой из них будет создан временный канал.</span>
+                    <p className="hint">Можно выбрать несколько. При входе в любой из них будет создан временный канал.</p>
                   </div>
-                  <TempChannelConfigForm categories={categories} value={editing.config} onChange={config => update({ config })}/>
+
+                  <div>
+                    <span className="field-label">Права владельца</span>
+                    <ToggleList label="Права владельца">
+                      <ToggleRow label="Владелец может переименовывать канал" checked={editing.config.canRename} onChange={canRename => update({ config: { ...editing.config, canRename } })}/>
+                      <ToggleRow label="Владелец может управлять доступом и передавать владение" checked={editing.config.canManageAccess} onChange={canManageAccess => update({ config: { ...editing.config, canManageAccess } })}/>
+                      <ToggleRow label="Владелец может закрывать и открывать канал" checked={editing.config.canClose} onChange={canClose => update({ config: { ...editing.config, canClose } })}/>
+                    </ToggleList>
+                  </div>
+                </div>
               </WorkbenchEditorBody>
             </>
           ) : <p className="muted">Выберите шаблон слева или создайте новый.</p>}

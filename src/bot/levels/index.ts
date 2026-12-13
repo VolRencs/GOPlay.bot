@@ -4,7 +4,7 @@ import { aliveGuildIds, isForeignKeyError, stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
-import { levelFromXp, levelProgress, rewardForLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
+import { levelFromXp, levelProgress, rewardAtLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
 import { invalidateLevelSettings, levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
 import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
 import { levelsTr } from "../../lib/i18n/bot/levels.ts";
@@ -139,7 +139,7 @@ function tickVoice(client: Client): void {
 }
 
 async function applyRewards(guild: Guild, userId: string, level: number, rewards: LevelReward[]): Promise<void> {
-  const target = rewardForLevel(rewards, level);
+  const target = rewardAtLevel(rewards, level);
   if (!target) return;
   const member = await fetchMemberFresh(guild, userId, guild.members.cache.get(userId) ?? null);
   if (!member) return;

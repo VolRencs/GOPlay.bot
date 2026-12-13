@@ -7,7 +7,7 @@ import { userRef } from "#lib/format.ts";
 import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
-import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, SettingsSkeleton, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, SettingsSkeleton, StatusPill, ToggleList, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, useMediaField, usePanelAction } from "./hooks.ts";
@@ -285,7 +285,7 @@ export function EventsPanel() {
             </div>
           </div>
           <WorkbenchEditorBody>
-              <div className="compact-form-grid field-wide">
+              <div className="settings-field-grid field-wide">
                 <label>Канал<Select value={draft.channelId} onChange={channelId => set({ channelId })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
                 <label>Дата и время<input type="datetime-local" value={draft.scheduledAt} onChange={e => set({ scheduledAt: e.target.value })}/></label>
                 <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={MAX_PARTICIPANTS_LIMIT} value={draft.maxParticipants} onChange={maxParticipants => set({ maxParticipants })}/>
@@ -307,8 +307,12 @@ export function EventsPanel() {
                   <NumberField label="Интервал, дней" min={1} max={MAX_RECURRENCE_INTERVAL_DAYS} value={draft.recurrenceInterval} onChange={recurrenceInterval => set({ recurrenceInterval })}/>
                 )}
               </div>
-              <ToggleRow className="field-wide" label="Регистрация открыта" checked={draft.registrationEnabled} onChange={registrationEnabled => set({ registrationEnabled })}/>
-              <ToggleRow className="field-wide" label="Очередь, когда места закончились" checked={draft.waitlistEnabled} onChange={waitlistEnabled => set({ waitlistEnabled })}/>
+              <div className="field-wide">
+                <ToggleList label="Регистрация">
+                  <ToggleRow label="Регистрация открыта" checked={draft.registrationEnabled} onChange={registrationEnabled => set({ registrationEnabled })}/>
+                  <ToggleRow label="Очередь, когда места закончились" checked={draft.waitlistEnabled} onChange={waitlistEnabled => set({ waitlistEnabled })}/>
+                </ToggleList>
+              </div>
               <div className="field-wide"><EmbedComposer
                 color={draft.color}
                 onColorChange={color => set({ color })}

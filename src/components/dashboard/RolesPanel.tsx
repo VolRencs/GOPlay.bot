@@ -6,7 +6,7 @@ import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type Embed
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, SettingsSkeleton, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, RangeField, SaveButton, SectionError, Select, SettingsSkeleton, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, usePanelAction } from "./hooks.ts";
@@ -206,7 +206,11 @@ export function RoleSettings() {
                 </div>
                 <button type="button" className="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onClick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
               </div>
-              <label>Лимит ролей: {limit || "без лимита"}<input type="range" min="0" max={SELECT_OPTION_LIMIT} value={limit} onChange={e => set({ limit: Number(e.target.value) })} aria-label="Лимит ролей"/></label>
+              <RangeField className="field-wide" label="Лимит ролей" value={limit} min={0} max={SELECT_OPTION_LIMIT}
+                formatValue={value => value ? `${value}` : "Без лимита"}
+                minLabel="0" maxLabel={String(SELECT_OPTION_LIMIT)}
+                hint="Сколько ролей участник может выбрать в этой панели одновременно."
+                onChange={value => set({ limit: value })}/>
               <label>Режим<Select
                 value={mode}
                 onChange={mode => set({ mode })}

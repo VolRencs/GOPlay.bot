@@ -4,7 +4,7 @@ import { Suspense, use, useEffect, useRef, useState, useTransition } from "react
 import { Bot } from "lucide-react";
 import { Brand } from "#components/brand.tsx";
 import { PageHeader } from "#components/page-header.tsx";
-import { ConfirmHost, SectionError, SettingsSkeleton, confirmDiscard } from "#components/dashboard/ui.tsx";
+import { ConfirmHost, SectionError, SettingsSkeleton } from "#components/dashboard/ui.tsx";
 import { DashboardProvider, useDashboard } from "#components/dashboard/DashboardContext.tsx";
 import { TAB_DEFS, TAB_GROUPS, isTabKey, type TabKey } from "#components/dashboard/tabs.tsx";
 import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
@@ -77,8 +77,8 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
     try { await saveAll(); } finally { setSavingAll(false); }
   }
 
-  async function discardFromBar() {
-    if (savingAll || !(await confirmDiscard(isDirty))) return;
+  function discardFromBar() {
+    if (savingAll) return;
     discardAll();
   }
 

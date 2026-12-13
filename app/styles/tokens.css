@@ -64,6 +64,12 @@
   --space-7: 40px;
   --space-8: 48px;
 
+  --pad-card: var(--space-5);
+  --gap-stack: var(--space-4);
+  --gap-grid: var(--space-4);
+  --gap-field: var(--space-3);
+  --gap-label: var(--space-2);
+
   --text-xs: .75rem;
   --text-sm: .8125rem;
   --text-base: .9375rem;

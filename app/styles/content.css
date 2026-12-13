@@ -2,20 +2,20 @@
 .variables-card,
 .sidebar-groups {
   display: grid;
-  gap: .9rem;
+  gap: var(--gap-field);
 }
 
 .variables-card h2 { margin: 0; font-size: 1.1rem; }
 
 .variables-list {
   display: grid;
-  gap: .45rem;
+  gap: var(--space-2);
 }
 
 .variables-list span {
   display: flex;
   align-items: baseline;
-  gap: .45rem;
+  gap: var(--space-2);
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--label);
@@ -29,41 +29,11 @@
   color: var(--code);
 }
 
-.music-settings-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.music-section {
-  display: grid;
-  gap: .7rem;
-  align-content: start;
-  min-width: 0;
-  padding: 1rem;
-  background: var(--panel-inset);
-  border: 1px solid var(--line);
-  border-radius: var(--r-3);
-}
-
-.music-section-wide {
-  grid-column: 1 / -1;
-}
-
-.music-section .hint {
-  margin: 0;
-}
-
-.music-section .choice-list {
-  max-height: 15rem;
-}
-
 .music-leave-row {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .75rem 1rem;
+  gap: var(--gap-field) var(--gap-grid);
 }
 
 .music-leave-row > label {
@@ -73,7 +43,7 @@
 .music-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: .35rem;
+  gap: var(--space-2);
 }
 
 .chip {
@@ -94,24 +64,6 @@
   color: #fff;
 }
 
-.log-group {
-  display: grid;
-  gap: .45rem;
-  margin-top: .85rem;
-}
-
-.log-group .toggle-row {
-  padding: .55rem .65rem;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: rgb(255 255 255 / .025);
-}
-
-.log-group .toggle-row:hover {
-  background: rgb(255 255 255 / .06);
-  border-color: var(--line);
-}
-
 .stat-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -120,9 +72,9 @@
 
 .stat-card {
   display: grid;
-  gap: .3rem;
+  gap: var(--space-1);
   min-width: 0;
-  padding: .9rem .95rem;
+  padding: var(--space-3);
 }
 
 .stat-card span {
@@ -270,14 +222,14 @@
 
 .top-list {
   display: grid;
-  gap: .3rem;
+  gap: var(--space-1);
 }
 
 .top-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: .7rem;
+  gap: var(--space-3);
 }
 
 .top-item.no-rank { grid-template-columns: minmax(0, 1fr) auto; }
@@ -321,25 +273,18 @@
   font-weight: 400;
 }
 
-.automod-global-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 340px);
-  gap: 1rem;
-  align-items: start;
-}
-
 .workbench {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--gap-grid);
   align-items: start;
 }
 
 .workbench-list {
   display: flex;
   flex-direction: column;
-  gap: .15rem;
-  padding: .45rem;
+  gap: var(--space-1);
+  padding: var(--space-2);
   min-width: 0;
 }
 
@@ -347,12 +292,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .5rem;
-  padding: .55rem .6rem .35rem;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
 }
 
 .workbench-group-title {
-  padding: .55rem .6rem .2rem;
+  padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--soft);
   font-size: .68rem;
   font-weight: 700;
@@ -363,9 +308,9 @@
 .workbench-item {
   display: flex;
   align-items: center;
-  gap: .55rem;
+  gap: var(--space-2);
   width: 100%;
-  padding: .52rem .6rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -434,11 +379,15 @@ button.workbench-item-main {
   min-width: 0;
 }
 
+.workbench-editor > .toggle-list {
+  margin-top: var(--gap-grid);
+}
+
 .workbench-editor-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--gap-field);
 }
 
 .workbench-editor-head h2,
@@ -454,10 +403,10 @@ button.workbench-item-main {
 .workbench-editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 1rem;
+  gap: var(--gap-grid);
   align-items: start;
-  margin-top: 1rem;
-  padding-top: 1rem;
+  margin-top: var(--gap-grid);
+  padding-top: var(--gap-grid);
   border-top: 1px solid var(--line);
 }
 

@@ -118,10 +118,10 @@ function MemberEvent({ title, event, channels, value, onChange, onUpload, onRemo
   const set = (patch: MemberEventPatch) => onChange(goodbye
     ? { ...value, goodbyeEnabled: patch.enabled ?? enabled, goodbyeChannelId: patch.channel === undefined ? channel : patch.channel, goodbyeMessage: patch.message ?? message }
     : { ...value, enabled: patch.enabled ?? enabled, channelId: patch.channel === undefined ? channel : patch.channel, message: patch.message ?? message, imageEnabled: patch.imageEnabled ?? imageEnabled, imageConfig: patch.config ?? value.imageConfig });
-  return <section className="card">
+  return <section className="card settings-card">
     <CardHeader title={title} action={<label className="switch"><input type="checkbox" aria-label={goodbye ? "Включить прощание" : "Включить приветствие"} checked={enabled} onChange={e => set({ enabled: e.target.checked })}/><span/></label>}/>
     <div className="event-grid">
-      <div className="settings-card">
+      <div className="settings-stack">
         <label>Канал<Select value={channel ?? ""} onChange={v => set({ channel: v || null })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")}/></label>
         <label>Текст сообщения<textarea rows={4} maxLength={2000} value={message} onChange={e => set({ message: e.target.value })}/></label>
         {!goodbye && <>
