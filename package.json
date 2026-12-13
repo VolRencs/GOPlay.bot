@@ -28,12 +28,12 @@
     "@discordjs/voice": "^0.19.2",
     "better-auth": "^1.7.30",
     "discord.js": "^14.28.1",
-    "goemoji": "^0.3.1",
+    "goemoji": "https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz",
     "lucide-react": "^1.90.0",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "welcome-render": "https://github.com/VolRencs/welcome-render/releases/download/v0.3.0/welcome-render-0.3.0.tgz",
+    "welcome-render": "https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz",
     "ytrust": "https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz"
   },
   "devDependencies": {
