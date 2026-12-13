@@ -48,12 +48,12 @@ function samePanelEmoji(saved: string | null, name: string | null, identifier: s
 
 export async function handleReaction(reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser, removing: boolean) {
   count("events.reaction");
-  const author = user.partial ? await user.fetch().catch(() => null) : user;
-  if (!author || author.bot) return;
   const guildId = reaction.message.guildId;
   if (!guildId) return;
   const panel = reactionPanel(guildId, reaction.message.id);
   if (!panel) return;
+  const author = user.partial ? await user.fetch().catch(() => null) : user;
+  if (!author || author.bot) return;
   const message = reaction.message.partial ? await reaction.message.fetch().catch(() => null) : reaction.message;
   if (!message?.guild) return;
   const option = panel.options.find(o => samePanelEmoji(o.emoji, reaction.emoji.name, reaction.emoji.identifier));

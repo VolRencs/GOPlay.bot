@@ -11,6 +11,7 @@ const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
+const { parsePagination } = await import("../src/lib/format.ts");
 const { tempConfigFromJson } = await import("../src/lib/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
@@ -73,12 +74,19 @@ test("i18n: у каждой строки словарей есть непуст�
   }
 });
 
+test("parsePagination ограничивает limit и offset", () => {
+  assert.deepEqual(parsePagination(new URLSearchParams()), { limit: 50, offset: 0 });
+  assert.deepEqual(parsePagination(new URLSearchParams("limit=500&offset=10000001")), { limit: 200, offset: 10_000_000 });
+  assert.deepEqual(parsePagination(new URLSearchParams("limit=-1&offset=-5")), { limit: 50, offset: 0 });
+});
+
 test("schema: создаёт прикладные таблицы и не содержит устаревших колонок", () => {
   const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(row => row.name));
-  for (const name of ["guilds", "welcome_settings", "automod_rules", "automod_events", "guild_security_settings", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals"]) {
+  for (const name of ["guilds", "welcome_settings", "automod_rules", "automod_events", "guild_security_settings", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals", "guild_settings_version"]) {
     assert.ok(tables.has(name), name);
   }
   const columns = (table: string) => (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(row => row.name);
+  assert.ok(columns("dashboard_audit").includes("actor_account_id"));
   assert.ok(!columns("guilds").includes("icon"));
   assert.ok(!columns("guilds").includes("updated_at"));
   assert.ok(!columns("message_cache").includes("channel_id"));

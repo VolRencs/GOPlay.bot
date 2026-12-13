@@ -5,12 +5,13 @@ import { read, type ReadStatement } from "../db/typed.ts";
 import { logger } from "./logger.ts";
 import { createLimiter, ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR } from "./constants.ts";
+import { isSnowflake } from "./ids.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
 import { jsonError } from "./json.ts";
+import { MAX_JSON_BYTES } from "./http.ts";
 
 export { DiscordRateLimitError, discordFetch } from "./discord-api.ts";
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
-const MAX_JSON_BYTES = 1024 * 1024;
 const manage=0x20n, admin=0x8n;
 function envIdList(name: string): string[] { return (process.env[name] ?? "").split(",").map(id => id.trim()).filter(Boolean); }
 // Single source of truth for dashboard access; every entry point uses this predicate.
@@ -157,6 +158,11 @@ function rateLimit(key: string, limit = 120, windowMs = 60_000): Response | null
   rateBuckets.set(key, bucket);
   if (rateBuckets.size > 10_000) {
     for (const [id, entry] of rateBuckets) if (now - entry.updatedAt > 10 * 60_000) rateBuckets.delete(id);
+    while (rateBuckets.size > 10_000) {
+      const oldest = rateBuckets.keys().next().value;
+      if (oldest === undefined) break;
+      rateBuckets.delete(oldest);
+    }
   }
   return null;
 }
@@ -168,22 +174,24 @@ function noStore(response: Response): Response {
 
 export async function authorizeUpload(guildId: string): Promise<Response | null> {
   const access = await authorize(guildId);
-  if (!access.ok) return jsonError(access.error, access.status);
-  return rateLimit(`${access.user.id}:${guildId}`);
+  return access.ok ? null : jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
 }
 
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
   handler: (request: Request, ctx: { guildId: string; user: SessionUser; discordAccount: DiscordAccount; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
 ) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
-    const { guildId, ...rest } = await context.params;
-    const access = await authorize(guildId);
-    if (!access.ok) return jsonError(access.error, access.status);
-    const gate = mutationGate(request);
-    if (gate) return gate;
-    const limited = rateLimit(`${access.user.id}:${guildId}`);
-    if (limited) return limited;
-    return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
+    try {
+      const { guildId, ...rest } = await context.params;
+      const gate = mutationGate(request);
+      if (gate) return noStore(gate);
+      const access = await authorize(guildId);
+      if (!access.ok) return noStore(jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {}));
+      return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
+    } catch (error) {
+      logger.error("[API] Необработанная ошибка guild-маршрута", error);
+      return noStore(jsonError("Внутренняя ошибка сервера.", 500, "internal"));
+    }
   };
 }
 
@@ -191,14 +199,19 @@ export function adminRoute<P extends Record<string, string> = Record<string, nev
   handler: (request: Request, params: P) => Response | Promise<Response>,
 ) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
-    const gate = await requireAdmin();
-    if (gate) return gate;
-    const mutation = mutationGate(request);
-    if (mutation) return mutation;
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-    const limited = rateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
-    if (limited) return limited;
-    return noStore(await handler(request, await context.params));
+    try {
+      const gate = await requireAdmin();
+      if (gate) return noStore(gate);
+      const mutation = mutationGate(request);
+      if (mutation) return noStore(mutation);
+      const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+      const limited = rateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
+      if (limited) return noStore(limited);
+      return noStore(await handler(request, await context.params));
+    } catch (error) {
+      logger.error("[API] Необработанная ошибка admin-маршрута", error);
+      return noStore(jsonError("Внутренняя ошибка сервера.", 500, "internal"));
+    }
   };
 }
 
@@ -227,18 +240,21 @@ async function requireAdmin(): Promise<Response | null> {
 
 function accessError(error: unknown) {
   if (error instanceof DiscordAuthError) return { ok: false as const, error: "Сессия Discord истекла. Войдите через Discord снова.", status: 403 };
-  if (error instanceof DiscordRateLimitError) return { ok: false as const, error: "Discord временно ограничил запросы. Подождите несколько секунд и обновите страницу.", status: 429 };
+  if (error instanceof DiscordRateLimitError) return { ok: false as const, error: "Discord временно ограничил запросы. Подождите несколько секунд и обновите страницу.", status: 429, retryAfter: Math.max(1, Math.ceil(error.retryAfterMs / 1000)) };
   return { ok: false as const, error: "Не удалось проверить доступ Discord. Обновите страницу; если ошибка повторится, войдите через Discord снова.", status: 403 };
 }
 
 type DiscordAccount = NonNullable<ReturnType<typeof discordAccountOf>>;
-type AuthorizeResult = { ok: true; user: SessionUser; discordAccount: DiscordAccount } | { ok: false; error: string; status: number };
+type AuthorizeResult = { ok: true; user: SessionUser; discordAccount: DiscordAccount } | { ok: false; error: string; status: number; retryAfter?: number };
 const authorizePending = new Map<string, Promise<AuthorizeResult>>();
 
 async function authorize(guildId: string): Promise<AuthorizeResult> {
   const gate = await requireUser();
   if (!gate.ok) return gate;
+  if (!isSnowflake(guildId)) return { ok: false as const, error: "Некорректный сервер.", status: 404 };
   const key = `${gate.user.id}:${guildId}`;
+  const limited = rateLimit(key);
+  if (limited) return { ok: false as const, error: "Слишком много запросов. Подождите минуту.", status: 429, retryAfter: 60 };
   const running = authorizePending.get(key);
   if (running) return running;
   const request: Promise<AuthorizeResult> = (async () => {
@@ -260,7 +276,7 @@ async function authorize(guildId: string): Promise<AuthorizeResult> {
   return request;
 }
 
-export { isSnowflake } from "./ids.ts";
+export { isSnowflake };
 
 export { jsonError } from "./json.ts";
 
@@ -270,50 +286,7 @@ export function requireBotToken(): Response | null {
   return process.env.DISCORD_TOKEN ? null : botTokenError();
 }
 
-// Unified multipart/JSON parsing for routes that optionally carry files.
-const MAX_FORM_BYTES = 32 * 1024 * 1024;
-export async function readFormDataJson<T>(request: Request): Promise<{ form: FormData | null; data: T } | null> {
-  try {
-    if (request.headers.get("content-type")?.includes("multipart/form-data")) {
-      const rawLength = request.headers.get("content-length");
-      if (rawLength === null) return null;
-      const declared = Number(rawLength);
-      if (!Number.isFinite(declared) || declared > MAX_FORM_BYTES) return null;
-      const form = await request.formData();
-      const serialized = form.get("data");
-      if (typeof serialized !== "string") return null;
-      return { form, data: JSON.parse(serialized) as T };
-    }
-    return { form: null, data: await request.json() as T };
-  } catch {
-    return null;
-  }
-}
-
-// Content-Length is untrusted; read manually so chunked bodies cannot bypass the cap.
-export async function readJsonRecord(request: Request): Promise<Record<string, unknown> | null> {
-  const body = await readJson<unknown>(request);
-  return body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
-}
-
-export async function readJson<T>(request: Request): Promise<T | null> {
-  const declared = Number(request.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > MAX_JSON_BYTES) return null;
-  if (!request.body) return null;
-  try {
-    const reader = request.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_JSON_BYTES) { void reader.cancel(); return null; }
-      chunks.push(value);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
-  } catch { return null; }
-}
+export { readFormDataJson, readJson, readJsonRecord } from "./http.ts";
 
 const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
   const names = new Map<string, string>();

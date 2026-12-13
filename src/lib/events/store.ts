@@ -1,21 +1,15 @@
 import { withTransaction } from "../../db/database.ts";
-import { DAY_MS, clampNumber } from "../constants.ts";
 import { discordFetch, sendDiscordDM } from "../discord-api.ts";
-import { isSnowflake } from "../ids.ts";
 import { stmt } from "../../db/statements.ts";
-import { parseFlag, safeJson } from "../json.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang } from "../i18n/bot.ts";
+import { parseEventEmbed } from "./embed.ts";
+import { ensureNextOccurrence, recomputeReminders } from "./recurrence.ts";
 import {
-  cleanButtons, cleanEmbed, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders,
-  sanitizeReminders,
-} from "./embed.ts";
-import {
-  MAX_PARTICIPANTS_LIMIT, eventStatuses,
-  type EventCounts, type EventEmbed, type EventRecurrence, type EventRow,
-  type EventStatus, type JoinResult, type LeaveResult, type ParticipantRow,
+  type EventCounts, type EventEmbed, type EventRow,
+  type JoinResult, type LeaveResult, type ParticipantRow,
 } from "./types.ts";
-import type { EventInputDto, EventViewDto } from "../../contracts/events.ts";
+import type { EventInputDto } from "../../contracts/events.ts";
 
 export function eventCounts(eventId: string): EventCounts {
   const row = stmt.eventCounts.get(eventId)!;
@@ -123,17 +117,6 @@ export function removeParticipantFromGuild(guildId: string, userId: string): { e
   });
 }
 
-function recomputeReminders(event: EventRow) {
-  stmt.reminderDeleteUnsent.run(event.id);
-  if (event.status === "completed" || event.status === "cancelled") return;
-  const now = Date.now();
-  const offsets = parseEventReminders(event.reminders_json);
-  for (const offset of offsets) {
-    const dueAt = event.scheduled_at - offset * 60_000;
-    if (dueAt > now) stmt.reminderInsert.run(event.id, dueAt);
-  }
-}
-
 export function claimReminder(reminderId: number, at: number): boolean {
   return stmt.reminderClaim.run(at, reminderId).changes === 1;
 }
@@ -150,45 +133,7 @@ export function eventsWithMessage(): EventRow[] {
   return stmt.eventsWithMessage.all();
 }
 
-function ensureNextOccurrence(event: EventRow, now: number): EventRow | null {
-  const recurrence = parseEventRecurrence(event.recurrence_json);
-  if (recurrence.freq === "none") return null;
-  const seriesId = event.series_id ?? event.id;
-  if (stmt.eventNextInSeries.get(seriesId)) return null;
-  const step = intervalDays(recurrence) * DAY_MS;
-  let nextScheduledAt = event.scheduled_at + step;
-  while (nextScheduledAt <= now) nextScheduledAt += step;
-  const id = crypto.randomUUID();
-  const at = Date.now();
-  stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextScheduledAt, event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);
-  const follower = stmt.eventGet.get(id)!;
-  recomputeReminders(follower);
-  return follower;
-}
-
-export function transitionDueEvents(now: number, guildAllowed?: (guildId: string) => boolean): { changed: EventRow[]; created: EventRow[] } {
-  const changed: EventRow[] = [];
-  const created: EventRow[] = [];
-  withTransaction(() => {
-    for (const event of stmt.eventsDueLive.all(now)) {
-      if (guildAllowed && !guildAllowed(event.guild_id)) continue;
-      const result = stmt.eventFlipLive.run(now, now, event.id);
-      if (Number(result.changes) === 0) continue;
-      const updated: EventRow = { ...event, status: "live", started_at: event.started_at ?? now, updated_at: now };
-      changed.push(updated);
-      const follower = ensureNextOccurrence(updated, now);
-      if (follower) created.push(follower);
-    }
-  });
-  return { changed, created };
-}
-
-function intervalDays(recurrence: EventRecurrence): number {
-  if (recurrence.freq === "daily") return 1;
-  if (recurrence.freq === "weekly") return 7;
-  if (recurrence.freq === "biweekly") return 14;
-  return recurrence.interval;
-}
+export { transitionDueEvents } from "./recurrence.ts";
 
 export function insertEvent(guildId: string, input: EventInputDto): EventRow {
   const id = input.id ?? crypto.randomUUID();
@@ -265,40 +210,7 @@ export function detachEventMessage(messageId: string) {
   stmt.eventDetachByMessage.run(Date.now(), messageId);
 }
 
-function toEventViewBase(row: EventRow): Omit<EventViewDto, "counts" | "participants"> {
-  return {
-    id: row.id, guildId: row.guild_id, channelId: row.channel_id, messageId: row.message_id,
-    embed: parseEventEmbed(row.embed_json), buttons: parseEventButtons(row.buttons_json),
-    scheduledAt: row.scheduled_at, maxParticipants: row.max_participants,
-    registrationEnabled: Boolean(row.registration_enabled), waitlistEnabled: Boolean(row.waitlist_enabled),
-    status: row.status, eventRoleId: row.event_role_id,
-    reminders: parseEventReminders(row.reminders_json), recurrence: parseEventRecurrence(row.recurrence_json),
-    createdAt: row.created_at, updatedAt: row.updated_at, startedAt: row.started_at,
-    completedAt: row.completed_at, cancelledAt: row.cancelled_at,
-    stats: safeJson<Record<string, unknown> | null>(row.stats_json, null),
-  };
-}
-
-export function listEvents(guildId: string): EventViewDto[] {
-  const rows = stmt.eventList.all(guildId);
-  if (!rows.length) return [];
-  const counts = new Map<string, EventCounts>();
-  const participants = new Map<string, { userId: string; joinedAt: number; waitlist: boolean }[]>();
-  for (const p of stmt.eventParticipantsByGuild.all(guildId)) {
-    let list = participants.get(p.eventId);
-    if (!list) { list = []; participants.set(p.eventId, list); }
-    list.push({ userId: p.userId, joinedAt: p.joinedAt, waitlist: Boolean(p.waitlist) });
-    const count = counts.get(p.eventId) ?? { joined: 0, waitlist: 0 };
-    if (p.waitlist) count.waitlist += 1;
-    else count.joined += 1;
-    counts.set(p.eventId, count);
-  }
-  return rows.map(row => ({
-    ...toEventViewBase(row),
-    counts: counts.get(row.id) ?? { joined: 0, waitlist: 0 },
-    participants: participants.get(row.id) ?? [],
-  }));
-}
+export { listEvents, listEventsPage } from "./view.ts";
 
 export async function applyEventRole(guildId: string, userId: string, roleId: string | null, add: boolean): Promise<void> {
   if (!roleId) return;
@@ -322,28 +234,4 @@ export async function sendReminderDm(userId: string, event: EventRow, guildName?
   return sendDiscordDM(userId, content);
 }
 
-export function clampEventInput(input: Record<string, unknown>): EventInputDto | { error: string } {
-  if (!input || typeof input !== "object") return { error: "Некорректные данные события." };
-  const channelId = typeof input.channelId === "string" ? input.channelId : "";
-  if (!isSnowflake(channelId)) return { error: "Выберите канал для события." };
-  const scheduledAt = Number(input.scheduledAt);
-  if (!Number.isSafeInteger(scheduledAt) || scheduledAt <= 0 || scheduledAt > 8_640_000_000_000_000) return { error: "Укажите дату и время события." };
-  const status: EventStatus | undefined = input.status === undefined ? "scheduled" : eventStatuses.find(value => value === input.status);
-  if (!status) return { error: "Некорректный статус события." };
-  const maxParticipants = clampNumber(input.maxParticipants, 0, 0, MAX_PARTICIPANTS_LIMIT, "integer");
-  const eventRoleId = input.eventRoleId === undefined || input.eventRoleId === null || input.eventRoleId === ""
-    ? null
-    : typeof input.eventRoleId === "string" && isSnowflake(input.eventRoleId) ? input.eventRoleId : undefined;
-  if (eventRoleId === undefined) return { error: "Некорректная роль события." };
-  const reminders = sanitizeReminders(input.reminders);
-  const recurrence: EventRecurrence = parseEventRecurrence(typeof input.recurrence === "object" && input.recurrence !== null ? JSON.stringify(input.recurrence) : null);
-  const embed = cleanEmbed(input.payload);
-  const buttons = cleanButtons(input.buttons);
-  if (!embed.title && !embed.description && !embed.fields?.length) return { error: "Заполните сообщение события: заголовок, описание или хотя бы одно поле." };
-  return {
-    channelId, messageId: null, embed, buttons, scheduledAt, maxParticipants,
-    registrationEnabled: parseFlag(input.registrationEnabled, true),
-    waitlistEnabled: parseFlag(input.waitlistEnabled, true),
-    status, eventRoleId, reminders, recurrence,
-  };
-}
+export { clampEventInput } from "./input.ts";

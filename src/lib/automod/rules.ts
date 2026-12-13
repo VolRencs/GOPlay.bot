@@ -3,17 +3,18 @@ import type { Bi, Locale } from "../i18n/core.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
 import { channelRef } from "../format.ts";
-import { matchDomain, similarity, type MessageFeatures } from "./text.ts";
+import type { MessageFeatures } from "./text.ts";
+import { evaluateAttachments, evaluateCaps, evaluateChannelPolicy, evaluateLinks, MEDIA_LABELS } from "./evaluate.ts";
 
 export type Engine = "discord" | "bot";
 export type Punishment = "none" | "warn" | "timeout" | "kick" | "ban";
 export type SyncState = "pending" | "synced" | "error";
 export type Preset = "profanity" | "sexual" | "slurs";
 type LinkMode = "block_all" | "allowlist" | "blocklist";
-type MediaMode = "any" | "image" | "video";
+export type MediaMode = "any" | "image" | "video";
 export type FloodScope = "channel" | "guild";
 export type WindowEntry = { id: string; channelId: string; at: number; text: string; amount: number };
-type DetectionData = { evidence: string; burst?: WindowEntry[] };
+export type DetectionData = { evidence: string; burst?: WindowEntry[] };
 
 type NativeConfigs = {
   presets: { presets: Preset[]; allowList: string[] };
@@ -32,7 +33,7 @@ export type BotConfigs = {
 };
 type ConfigByKind = NativeConfigs & BotConfigs;
 export type RuleKind = keyof ConfigByKind;
-type RuleConfig = ConfigByKind[RuleKind];
+export type RuleConfig = ConfigByKind[RuleKind];
 type EngineOf<K extends RuleKind> = K extends keyof NativeConfigs ? "discord" : "bot";
 
 type RuleOf<K extends RuleKind> = {
@@ -88,11 +89,6 @@ export const LINK_MODE_LABELS: Record<LinkMode, Bi> = {
   allowlist: { ru: "Разрешать только домены из списка", en: "Allow only listed domains" },
   blocklist: { ru: "Блокировать домены из списка", en: "Block listed domains" },
 };
-const MEDIA_LABELS: Record<MediaMode, Bi> = {
-  any: { ru: "Фото и видео", en: "Images and videos" },
-  image: { ru: "Только фото", en: "Images only" },
-  video: { ru: "Только видео", en: "Videos only" },
-};
 const SCOPE_LABELS: Record<FloodScope, Bi> = {
   channel: { ru: "В одном канале", en: "Per channel" },
   guild: { ru: "На всём сервере", en: "Server-wide" },
@@ -123,49 +119,6 @@ const toggle = (key: string, label: Bi, value: boolean): FieldSpec => ({ type: "
 const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "hint" | "showWhen"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
 const channelList = (key: string, label: Bi, value: string[], maxItems: number): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems });
 const presetList = (key: string, label: Bi, value: Preset[]): FieldSpec => ({ type: "presetList", key, label, default: value });
-
-const evaluateCaps: RuleDefinition["evaluate"] = (config, features) => {
-  const c = config as BotConfigs["caps"];
-  if (features.caps.letters < c.minLetters) return null;
-  if (features.caps.percent < c.percent) return null;
-  return { evidence: `Заглавные: ${features.caps.percent}%` };
-};
-
-const evaluateLinks: RuleDefinition["evaluate"] = (config, features) => {
-  const c = config as BotConfigs["links"];
-  if (c.channels.length && !c.channels.includes(features.channelId)) return null;
-  if (c.blockInvites) {
-    const blocked = features.invites.find(code => !c.allowInviteCodes.includes(code));
-    if (blocked) return { evidence: `Инвайт: ${blocked}` };
-  }
-  if (!c.blockLinks) return null;
-  const linkHosts = features.hosts.filter(host => !features.inviteHosts.includes(host));
-  if (!linkHosts.length) return null;
-  const matched = linkHosts.find(host =>
-    c.mode === "block_all"
-      ? true
-      : c.mode === "allowlist"
-        ? !c.domains.some(domain => matchDomain(host, domain))
-        : c.domains.some(domain => matchDomain(host, domain)),
-  );
-  return matched ? { evidence: `Ссылка: ${matched}` } : null;
-};
-
-const evaluateChannelPolicy: RuleDefinition["evaluate"] = (config, features) => {
-  const c = config as BotConfigs["channelPolicy"];
-  if (c.linkOnly.includes(features.channelId) && !features.hasLink) return { evidence: "В канале разрешены только ссылки" };
-  if (c.mediaOnly.includes(features.channelId)) {
-    const allowed = c.media === "any" ? features.hasMedia : features.mediaTypes.has(c.media);
-    if (!allowed) return { evidence: `В канале разрешено только медиа: ${MEDIA_LABELS[c.media].ru}` };
-  }
-  return null;
-};
-
-const evaluateAttachments: RuleDefinition["evaluate"] = (config, features) => {
-  const c = config as BotConfigs["attachments"];
-  const match = features.attachments.find(attachment => c.extensions.includes(attachment.extension) || (attachment.contentType !== null && c.mimeTypes.includes(attachment.contentType.toLowerCase())));
-  return match ? { evidence: `Вложение: ${match.name}` } : null;
-};
 
 export const RULES: Record<RuleKind, RuleDefinition> = {
   presets: {
@@ -496,35 +449,4 @@ export function describeSettings(settings: AutomodSettings): Record<string, unkn
   };
 }
 
-export function evaluateFlood(config: RuleConfig, features: MessageFeatures, entries: readonly WindowEntry[]): DetectionData | null {
-  const c = config as BotConfigs["flood"];
-  if (entries.length >= c.messages) return { evidence: `Сообщений: ${entries.length}`, burst: [...entries] };
-  if (!features.canonical) return null;
-  const same = entries.filter(entry => entry.text === features.canonical);
-  if (same.length >= c.duplicates) return { evidence: `Повторов: ${same.length}`, burst: same };
-  if (!c.fuzzy || features.canonical.length < 8) return null;
-  const near = entries.filter(entry => entry.text.length >= 8 && similarity(entry.text, features.canonical) >= 0.85);
-  return near.length >= c.duplicates ? { evidence: `Похожих сообщений: ${near.length}`, burst: near } : null;
-}
-
-export function evaluateEmoji(config: RuleConfig, features: MessageFeatures, entries: readonly WindowEntry[]): DetectionData | null {
-  const c = config as BotConfigs["emoji"];
-  if (features.emojiCount > c.maxPerMessage) return { evidence: `Эмодзи: ${features.emojiCount}` };
-  const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
-  return total > c.maxInWindow ? { evidence: `Эмодзи в окне: ${total}`, burst: [...entries] } : null;
-}
-
-export const punishmentRank: Record<Punishment, number> = { none: 0, warn: 1, timeout: 2, kick: 3, ban: 4 };
-
-export function strongest(left: Punishment, right: Punishment): Punishment {
-  return punishmentRank[right] > punishmentRank[left] ? right : left;
-}
-
-export function escalationFactor(count: number): number {
-  return 2 ** Math.min(4, Math.max(0, count));
-}
-
-export function escalatedTimeoutMs(baseSeconds: number, count: number, escalation: boolean, maxMs: number): number {
-  const base = Math.max(1, baseSeconds) * 1000;
-  return Math.min(maxMs, escalation ? base * escalationFactor(count) : base);
-}
+export { escalatedTimeoutMs, escalationFactor, evaluateEmoji, evaluateFlood, punishmentRank, strongest } from "./evaluate.ts";

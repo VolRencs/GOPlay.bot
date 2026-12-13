@@ -2,7 +2,7 @@ import { read, upsert, write } from "./typed.ts";
 import type {
   AppealCounterRow, AppealExistingRow, AppealPunishmentRow, AppealRow,
   AutoroleSettingsRow,
-  DataVersionRow, EventGuildParticipantRow,
+  EventGuildParticipantRow, GuildSettingsVersionRow,
   EventNextSeriesRow, EventNextWaitlistedRow, GuildDailyChannelStatRow, GuildDailyMetricRow,
   GuildDailyUserStatRow, GuildHourlyMessageRow, GuildIdRow, GuildNameRow,
   LevelRankRow, LevelSettingsRow, LevelTopRow, LoggingSettingsReadRow, LoggingSettingsRow, MemberLevelRow,
@@ -77,7 +77,8 @@ export const stmt = {
   moderationInsert: write("INSERT INTO moderation_actions(guild_id,user_id,type,reason,created_at) VALUES(?,?,?,?,?)"),
   warnDelete: write("DELETE FROM moderation_actions WHERE guild_id=? AND type='warn' AND (? IS NULL OR user_id=?)"),
   appealDeleteForWarns: write("DELETE FROM appeals WHERE punishment_id IN (SELECT id FROM moderation_actions WHERE guild_id=? AND type='warn' AND (? IS NULL OR user_id=?))"),
-  dataVersion: read<DataVersionRow>("PRAGMA data_version"),
+  settingsVersions: read<GuildSettingsVersionRow>("SELECT guild_id, version FROM guild_settings_version"),
+  settingsVersionBump: write("INSERT INTO guild_settings_version(guild_id, version, updated_at) VALUES(?, 1, ?) ON CONFLICT(guild_id) DO UPDATE SET version=version+1, updated_at=excluded.updated_at"),
   panelReactions: read<ReactionPanelRow>("SELECT p.id,p.role_mode,p.message_id,o.role_id,o.emoji FROM self_role_panels p LEFT JOIN self_role_options o ON o.panel_id=p.id WHERE p.guild_id=? AND p.style='reaction' ORDER BY p.id"),
   messageUpsert: upsert<MessageCacheRow>(
     "message_cache",
@@ -136,7 +137,10 @@ export const stmt = {
   eventUpdateMessage: write("UPDATE events SET message_id=?,updated_at=? WHERE id=?"),
   eventDetachByMessage: write("UPDATE events SET message_id=NULL,updated_at=? WHERE message_id=?"),
   eventCancelByChannel: write("UPDATE events SET status='cancelled',message_id=NULL,cancelled_at=?,updated_at=? WHERE guild_id=? AND channel_id=? AND status IN ('scheduled','live')"),
-  eventList: read<EventRow>("SELECT * FROM events WHERE guild_id=? ORDER BY scheduled_at DESC"),
+  eventList: read<EventRow>("SELECT * FROM events WHERE guild_id=? ORDER BY scheduled_at DESC, id DESC"),
+  eventListPage: read<EventRow>("SELECT * FROM events WHERE guild_id=? ORDER BY scheduled_at DESC, id DESC LIMIT ? OFFSET ?"),
+  eventCount: read<{ total: number }>("SELECT COUNT(*) AS total FROM events WHERE guild_id=?"),
+  eventParticipantsByEventIds: read<EventGuildParticipantRow>("SELECT p.event_id AS eventId, p.user_id AS userId, p.joined_at AS joinedAt, p.waitlist FROM event_participants p WHERE p.event_id IN (SELECT value FROM json_each(?)) ORDER BY p.waitlist, p.joined_at"),
   eventsByChannel: read<{ id: string; event_role_id: string | null }>("SELECT id,event_role_id FROM events WHERE guild_id=? AND channel_id=?"),
   eventEmbeds: read<{ embed_json: string }>("SELECT embed_json FROM events WHERE guild_id=?"),
   eventsDueLive: read<EventRow>("SELECT * FROM events WHERE status='scheduled' AND scheduled_at<=?"),
@@ -159,7 +163,7 @@ export const stmt = {
   remindersDue: read<ReminderDueRow>("SELECT id,event_id FROM event_reminders WHERE due_at<=? AND sent_at IS NULL"),
   eventParticipantsByGuild: read<EventGuildParticipantRow>("SELECT p.event_id AS eventId, p.user_id AS userId, p.joined_at AS joinedAt, p.waitlist FROM event_participants p JOIN events e ON e.id=p.event_id WHERE e.guild_id=? ORDER BY p.waitlist, p.joined_at"),
   cleanupAudit: write("DELETE FROM dashboard_audit WHERE guild_id=?"),
-  dashboardAuditInsert: write("INSERT INTO dashboard_audit(guild_id,user_name,section,summary,created_at) VALUES(?,?,?,?,?)"),
+  dashboardAuditInsert: write("INSERT INTO dashboard_audit(guild_id,user_name,section,summary,created_at,actor_account_id) VALUES(?,?,?,?,?,?)"),
   dashboardAuditPrune: write("DELETE FROM dashboard_audit WHERE guild_id=? AND created_at < (SELECT created_at FROM dashboard_audit WHERE guild_id=? ORDER BY created_at DESC LIMIT 1 OFFSET ?)"),
   cleanupMarkers: read<{ target: string; updated_at: number }>("SELECT target,updated_at FROM cleanup_markers WHERE guild_id=?"),
   cleanupMarkerSet: write("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id,target) DO UPDATE SET updated_at=excluded.updated_at"),
@@ -242,7 +246,7 @@ export const statsQueries = {
   peakHour: read<{ day: string; hour: number; messages: number }>("SELECT day,hour,messages FROM guild_hourly_messages WHERE guild_id=? AND day>=? ORDER BY messages DESC LIMIT 1"),
 };
 
-const auditBase = "SELECT id,user_name,section,summary,created_at FROM dashboard_audit WHERE guild_id=?";
+const auditBase = "SELECT id,user_name,actor_account_id,section,summary,created_at FROM dashboard_audit WHERE guild_id=?";
 export const auditQueries = {
   list: read<AuditEntrySource>(`${auditBase} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
   bySection: read<AuditEntrySource>(`${auditBase} AND section=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),

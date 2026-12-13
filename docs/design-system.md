@@ -1,0 +1,85 @@
+# Дизайн-система GOPlay
+
+Единый визуальный язык дашборда. Тёмная violet-glass айдентика сохраняется; меняются только структура и правила.
+
+## Токены
+
+Все значения — в `app/styles/tokens.css`.
+
+- Поверхности: `--surface-0` (фон), `--surface-1` (карточка), `--surface-2` (inset).
+- Текст: `--text-1` (основной), `--text-2` (мягкий), `--text-3` (muted).
+- Акцент: `--violet`, `--accent-2`, `--grad`; градиент — только primary-действие и акценты.
+- Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`.
+- Отступы: `--space-1..8` (4–48 px), базовый ритм 4 px.
+- Типографика: `--text-xs..2xl`, `--leading-tight|normal`.
+- Контролы: `--control-sm|md|lg`.
+- Радиусы: `--r-1..4`, `--r-full`.
+- Слои: `--z-nav|overlay|popover|toast`.
+- Движение: `--t`, `--t-fast`; `prefers-reduced-motion` отключает анимации.
+
+Правило для нового кода: сырые цвета/пиксели — только в `tokens.css`. В старых фичах ещё остаются hex/px; при изменении компонента переводите их на токены.
+
+## CSS
+
+```text
+app/styles/
+  tokens.css     токены, шрифты, база
+  shared.css     общие элементы сайта (header, user menu, btn, card, поля)
+  app.css        манифест дашборда (@import)
+  shell.css      каркас, сайдбар, список серверов
+  forms.css      формы, media, color, roles, embeds
+  welcome.css    приветствие и редактор картинки
+  content.css    музыка, статистика, workbench
+  features.css   automod, levels, audit, appeals, events
+  overlays.css   select, emoji picker, modal, toast
+  pages.css      адаптивность, login/auth
+  landing.css    лендинг
+```
+
+Новые стили добавляются в тематический файл, а не в конец `app.css`. Порядок импорта в `app.css` менять нельзя без визуальной проверки.
+
+## Компоненты
+
+`src/components/dashboard/ui.tsx` — публичный barrel. Реализация:
+
+- `ui/primitives.tsx` — карточки, поля, workbench, select, skeleton;
+- `ui/overlays.tsx` — emoji picker, modal, confirm;
+- `ui/editor.tsx` — embed composer и media;
+- `actions.ts` — async/object-url/outside-dismiss хуки;
+- `ui/overlays.tsx` — `useFloatingPopover` и `placeSelectPopover`;
+- `drafts.ts` — session draft и парсинг полей.
+
+Базовые: `CardHeader`, `SaveButton`, `NumberField`, `ToggleRow`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`.
+
+Правила:
+
+- Один primary-action на экран. Сохранение простых настроек — глобальная панель несохранённых изменений.
+- Опасное действие — `tone: "danger"` и подтверждение.
+- Загрузка — `SettingsSkeleton`, не текст «Загрузка…».
+- Ошибка загрузки — `SectionError` с «Повторить»; ошибка операции — toast.
+- Пустое состояние — заголовок + пояснение + действие.
+- Поля формы: видимый label, hint, при ошибке — `aria-invalid`/`aria-describedby`.
+
+## Экраны
+
+- **Settings:** PageHeader → секции → sticky save bar.
+- **Workbench:** список слева, редактор справа; на мобильном — список → редактор.
+- **List:** фильтры → список/таблица → «Показать ещё».
+- **Auth/Landing:** общий header, один CTA.
+
+## Адаптивность
+
+Брейкпоинты: `1200 / 900 / 640 / 420`.
+- Stat cards: 4 → 2 → 1.
+- Workbench: 2 колонки → 1.
+- Sidebar: сайдбар → мобильный select.
+- Минимальная интерактивная цель — 40–44 px.
+
+## Доступность
+
+- `:focus-visible` обязателен.
+- Модалка: `role="dialog"`, `aria-modal`, начальный фокус, возврат фокуса, Escape.
+- Select: `aria-haspopup="listbox"`, `aria-controls`, клавиатура, typeahead, закрытие по Tab.
+- Toast: `role="status"`/`alert`, автоскрытие, ошибки живут дольше.
+- Цветовые пресеты: `aria-pressed`.
+- Проверка клавиатурой и на 360/390 px — часть PR.

@@ -1,4 +1,5 @@
--- Baseline schema for fresh databases. Applied once by database.ts; later changes go to new NNN_*.sql migrations.
+-- Baseline schema for fresh databases. The live database is changed in place;
+-- keep this file in sync and do not add new migration files.
 
 CREATE TABLE IF NOT EXISTS guilds (
   id TEXT PRIMARY KEY,
@@ -7,11 +8,17 @@ CREATE TABLE IF NOT EXISTS guilds (
   lang TEXT NOT NULL DEFAULT 'ru'
 );
 
+CREATE TABLE IF NOT EXISTS guild_settings_version (
+  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS welcome_settings (
   guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
   enabled INTEGER NOT NULL DEFAULT 0,
   channel_id TEXT,
-  message TEXT NOT NULL DEFAULT 'Добро пожаловать, {user}!',
+  message TEXT NOT NULL DEFAULT 'Welcome {user}!',
   image_enabled INTEGER NOT NULL DEFAULT 0,
   background_path TEXT,
   image_config_json TEXT NOT NULL DEFAULT '{}',
@@ -31,7 +38,7 @@ CREATE TABLE IF NOT EXISTS self_role_panels (
   role_limit INTEGER NOT NULL DEFAULT 0,
   role_mode TEXT NOT NULL DEFAULT 'toggle',
   notify_enabled INTEGER NOT NULL DEFAULT 1,
-  notify_template TEXT NOT NULL DEFAULT '✅ Выдана роль **{role}**'
+  notify_template TEXT NOT NULL DEFAULT '✅ Added **{role}**'
 );
 
 CREATE TABLE IF NOT EXISTS self_role_options (
@@ -126,7 +133,8 @@ CREATE TABLE IF NOT EXISTS dashboard_audit (
   user_name TEXT NOT NULL,
   section TEXT NOT NULL,
   summary TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  actor_account_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS message_cache (
@@ -264,6 +272,9 @@ CREATE TABLE IF NOT EXISTS event_reminders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_panels_guild ON self_role_panels(guild_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_panels_message_unique
+  ON self_role_panels(guild_id, channel_id, message_id)
+  WHERE message_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_actions_guild ON moderation_actions(guild_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_embed_sendings_guild ON embed_sendings(guild_id, embed_id, sent_at DESC);
 CREATE INDEX IF NOT EXISTS idx_temp_presets_guild ON temp_channel_presets(guild_id);

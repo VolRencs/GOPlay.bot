@@ -3,8 +3,11 @@ import { mkdir, unlink } from "node:fs/promises";
 import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
 import { guildRoute, jsonError } from "#lib/guild-access.ts";
+import { withTransaction } from "#db/database.ts";
 import { welcomeQueries } from "#db/statements.ts";
-import { fromDto, parseWelcomeInput, welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
+import { bumpSettingsVersion } from "#lib/settings-version.ts";
+import { fromDto, welcomeDefaults } from "#contracts/welcome.ts";
+import { welcomeSection } from "#settings/index.ts";
 import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "#lib/welcome.ts";
 import { normalizeWelcomeImage } from "#lib/welcome-render.ts";
 import { deleteWelcomeBackgrounds, rejectOversized, WELCOME_IMAGE_EXTENSIONS, WELCOME_UPLOAD_PREFIX, welcomeUploadsDir, writeFileAtomic } from "#lib/uploads.ts";
@@ -13,46 +16,19 @@ import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { logger } from "#lib/logger.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
-import { welcomeState, welcomeView } from "#lib/settings-views.ts";
-import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { welcomeState } from "#lib/settings-views.ts";
 
 const welcomeUploadLock = createKeyedLock();
 
-export const GET = settingsGetRoute(guildId => welcomeState(guildId).state);
-
-export const PUT = settingsPutRoute<WelcomeDto>({
-  load: guildId => welcomeState(guildId),
-  parse: body => parseWelcomeInput(body),
-  validate: async (guildId, value) => {
-    const result = await validateResources(guildId, {
-      channels: { ids: [value.enabled ? value.channelId : null, value.goodbyeEnabled ? value.goodbyeChannelId : null], types: CHANNEL_TYPES.text },
-    });
-    return result.ok ? null : resourceError(result);
-  },
-  view: welcomeView,
-  save: (guildId, state) => {
-    const row = fromDto(state);
-    welcomeQueries.upsert.run({
-      guild_id: guildId,
-      enabled: row.enabled,
-      channel_id: row.channel_id,
-      message: row.message,
-      image_enabled: row.image_enabled,
-      image_config_json: row.image_config_json,
-      goodbye_enabled: row.goodbye_enabled,
-      goodbye_channel_id: row.goodbye_channel_id,
-      goodbye_message: row.goodbye_message,
-    });
-  },
-  section: AUDIT_SECTION.welcome,
-  prefix: "Приветствие: ",
-  opaque: { "Настройки картинки": "изменены" },
-  saveMissing: true,
-});
+export const GET = settingsGetRoute(welcomeSection);
+export const PUT = settingsPutRoute(welcomeSection);
 
 export const DELETE = guildRoute(async (_request, { guildId, user }) => welcomeUploadLock(guildId, async () => {
   const hadBackground = Boolean(welcomeState(guildId).state.backgroundPath);
-  welcomeQueries.clearBackground.run(guildId);
+  withTransaction(() => {
+    welcomeQueries.clearBackground.run(guildId);
+    bumpSettingsVersion(guildId);
+  });
   const failedFiles = await deleteWelcomeBackgrounds(guildId);
   if (failedFiles.length) logger.warn("[WELCOME] Не удалось удалить файлы фона", guildId, failedFiles);
   if (hadBackground) recordDashboardChange(guildId, user, AUDIT_SECTION.welcome, "Удалён фон картинки приветствия.");
@@ -87,7 +63,10 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     try {
       await writeFileAtomic(path, normalized.data);
       const welcomeInput = { ...welcomeDefaults, imageEnabled: true };
-      welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath });
+      withTransaction(() => {
+        welcomeQueries.backgroundUpsert.run({ ...fromDto(welcomeInput), guild_id: guildId, background_path: storedPath });
+        bumpSettingsVersion(guildId);
+      });
     } catch (error) {
       await unlink(path).catch(() => null);
       logger.error("[WELCOME] Не удалось сохранить фон", guildId, error);

@@ -1,28 +1,45 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type BotConfigs, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
+import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodSettings, type BotConfigs, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
 import { extractFeatures } from "../../lib/automod/text.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
 import { clearBotAction, markBotAction } from "../logging/index.ts";
 import { purgeUserMessages, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { on } from "../events.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
+import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { logger } from "../../lib/logger.ts";
 import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "./state.ts";
 import { deleteMessages, enforcePunishment, isExemptChannel, isExemptMember, reportIncident } from "./execute.ts";
 import { registerAutomodNative } from "./sync.ts";
+import { runtime } from "../runtime/registry.ts";
 
 const locks = createKeyedLock();
 let registered = false;
 
-function messageFeatures(message: Message<true>) {
+type AutomodSnapshot = { settings: AutomodSettings; rules: Rule[] };
+const snapshotFor = createGuildSettingsCache<AutomodSnapshot>(guildId => ({
+  settings: getAutomodSettings(guildId),
+  rules: getEnabledBotRules(guildId),
+}));
+
+function messageFeatures(message: Message<true>, rules: readonly Rule[]) {
+  const kinds = new Set(rules.map(rule => rule.kind));
+  const needsLinks = kinds.has("links") || kinds.has("channelPolicy");
+  const needsMedia = kinds.has("attachments") || kinds.has("channelPolicy");
   return extractFeatures({
     channelId: message.channelId,
     content: message.content,
-    attachments: [...message.attachments.values()].map(attachment => ({ name: attachment.name, contentType: attachment.contentType })),
-    embeds: message.embeds.map(embed => ({ url: embed.url, image: embed.image, video: embed.video, thumbnail: embed.thumbnail })),
-    stickerCount: message.stickers.size,
+    attachments: needsMedia ? [...message.attachments.values()].map(attachment => ({ name: attachment.name, contentType: attachment.contentType })) : [],
+    embeds: needsLinks || needsMedia ? message.embeds.map(embed => ({ url: embed.url, image: embed.image, video: embed.video, thumbnail: embed.thumbnail })) : [],
+    stickerCount: needsMedia ? message.stickers.size : 0,
+  }, {
+    links: needsLinks,
+    emoji: kinds.has("emoji"),
+    caps: kinds.has("caps"),
+    media: needsMedia,
+    canonical: kinds.has("flood"),
   });
 }
 
@@ -49,13 +66,12 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   if (!message.author || message.author.bot || message.webhookId || message.system) return;
   const member = message.member ?? await guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
-  const settings = getAutomodSettings(guild.id);
+  const { settings, rules } = snapshotFor.get(guild.id);
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
   if (settings.trapChannelId === message.channelId) return handleTrap(client, message, member);
-  const rules = getEnabledBotRules(guild.id);
   if (!rules.length) return;
   if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`)) return;
-  const features = messageFeatures(message);
+  const features = messageFeatures(message, rules);
   const lang = guildLang(guild.id);
   const now = Date.now();
   const matches: { rule: Rule; evidence: string; burst: WindowEntry[] }[] = [];
@@ -125,6 +141,7 @@ export function registerAutomod(client: Client): void {
     if (!oldMessage.partial && oldMessage.content === message.content) return;
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));
   });
-  setInterval(pruneAutomodState, 10 * 60_000).unref();
+  runtime.timer("automod:prune", 10 * 60_000, "AUTOMOD:PRUNE", pruneAutomodState);
+  on(client, Events.GuildDelete, "AUTOMOD_PURGE", guild => snapshotFor.deleteGuild(guild.id));
   registerAutomodNative(client);
 }

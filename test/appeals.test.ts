@@ -179,7 +179,7 @@ test("status DM: content is sent, failures never change the stored status", asyn
     const rejected = reviewAppeal({ guildId: "g1", appealId: created.value.id, action: "rejected", reviewerId: "mod1", comment: "Причина не подтвердилась." });
     assert.ok(rejected.ok);
     assert.equal(await notifyAppealStatus(rejected.value.appeal), true);
-    assert.match(bodies[3]!.body, /Комментарий модератора: Причина не подтвердилась\./);
+    assert.match(bodies.at(-1)!.body, /Комментарий модератора: Причина не подтвердилась\./);
     failing = true;
     const pending = createAppeal({ guildId: "g1", userId: "u2", punishmentId: 8, reason: "Достаточно длинная причина." });
     assert.ok(pending.ok);
@@ -267,7 +267,7 @@ test("decision DM carries the outcome, punishment info and moderator comment", a
   });
   await withToken("test-token", async () => {
     assert.equal(await notifyAppealStatus(approved.value.appeal, { ok: true, label: "Бан" }), true);
-    const sent = bodies[1]!.body;
+    const sent = bodies.at(-1)!.body;
     assert.match(sent, /одобрена/);
     assert.match(sent, /Наказание: \*\*Бан\*\*/);
     assert.match(sent, /Снят: Бан\./);

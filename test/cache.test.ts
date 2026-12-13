@@ -49,6 +49,16 @@ test("createKeyedLock сериализует только одинаковые �
   assert.ok(events.indexOf("b1") < events.indexOf("a3"), "другой ключ не ждёт");
 });
 
+test("ttlCacheAsync ограничивает размер кеша", async () => {
+  let calls = 0;
+  const cache = ttlCacheAsync(async (key: string) => { calls += 1; return key; }, 60_000, 2);
+  await cache.get("a");
+  await cache.get("b");
+  await cache.get("c");
+  await cache.get("a");
+  assert.equal(calls, 4, "самый старый ключ вытеснен");
+});
+
 test("ttlCacheAsync не кеширует результат loader-а после delete", async () => {
   let calls = 0;
   let resolveLoader: (value: string) => void = () => {};

@@ -6,6 +6,7 @@ import { MENTION_SPAM_ERROR_PREFIX, NATIVE_ACTION, NATIVE_TRIGGER, buildNativePa
 import { ruleTitle, type AutomodSettings, type Rule } from "../../lib/automod/rules.ts";
 import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../db/automod.ts";
 import { on } from "../events.ts";
+import { runtime } from "../runtime/registry.ts";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
 import { enforcePunishment, reportIncident } from "./execute.ts";
@@ -292,8 +293,8 @@ export function registerAutomodNative(client: Client): void {
     if (kind) markNativePending(rule.guild.id, kind);
   });
   on(client, Events.ClientReady, "AUTOMOD:SYNC_READY", () => syncAll(client));
-  setInterval(() => void syncPending(client).catch(error => logger.warn("[AUTOMOD] Ошибка синхронизации", error)), 5_000).unref();
-  setInterval(() => void retryFailed(client).catch(error => logger.warn("[AUTOMOD] Ошибка повторной синхронизации", error)), 60_000).unref();
+  runtime.timer("automod:sync", 5_000, "AUTOMOD:SYNC", () => syncPending(client));
+  runtime.timer("automod:retry", 60_000, "AUTOMOD:RETRY", () => retryFailed(client));
 }
 
 export function stopPendingNativeEvents(): void {

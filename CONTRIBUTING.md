@@ -6,7 +6,7 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 
 ## Stack and commands
 
-- Node ≥ 26.13.1, pnpm 12.28.0, ffmpeg with libopus. `ytrust 1.6.0` is installed as a native pnpm dependency.
+- Node ≥ 26.13.1, pnpm 12.29.0, ffmpeg with libopus. `ytrust 1.6.0` is installed as a native pnpm dependency.
 - `pnpm i --frozen-lockfile` — install.
 - `cp .env.example .env` — fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
@@ -29,11 +29,15 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
   `description_localizations` for EN).
 - Bot strings RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
   Add every new string in both languages at once.
-- DB schema: numbered SQL files in `src/db/migrations/`, applied in order by
-  `src/db/database.ts` and tracked in the `_migrations` table. Add a new
-  `NNN_*.sql` migration for every schema change; never edit an already-applied
-  migration. The baseline `001_init.sql` is for fresh databases only.
-  Never touch better-auth tables — they are managed by `scripts/migrate-auth.ts`.
+- DB schema: the project uses a single database (`data/bot.sqlite`).
+  `src/db/migrations/001_init.sql` is the only baseline and must always match
+  the live schema. Apply schema changes directly to the database, then update
+  `001_init.sql` in the same change. Do not add new migration files. Never touch
+  better-auth tables — they are managed by `scripts/migrate-auth.ts`.
+- Settings: save through `settingsPutRoute` or call `bumpSettingsVersion(guildId)`
+  in the same transaction. Bot-side reads must use `createGuildSettingsCache`
+  from `src/lib/settings-cache.ts`; do not add another TTL/`data_version` cache.
+  See `docs/architecture.md`.
 - Dashboard API: `app/api/guilds/[guildId]/*/route.ts`. Every new endpoint must
   go through the public wrappers in `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
   and validate every channel/role/message ID from the request via

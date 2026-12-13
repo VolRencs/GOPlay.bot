@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Channel } from "./types.ts";
 import { defaultTempConfig, type TempChannelConfigDto, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-import { CardHeader, CheckList, confirmAction, confirmDiscard, NumberField, SaveButton, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchSideHead, settingsGate } from "./ui.tsx";
+import { CheckList, confirmAction, confirmDiscard, NumberField, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchSideHead, settingsGate } from "./ui.tsx";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -31,7 +31,7 @@ const channelLabel = (count: number) => {
 
 export function TemporaryChannelsSettings() {
   const { resources } = useDashboard();
-  const { value, setValue: onChange, dirty, saved, loadError, reload, saving, saveNow } = useSettingsTab<TempchannelsDto, TempchannelsDto>({
+  const { value, setValue: onChange, dirty, saved, loadError, reload, saving } = useSettingsTab<TempchannelsDto, TempchannelsDto>({
     initial: { presets: [] },
     fromGet: data => ({ presets: data.presets }),
     toBody: value => ({ presets: value.presets }),
@@ -76,17 +76,13 @@ export function TemporaryChannelsSettings() {
     setEditingId(id);
   };
   const removePreset = async (preset: TempPresetDto) => {
-    if (!(await confirmAction(`Удалить шаблон «${preset.name || "без названия"}» из настроек? Действие применится после сохранения.`, "Удалить"))) return;
+    if (!(await confirmAction(`Удалить шаблон «${preset.name || "без названия"}» из настроек? Действие применится после сохранения.`, "Удалить", "danger"))) return;
     onChange({ ...value, presets: value.presets.filter(p => p.id !== preset.id) });
     if (editingId === preset.id) setEditingId(null);
   };
 
   return (
     <section className="panel-stack">
-      <article className="card settings-card">
-        <CardHeader title="Временные каналы" note={`${value.presets.length} шаблонов`}
-          action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
-      </article>
       <Workbench list={<>
         <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" disabled={saving} onClick={() => void newPreset()}>Новый</button>}/>
         {value.presets.length ? value.presets.map(preset => {

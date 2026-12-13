@@ -1,9 +1,8 @@
 "use client";
 
-import { CardHeader, CheckList, NumberField, SaveButton, Select, ToggleRow, channelOptions, settingsGate } from "./ui.tsx";
+import { CheckList, NumberField, Select, ToggleRow, channelOptions, settingsGate } from "./ui.tsx";
 import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
 import { MAX_MUSIC_LEAVE_SECONDS } from "#lib/constants.ts";
-import { formatLeaveAfter } from "#lib/format.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
@@ -16,7 +15,7 @@ const leavePresets = [
 
 export function MusicSettingsCard() {
   const { resources } = useDashboard();
-  const { value, setValue, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<MusicDto, MusicDto>({
+  const { value, setValue, saved, loadError, reload } = useSettingsTab<MusicDto, MusicDto>({
     initial: musicDefaults,
     fromGet: normalize,
     toBody: normalize,
@@ -31,16 +30,9 @@ export function MusicSettingsCard() {
   const channels = resources?.channels ?? [];
   const voiceChannels = resources?.voiceChannels ?? [];
   const roles = resources?.roles ?? [];
-  const leaveLabel = formatLeaveAfter(value.leaveAfterSeconds);
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader
-          title="Музыка"
-          note={`автовыход: ${leaveLabel}`}
-
-          action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}
-        />
         <div className="music-settings-grid">
           <section className="music-section">
             <div>

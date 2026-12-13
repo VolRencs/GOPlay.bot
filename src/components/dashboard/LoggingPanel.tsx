@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, logGroupEvents, type LogGroupKey, type LogType } from "#lib/logging/registry.ts";
+import { LOG_DEFS, LOG_GROUPS, logGroupEvents, type LogGroupKey, type LogType } from "#lib/logging/registry.ts";
 import { loggingDefaults, fromDto, type LoggingDto } from "#contracts/logging.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
-import { CardHeader, SaveButton, Select, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
+import { Select, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
 
 export function LoggingSettings() {
   const { resources } = useDashboard();
-  const { value, setValue, dirty, saved, loadError, reload, saving, saveNow } = useSettingsTab<LoggingDto, LoggingDto>({
+  const { value, setValue, saved, loadError, reload } = useSettingsTab<LoggingDto, LoggingDto>({
     initial: loggingDefaults,
     fromGet: fromDto,
     toBody: dto => ({ channelId: dto.channelId, categories: { ...dto.categories } }),
@@ -23,7 +23,6 @@ export function LoggingSettings() {
 
   const channels = resources?.channels ?? [];
   const categories = value.categories;
-  const enabledCount = LOG_TYPES.filter(type => categories[type]).length;
   const groupEvents = logGroupEvents(selectedGroup);
   const groupEnabled = groupEvents.filter(type => categories[type]).length;
   const group = LOG_GROUPS.find(item => item.key === selectedGroup)!;
@@ -38,10 +37,6 @@ export function LoggingSettings() {
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader
-          title="Журнал событий"
-          note={`${enabledCount} из ${LOG_TYPES.length}`}
-          action={<SaveButton saving={saving} onClick={saveNow} label="Сохранить" disabled={!dirty}/>}/>
         <label>
           Канал
           <Select value={value.channelId ?? ""} onChange={channelId => setValue({ ...value, channelId: channelId || null })} ariaLabel="Канал журнала" options={channelOptions(channels, "Не выбран")}/>

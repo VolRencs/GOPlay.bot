@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { filenameFromUrl, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
+import { filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
 
 const imageMimeTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -44,9 +44,11 @@ async function collectNewUploads<T extends string>(form: FormData | null, specs:
     if (!(file instanceof File)) continue;
     if (!imageMimeTypes.includes(file.type) || file.size > MAX_UPLOAD_BYTES) throw new AssetError("Изображения: PNG, JPG, WEBP или GIF до 8 МБ");
     if (!extMatchesMime(file.name, file.type)) throw new AssetError("Расширение файла не соответствует его типу");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (sniffImageType(bytes) !== IMAGE_TYPE_BY_MIME[file.type]) throw new AssetError("Содержимое файла не соответствует заявленному типу изображения");
     const filename = `${target}-${Date.now()}-${randomUUID().slice(0, 8)}-${safeName(file.name)}`;
     setAsset(target, `attachment://${filename}`);
-    assets.push({ target, filename, file, bytes: Buffer.from(await file.arrayBuffer()) });
+    assets.push({ target, filename, file, bytes });
   }
   return assets;
 }

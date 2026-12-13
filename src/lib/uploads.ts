@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
+import { Readable } from "node:stream";
 import { jsonError } from "./json.ts";
 
 export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
@@ -11,6 +13,23 @@ export const welcomeUploadsDir = () => join(process.cwd(), "data", "uploads", "w
 export const WELCOME_UPLOAD_PREFIX = "/uploads/welcome/";
 
 export const UPLOAD_CONTENT_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+
+export type ImageType = "png" | "jpeg" | "webp" | "gif";
+
+export function sniffImageType(bytes: Uint8Array): ImageType | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "webp";
+  if (bytes.length >= 6 && (String.fromCharCode(...bytes.subarray(0, 6)) === "GIF87a" || String.fromCharCode(...bytes.subarray(0, 6)) === "GIF89a")) return "gif";
+  return null;
+}
+
+export const IMAGE_TYPE_BY_MIME: Record<string, ImageType> = {
+  "image/png": "png",
+  "image/jpeg": "jpeg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
 export const WELCOME_CONTENT_TYPES: Record<string, string> = Object.fromEntries(
   Object.entries(UPLOAD_CONTENT_TYPES).filter(([ext]) => ext === "png" || ext === "jpg" || ext === "webp"),
 );
@@ -45,12 +64,28 @@ export function extractFilenames(prefix: string, urls: (string | null | undefine
 }
 
 // Serve only a bare filename inside dir; reject path traversal.
-export async function serveUploadFile(dir: string, filename: string, contentType: string, cacheControl: string, headers: Record<string, string> = {}): Promise<Response> {
+export async function serveUploadFile(dir: string, filename: string, contentType: string, cacheControl: string, headers: Record<string, string> = {}, request?: Request): Promise<Response> {
   try {
     const path = join(dir, filename);
     if (!path.startsWith(dir + sep)) return new Response(null, { status: 404 });
-    const bytes = await readFile(path);
-    return new Response(bytes, { headers: { "content-type": contentType, "cache-control": cacheControl, ...headers } });
+    const info = await stat(path);
+    if (!info.isFile()) return new Response(null, { status: 404 });
+    const etag = `W/"${info.mtimeMs.toString(16)}-${info.size.toString(16)}"`;
+    const responseHeaders = {
+      "content-type": contentType,
+      "content-length": String(info.size),
+      "cache-control": cacheControl,
+      etag,
+      "last-modified": info.mtime.toUTCString(),
+      ...headers,
+    };
+    if (request?.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: responseHeaders });
+    const since = request?.headers.get("if-modified-since");
+    if (since) {
+      const timestamp = Date.parse(since);
+      if (Number.isFinite(timestamp) && info.mtime.getTime() <= timestamp) return new Response(null, { status: 304, headers: responseHeaders });
+    }
+    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { headers: responseHeaders });
   } catch {
     return new Response(null, { status: 404 });
   }

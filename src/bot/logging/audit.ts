@@ -2,6 +2,8 @@ import { Events, type AuditLogEvent, type Client, type Guild, type GuildAuditLog
 import { setTimeout as sleep } from "node:timers/promises";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { logger } from "../../lib/logger.ts";
+import { on } from "../events.ts";
+import { runtime } from "../runtime/registry.ts";
 
 type Entry = GuildAuditLogsEntry<number>;
 const CACHE_TTL = 30_000;
@@ -23,11 +25,11 @@ function remember(entry: Entry, guild: Guild): void {
 }
 
 export function registerAuditCache(client: Client): void {
-  client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => remember(entry, guild));
-  setInterval(() => {
+  on(client, Events.GuildAuditLogEntryCreate, "AUDIT_CACHE", (entry, guild) => remember(entry, guild));
+  runtime.timer("logging:audit", 60_000, "AUDIT:CACHE", () => {
     const cutoff = Date.now() - CACHE_TTL;
     for (const [cacheKey, value] of cache) if (value.at < cutoff) cache.delete(cacheKey);
-  }, 60_000).unref();
+  });
 }
 
 type AuditAcceptor = (entry: Entry) => boolean;

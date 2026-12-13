@@ -8,6 +8,7 @@ import { cleanupTargetsM, type CleanupTarget } from "#lib/labels.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { runCleanupTarget } from "#lib/server-cleanup.ts";
+import { bumpSettingsVersion } from "#lib/settings-version.ts";
 import { cleanupUnusedUploads, eventUploadsDir } from "#lib/uploads.ts";
 import { applyEventRole, eventParticipants } from "#lib/events/store.ts";
 
@@ -30,6 +31,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
       : [];
     const removed = runCleanupTarget(guildId, target);
     stmt.cleanupMarkerSet.run(guildId, target, Date.now());
+    bumpSettingsVersion(guildId);
     recordDashboardChange(guildId, user, AUDIT_SECTION.cleanup, `Очищено: ${targetLabel(target)}${target !== "audit" ? ` (${removed} записей)` : ""}`, true);
     return { removed, events, roleCleanup };
   });

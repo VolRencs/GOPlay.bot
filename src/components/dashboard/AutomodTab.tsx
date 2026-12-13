@@ -10,7 +10,7 @@ import { apiJson, apiSend } from "./api.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
 import { trackSave, useApiLoad, useConfigDraft } from "./hooks.ts";
 import type { Channel } from "./types.ts";
-import { CardHeader, CheckList, NumberField, SaveButton, Select, StatusPill, ToggleRow, channelOptions, useAsyncAction, Workbench, settingsGate } from "./ui.tsx";
+import { CardHeader, CheckList, NumberField, Select, StatusPill, ToggleRow, channelOptions, Workbench, settingsGate } from "./ui.tsx";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
@@ -183,7 +183,6 @@ export function AutomodTab() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [selectedKind, setSelectedKind] = useState<RuleKind>("presets");
-  const { busy: saving, run } = useAsyncAction();
   const setSettings = (next: AutomodSettings) => draft.setValue(current => ({ ...current, settings: next }));
   const setRules = (next: Record<string, Rule> | ((current: Record<string, Rule>) => Record<string, Rule>)) => draft.setValue(current => ({ ...current, rules: typeof next === "function" ? next(current.rules) : next }));
 
@@ -262,8 +261,7 @@ export function AutomodTab() {
       <article className="card settings-card">
         <CardHeader
           title="Автомодерация"
-          note={`${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}`}
-          action={<SaveButton saving={saving} disabled={!dirty} onClick={() => run(save)} label="Сохранить"/>}/>
+          note={`${enabledCount} из ${RULE_LIST.length}${hasSyncError ? " · ошибка синхронизации" : needsSync ? " · синхронизация" : ""}`}/>
         <details className="settings-details">
           <summary>Исключения и служебные каналы</summary>
           <div className="automod-global-grid">

@@ -1,6 +1,7 @@
 import { stmt } from "../db/statements.ts";
 import { clampNumber } from "./constants.ts";
 import { parseStringArray } from "./json.ts";
+import { createGuildSettingsCache } from "./settings-cache.ts";
 import { levelDefaults, levelRanges, notifyModes, type LevelReward, type LevelSettings } from "./levels.ts";
 import type { LevelSettingsRow } from "../db/rows.ts";
 
@@ -23,9 +24,10 @@ export function levelSettingsFromRow(row: LevelSettingsRow | undefined): LevelSe
   };
 }
 
-export function levelSettingsFor(guildId: string): LevelSettings {
-  return levelSettingsFromRow(stmt.levelSettings.get(guildId));
-}
+const settingsCache = createGuildSettingsCache<LevelSettings>(guildId => levelSettingsFromRow(stmt.levelSettings.get(guildId)));
+
+export const levelSettingsFor = settingsCache.get;
+export const invalidateLevelSettings = settingsCache.delete;
 
 export function levelRewardsFor(guildId: string): LevelReward[] {
   return stmt.levelRewardsAll.all(guildId);

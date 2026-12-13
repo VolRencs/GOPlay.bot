@@ -1,5 +1,5 @@
 import { stmt } from "../db/statements.ts";
-import { ttlCacheSync } from "./cache.ts";
+import { createGuildSettingsCache } from "./settings-cache.ts";
 import { parseStringArray } from "./json.ts";
 import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS } from "./constants.ts";
 import type { MusicDomain } from "../contracts/music.ts";
@@ -20,7 +20,7 @@ function loadMusicSettings(guildId: string): MusicDomain {
   return musicSettingsFromRow(stmt.musicSettings.get(guildId));
 }
 
-const settingsCache = ttlCacheSync<string, MusicDomain>(loadMusicSettings, 10_000);
+const settingsCache = createGuildSettingsCache<MusicDomain>(loadMusicSettings);
 
 export const musicSettingsFor = settingsCache.get;
 export const invalidateMusicSettings = settingsCache.delete;

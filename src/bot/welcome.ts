@@ -6,35 +6,13 @@ import { stmt } from "../db/statements.ts";
 import { resolveChannel } from "./logging/index.ts";
 import { logger } from "../lib/logger.ts";
 import { MAX_UPLOAD_BYTES } from "../lib/constants.ts";
-import { ttlCacheSync } from "../lib/cache.ts";
-import { dataVersion } from "../lib/data-version.ts";
+import { createGuildSettingsCache } from "../lib/settings-cache.ts";
 import { time } from "../lib/perf.ts";
 import { userRef } from "../lib/format.ts";
 import { hasDiscordError } from "../lib/errors.ts";
 
-const welcomeSettingsCache = ttlCacheSync<string, WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null, 10_000);
-const VERSION_CHECK_MS = 1_000;
-let lastDataVersion = -1;
-let lastVersionCheck = 0;
-let versionFailures = 0;
-
-function welcomeSettingsFor(guildId: string): WelcomeDomain | null {
-  const now = Date.now();
-  if (now - lastVersionCheck >= VERSION_CHECK_MS) {
-    lastVersionCheck = now;
-    try {
-      const version = dataVersion();
-      versionFailures = 0;
-      if (version !== lastDataVersion) {
-        lastDataVersion = version;
-        welcomeSettingsCache.clear();
-      }
-    } catch (error) {
-      versionFailures = logger.warnEvery(versionFailures, 60, "[WELCOME] Не удалось проверить версию данных", error);
-    }
-  }
-  return welcomeSettingsCache.get(guildId);
-}
+const welcomeSettingsCache = createGuildSettingsCache<WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null);
+const welcomeSettingsFor = welcomeSettingsCache.get;
 
 export function invalidateWelcomeSettings(guildId: string): void {
   welcomeSettingsCache.delete(guildId);

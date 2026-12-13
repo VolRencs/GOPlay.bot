@@ -15,6 +15,7 @@ import { cachedMemberRoles, memberRoleDiff, memberRoleIds, roleDiffFromAudit } f
 import { normalizeReason } from "../../lib/format.ts";
 import { invalidateReactionPanels } from "../config-cache.ts";
 import { on } from "../events.ts";
+import { runtime } from "../runtime/registry.ts";
 import type { RoleSnapshot } from "../../lib/logging/registry.ts";
 
 let registered = false;
@@ -287,5 +288,5 @@ export function registerLoggingEvents(client: Client): void {
     await logChannelEvent(channel, AuditLogEvent.ChannelDelete, "channel_delete");
   });
 
-  setInterval(sweepRecentBans, 60_000).unref();
+  runtime.timer("logging:bans", 60_000, "LOG:BANS", sweepRecentBans);
 }

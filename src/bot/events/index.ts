@@ -9,7 +9,7 @@ import { count } from "../../lib/perf.ts";
 import { eventUploadPrefix, eventUploadsDir } from "../../lib/uploads.ts";
 import { reattachStoredAssets, setEmbedAsset } from "../../lib/assets.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
-import { onInteraction } from "../events.ts";
+import { on, onInteraction, onOnce } from "../events.ts";
 import { eventsTr, guildLang, guildTr } from "../../lib/i18n/bot.ts";
 
 let registered = false;
@@ -35,7 +35,7 @@ export function registerEvents(client: Client) {
   if (registered) return;
   registered = true;
   onInteraction("EVENTS", handleInteraction);
-  client.on(Events.GuildMemberRemove, (member) => guard("EVENTS:GONE", () => {
+  on(client, Events.GuildMemberRemove, "EVENTS:GONE", member => {
     for (const result of removeParticipantFromGuild(member.guild.id, member.user.id)) {
       const event = getEvent(result.eventId);
       if (event?.event_role_id && result.promotedUserId) {
@@ -43,21 +43,19 @@ export function registerEvents(client: Client) {
       }
       void refreshMessage(member.guild.id, result.eventId);
     }
-  }));
-  client.on(Events.ChannelDelete, channel => {
-    if (!("guild" in channel)) return;
-    guard("EVENTS:CHANNEL_GONE", () => {
-      const removals: Promise<void>[] = [];
-      for (const event of eventsByChannel(channel.guild.id, channel.id)) {
-        if (!event.event_role_id) continue;
-        for (const participant of eventParticipants(event.id)) {
-          removals.push(applyEventRole(channel.guild.id, participant.user_id, event.event_role_id, false));
-        }
-      }
-      if (removals.length) void Promise.allSettled(removals);
-    });
   });
-  client.once(Events.ClientReady, () => guard("EVENTS:RECOVER", () => recoverMessages(client)));
+  on(client, Events.ChannelDelete, "EVENTS:CHANNEL_GONE", channel => {
+    if (!("guild" in channel)) return;
+    const removals: Promise<void>[] = [];
+    for (const event of eventsByChannel(channel.guild.id, channel.id)) {
+      if (!event.event_role_id) continue;
+      for (const participant of eventParticipants(event.id)) {
+        removals.push(applyEventRole(channel.guild.id, participant.user_id, event.event_role_id, false));
+      }
+    }
+    if (removals.length) void Promise.allSettled(removals);
+  });
+  onOnce(client, Events.ClientReady, "EVENTS:RECOVER", () => recoverMessages(client));
   eventsTimer = setInterval(() => void tick(client), 30_000).unref();
 }
 

@@ -122,47 +122,65 @@ function attachmentMediaType(contentType: string | null, extension: string): "im
   return null;
 }
 
-export function extractFeatures(input: FeatureInput): MessageFeatures {
-  const linkText = deobfuscateLinks(input.content);
-  const urls = [...linkText.matchAll(URL_RE)].map(match => stripTrailing(match[0]));
+export type FeatureNeeds = {
+  links?: boolean;
+  emoji?: boolean;
+  caps?: boolean;
+  media?: boolean;
+  canonical?: boolean;
+};
+
+export function extractFeatures(input: FeatureInput, needs: FeatureNeeds = {}): MessageFeatures {
+  const links = needs.links !== false;
+  const media = needs.media !== false;
+  const linkText = links ? deobfuscateLinks(input.content) : "";
   const hosts: string[] = [];
-  const addHost = (host: string | null) => {
-    if (host && !hosts.includes(host)) hosts.push(host);
-  };
-  for (const url of urls) addHost(hostOf(url));
-  for (const match of linkText.matchAll(DOMAIN_RE)) {
-    const host = hostOf(`https://${match[1]}`);
-    if (host && isLikelyDomain(host)) addHost(host);
-  }
-  for (const embed of input.embeds) {
-    for (const value of [embed.url, embed.image?.url, embed.video?.url, embed.thumbnail?.url]) {
-      if (typeof value === "string") addHost(hostOf(value));
+  const invites: string[] = [];
+  const inviteHosts: string[] = [];
+  if (links) {
+    const urls = [...linkText.matchAll(URL_RE)].map(match => stripTrailing(match[0]));
+    const addHost = (host: string | null) => {
+      if (host && !hosts.includes(host)) hosts.push(host);
+    };
+    for (const url of urls) addHost(hostOf(url));
+    for (const match of linkText.matchAll(DOMAIN_RE)) {
+      const host = hostOf(`https://${match[1]}`);
+      if (host && isLikelyDomain(host)) addHost(host);
     }
+    for (const embed of input.embeds) {
+      for (const value of [embed.url, embed.image?.url, embed.video?.url, embed.thumbnail?.url]) {
+        if (typeof value === "string") addHost(hostOf(value));
+      }
+    }
+    invites.push(...[...linkText.matchAll(INVITE_RE)].map(match => match[1]!.toLowerCase()));
+    inviteHosts.push(...new Set([...linkText.matchAll(INVITE_RE)].map(match => hostOf(`https://${match[0]}`)).filter((host): host is string => host !== null)));
   }
-  const invites = [...linkText.matchAll(INVITE_RE)].map(match => match[1]!.toLowerCase());
-  const inviteHosts = [...new Set([...linkText.matchAll(INVITE_RE)].map(match => hostOf(`https://${match[0]}`)).filter((host): host is string => host !== null))];
-  const attachments = input.attachments.map(attachment => ({ name: attachment.name, extension: extensionOf(attachment.name), contentType: attachment.contentType }));
+  const attachments = media
+    ? input.attachments.map(attachment => ({ name: attachment.name, extension: extensionOf(attachment.name), contentType: attachment.contentType }))
+    : [];
   const mediaTypes = new Set<"image" | "video">();
-  for (const attachment of attachments) {
-    const type = attachmentMediaType(attachment.contentType, attachment.extension);
-    if (type) mediaTypes.add(type);
+  if (media) {
+    for (const attachment of attachments) {
+      const type = attachmentMediaType(attachment.contentType, attachment.extension);
+      if (type) mediaTypes.add(type);
+    }
+    for (const embed of input.embeds) {
+      if (embed.image?.url || embed.thumbnail?.url) mediaTypes.add("image");
+      if (embed.video?.url) mediaTypes.add("video");
+    }
+    if (input.stickerCount > 0) mediaTypes.add("image");
   }
-  for (const embed of input.embeds) {
-    if (embed.image?.url || embed.thumbnail?.url) mediaTypes.add("image");
-    if (embed.video?.url) mediaTypes.add("video");
-  }
-  if (input.stickerCount > 0) mediaTypes.add("image");
   return {
     channelId: input.channelId,
-    canonical: canonical(input.content),
+    canonical: needs.canonical === false ? "" : canonical(input.content),
     hosts,
     invites,
     inviteHosts,
-    emojiCount: emojiCount(input.content),
+    emojiCount: needs.emoji === false ? 0 : emojiCount(input.content),
     attachments,
     mediaTypes,
     hasMedia: mediaTypes.size > 0,
     hasLink: hosts.length > 0 || invites.length > 0,
-    caps: capsOf(input.content),
+    caps: needs.caps === false ? { letters: 0, percent: 0 } : capsOf(input.content),
   };
 }

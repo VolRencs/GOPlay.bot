@@ -1,18 +1,32 @@
 import { withTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
+import { read, type ReadStatement } from "../db/typed.ts";
 import { logger } from "./logger.ts";
 import { stableJson } from "./json.ts";
 
-type AuditActor = { name: string };
+type AuditActor = { name: string; id?: string };
 
 const RETENTION = 1000;
 const PRUNE_EVERY = 25;
 const pendingPrune = new Map<string, number>();
+let discordAccountStmt: ReadStatement<{ accountId: string }> | null = null;
+
+function discordAccountId(userId: string | undefined): string | null {
+  if (!userId) return null;
+  try {
+    discordAccountStmt ??= read<{ accountId: string }>("SELECT accountId FROM account WHERE userId=? AND providerId='discord'");
+    return discordAccountStmt.get(userId)?.accountId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function recordDashboardChange(guildId: string, actor: AuditActor, section: string, summary: string, strict = false) {
   const count = (pendingPrune.get(guildId) ?? 0) + 1;
+  const accountId = discordAccountId(actor.id);
   try {
     withTransaction(() => {
-      stmt.dashboardAuditInsert.run(guildId, actor.name.slice(0, 100), section.slice(0, 50), summary.slice(0, 500), Date.now());
+      stmt.dashboardAuditInsert.run(guildId, actor.name.slice(0, 100), section.slice(0, 50), summary.slice(0, 500), Date.now(), accountId);
       if (count >= PRUNE_EVERY) stmt.dashboardAuditPrune.run(guildId, guildId, RETENTION - 1);
     });
     pendingPrune.set(guildId, count >= PRUNE_EVERY ? 0 : count);

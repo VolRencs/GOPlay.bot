@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Check, LogOut, ShieldCheck, X } from "lucide-react";
 import { authClient } from "../lib/auth-client.ts";
-import { useAsyncAction, useDismissOnOutside } from "./dashboard/ui.tsx";
+import { useAsyncAction, useDismissOnOutside } from "./dashboard/actions.ts";
 import type { AccountAccess } from "../lib/access.ts";
 import { AppLink } from "./brand.tsx";
 

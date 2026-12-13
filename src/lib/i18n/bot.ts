@@ -1,11 +1,11 @@
 import { langQueries } from "../../db/statements.ts";
-import { ttlCacheSync } from "../cache.ts";
+import { createGuildSettingsCache } from "../settings-cache.ts";
 import type { Bi, Locale } from "./core.ts";
 
-const langCache = ttlCacheSync<string, Locale>((guildId) => {
+const langCache = createGuildSettingsCache<Locale>((guildId) => {
   const row = langQueries.get.get(guildId);
   return row?.lang === "en" ? "en" : "ru";
-}, 10_000);
+});
 
 export const guildLang = langCache.get;
 export const invalidateGuildLang = langCache.delete;

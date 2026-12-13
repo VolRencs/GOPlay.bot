@@ -15,6 +15,7 @@ import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAsset
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { deleteDiscordMessage } from "#lib/discord-api.ts";
+import { bumpSettingsVersion } from "#lib/settings-version.ts";
 
 type RequestData = { id?: number; saveOnly?: boolean; updateMessage?: boolean; name: string; channelId?: string; mode?: "embed" | "text"; payload: EmbedContent };
 
@@ -76,6 +77,7 @@ async function verifySendings(guildId: string): Promise<EmbedsGetDto> {
           stmt.panelDelete.run(guildId, sending.channel_id, sending.message_id);
         }
         deleteEmbedSendings(guildId, stale.map(sending => sending.id));
+        bumpSettingsVersion(guildId);
       });
       const staleIds = new Set(stale.map(sending => sending.id));
       sendings = sendings.filter(sending => !staleIds.has(sending.id));
@@ -197,6 +199,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     const detached = withTransaction(() => {
       const changed = Number(stmt.embedDetach.run(Date.now(), guildId, sending.channel_id, sending.message_id).changes);
       stmt.panelDelete.run(guildId, sending.channel_id, sending.message_id);
+      bumpSettingsVersion(guildId);
       embedsQueries.sendingDelete.run(sendingId, guildId);
       return changed > 0;
     });
@@ -220,6 +223,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   withTransaction(() => {
     for (const target of targets.values()) stmt.panelDelete.run(guildId,target.channel_id,target.message_id);
     embedsQueries.delete.run(id,guildId);
+    bumpSettingsVersion(guildId);
   });
   after(() => cleanupUnusedDraftImages(guildId));
   recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалён шаблон «${item.name}»${failed ? ` (не удалено сообщений: ${failed})` : ""}`);

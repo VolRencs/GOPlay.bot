@@ -42,28 +42,21 @@ function sweepEntries<V>(entries: Map<unknown, Entry<V>>, ttlMs: number, sweptAt
   for (const [key, entry] of entries) if (entry.expiresAt + ttlMs <= now) entries.delete(key);
 }
 
-export function ttlCacheSync<K, V>(loader: (key: K) => V, ttlMs: number) {
-  const entries = new Map<K, Entry<V>>();
-  const sweptAt = { value: 0 };
-  return {
-    get(key: K): V {
-      const hit = entries.get(key);
-      if (hit && hit.expiresAt > Date.now()) return hit.value;
-      const value = loader(key);
-      entries.set(key, { value, expiresAt: Date.now() + ttlMs });
-      sweepEntries(entries, ttlMs, sweptAt);
-      return value;
-    },
-    delete(key: K) { entries.delete(key); },
-    clear() { entries.clear(); },
-  };
-}
-
-export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: number) {
+export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: number, maxEntries = 1_000) {
   const entries = new Map<K, Entry<V>>();
   const pending = new Map<K, Promise<V>>();
   const generations = new Map<K, number>();
   const sweptAt = { value: 0 };
+  const enforceLimit = () => {
+    while (entries.size > maxEntries) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+    if (generations.size > maxEntries * 2) {
+      for (const key of generations.keys()) if (!entries.has(key) && !pending.has(key)) generations.delete(key);
+    }
+  };
   return {
     get(key: K): Promise<V> {
       const hit = entries.get(key);
@@ -75,6 +68,7 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
         created = loader(key).then(value => {
           if ((generations.get(key) ?? 0) === generation) {
             entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+            enforceLimit();
           }
           return value;
         }).catch(error => {

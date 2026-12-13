@@ -6,6 +6,7 @@ useTempDb("goplay-levels-");
 
 const { xpForLevel, levelFromXp, levelProgress, rewardForLevel, levelDefaults, MAX_LEVEL } = await import("../src/lib/levels.ts");
 const { levelSettingsFor } = await import("../src/lib/levels-store.ts");
+const { bumpSettingsVersion } = await import("../src/lib/settings-version.ts");
 const { db } = await import("../src/db/database.ts");
 const { stmt } = await import("../src/db/statements.ts");
 
@@ -53,6 +54,7 @@ test("настройки читаются с дефолтами, клампам�
     ignored_channel_ids_json: JSON.stringify(["123456789012345"]), ignored_role_ids_json: JSON.stringify([]),
     notify_mode: "dm", notify_channel_id: null,
   });
+  bumpSettingsVersion("g1");
   const saved = levelSettingsFor("g1");
   assert.equal(saved.enabled, true);
   assert.equal(saved.xp_per_message, 20);
@@ -65,6 +67,7 @@ test("настройки читаются с дефолтами, клампам�
     ignored_channel_ids_json: "[]", ignored_role_ids_json: "[]",
     notify_mode: "bogus", notify_channel_id: null,
   });
+  bumpSettingsVersion("g2");
   const clamped = levelSettingsFor("g2");
   assert.equal(clamped.xp_per_message, 100);
   assert.equal(clamped.base_xp, 10);

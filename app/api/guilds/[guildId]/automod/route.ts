@@ -6,6 +6,7 @@ import { createKeyedLock } from "#lib/cache.ts";
 import { withTransaction } from "#db/database.ts";
 import { recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { stableJson } from "#lib/json.ts";
+import { bumpSettingsVersion } from "#lib/settings-version.ts";
 import { RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type AutomodGet, type AutomodSettings, type RuleInput } from "#lib/automod/rules.ts";
 import { getAutomodRules, getAutomodSettings, getNativeRules, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
 
@@ -38,6 +39,7 @@ async function saveSettings(guildId: string, user: { id: string; name: string },
   withTransaction(() => {
     saveAutomodSettings(guildId, after);
     markAllNativePending(guildId);
+    bumpSettingsVersion(guildId);
     recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, "Общие настройки: ", describeSettings(before), describeSettings(after));
   });
   return NextResponse.json({ ok: true, ...(nativeRules ? { syncState: "pending" } : {}) });
@@ -54,6 +56,7 @@ async function saveRule(guildId: string, user: { id: string; name: string }, raw
   const before = current ? ruleInput(current) : ruleInput(defaultRule(input.kind));
   withTransaction(() => {
     saveAutomodRule(guildId, input);
+    bumpSettingsVersion(guildId);
     recordDashboardDiff(guildId, user, AUDIT_SECTION.automod, `Правило «${RULES[input.kind].title.ru}»: `, describeRule(before, "ru"), describeRule(input, "ru"));
   });
   return NextResponse.json({ ok: true, syncState: input.engine === "discord" ? "pending" : "synced" });

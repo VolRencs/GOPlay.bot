@@ -74,6 +74,7 @@ export type AdminDataDto = {
 type AuditEntryDto = {
   id: number;
   userName: string;
+  actorAccountId: string | null;
   section: string;
   summary: string;
   createdAt: number;
@@ -84,11 +85,12 @@ export type AuditListDto = { entries: AuditEntryDto[]; total: number };
 export type AuditEntrySource = {
   id: number;
   user_name: string;
+  actor_account_id: string | null;
   section: string;
   summary: string;
   created_at: number;
 };
 
 export function toAuditDto(row: AuditEntrySource): AuditEntryDto {
-  return { id: row.id, userName: row.user_name, section: row.section, summary: row.summary, createdAt: row.created_at };
+  return { id: row.id, userName: row.user_name, actorAccountId: row.actor_account_id, section: row.section, summary: row.summary, createdAt: row.created_at };
 }

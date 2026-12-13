@@ -44,10 +44,8 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
     if (!text) return;
     const id = ++toastSeq;
     setToasts(list => [...list.slice(-3), { id, text, tone }]);
-    if (tone !== "error") {
-      const timer = setTimeout(() => dismissToast(id), tone === "warn" ? 8000 : 4500);
-      toastTimers.current.set(id, timer);
-    }
+    const timer = setTimeout(() => dismissToast(id), tone === "error" ? 12_000 : tone === "warn" ? 8_000 : 4_500);
+    toastTimers.current.set(id, timer);
   }, [dismissToast]);
 
   useEffect(() => () => { for (const timer of toastTimers.current.values()) clearTimeout(timer); }, []);

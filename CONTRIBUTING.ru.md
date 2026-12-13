@@ -6,7 +6,7 @@
 
 ## Стек и команды
 
-- Node ≥ 26.13.1, pnpm 12.28.0, ffmpeg с libopus. `ytrust 1.6.0` ставится как нативная зависимость pnpm.
+- Node ≥ 26.13.1, pnpm 12.29.0, ffmpeg с libopus. `ytrust 1.6.0` ставится как нативная зависимость pnpm.
 - `pnpm i --frozen-lockfile` — установка.
 - `cp .env.example .env` — заполнить `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
@@ -29,11 +29,15 @@
   `description_localizations` для EN).
 - Тексты бота RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
   Новую строку добавляйте сразу в оба языка.
-- Схема БД: нумерованные SQL-файлы в `src/db/migrations/`, применяются по порядку
-  через `src/db/database.ts` с отметкой в таблице `_migrations`. Для любого
-  изменения схемы добавляйте новую миграцию `NNN_*.sql`; уже применённые
-  миграции редактировать нельзя. `001_init.sql` — база для свежих установок.
+- Схема БД: в проекте одна база (`data/bot.sqlite`).
+  `src/db/migrations/001_init.sql` — единственный baseline и всегда должен
+  совпадать с живой схемой. Изменения применяйте напрямую к базе и в том же
+  изменении переносите в `001_init.sql`. Новые файлы миграций не создаются.
   Таблицы better-auth трогать нельзя — ими управляет `scripts/migrate-auth.ts`.
+- Настройки: сохраняйте через `settingsPutRoute` либо вызывайте
+  `bumpSettingsVersion(guildId)` в той же транзакции. Чтение в боте — только
+  через `createGuildSettingsCache` из `src/lib/settings-cache.ts`; не добавляйте
+  новый TTL/`data_version`-кеш. Подробности — `docs/architecture.md`.
 - API дашборда: `app/api/guilds/[guildId]/*/route.ts`. Любая новая точка обязана
   идти через публичные обёртки из `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
   и проверять все channel/role/message ID из запроса через

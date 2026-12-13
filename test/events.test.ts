@@ -5,7 +5,7 @@ useTempDb("goplay-events-test-");
 import type { EventInputDto } from "../src/contracts/events.ts";
 const store = await import("../src/lib/events/store.ts");
 const embed = await import("../src/lib/events/embed.ts");
-const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
+const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
 const { parseEventEmbed, parseEventButtons, renderEventEmbed, renderEventButtons, renderableOf } = embed;
 
 await seedGuilds(["g1", "g2", "g3"]);
@@ -232,6 +232,19 @@ test("deleteEvent, updateEventMessage and detachEventMessage", () => {
   assert.equal(getEvent(other.id)!.message_id, "m2");
   detachEventMessage("m2");
   assert.equal(getEvent(other.id)!.message_id, null);
+});
+
+test("listEventsPage отдаёт total и соблюдает limit/offset", () => {
+  const before = listEvents("g3").length;
+  insertEvent("g3", { ...baseInput(), scheduledAt: now + 1 });
+  insertEvent("g3", { ...baseInput(), scheduledAt: now + 2 });
+  const first = listEventsPage("g3", 1, 0);
+  assert.equal(first.total, before + 2);
+  assert.equal(first.events.length, 1);
+  const second = listEventsPage("g3", 1, 1);
+  assert.equal(second.total, before + 2);
+  assert.equal(second.events.length, 1);
+  assert.notEqual(first.events[0]!.id, second.events[0]!.id);
 });
 
 test("applyEventRole and sendReminderDm are no-ops without a token", async () => {

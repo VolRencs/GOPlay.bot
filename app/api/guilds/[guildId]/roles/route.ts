@@ -12,6 +12,7 @@ import { roleRef } from "#lib/format.ts";
 import { ROLE_MODES, ROLE_STYLES, toDto as toRolePanelDto, type RolePanelInput, type RolePanelRowDto } from "#contracts/roles.ts";
 import { stripVariationSelectors, toDiscordEmoji, toDiscordReaction } from "goemoji/discord";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { bumpSettingsVersion } from "#lib/settings-version.ts";
 
 const isButtonStyle = (value: unknown): value is ButtonStyleName => typeof value === "string" && Object.hasOwn(BUTTON_STYLE_IDS, value);
 
@@ -100,17 +101,31 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } else {
     const existing = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
     if (existing) return jsonError("На этом сообщении уже есть панель самовыдачи. Откройте её в списке и сохраните изменения.", 409);
-    panelId = Number(rolesQueries.insert.run(guildId, embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now()).lastInsertRowid);
+    try {
+      panelId = withTransaction(() => {
+        const id = Number(rolesQueries.insert.run(guildId, embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now()).lastInsertRowid);
+        for (const option of options) {
+          rolesQueries.optionInsert.run(id, option.roleId, (option.label || embed.name).slice(0, 80), option.emoji || null, option.buttonColor);
+        }
+        bumpSettingsVersion(guildId);
+        return id;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) return jsonError("На этом сообщении уже есть панель самовыдачи.", 409);
+      throw error;
+    }
     created = true;
   }
   const persistOptions = () => {
+    if (created) return;
     withTransaction(() => {
-      if (!created && rolesQueries.update.run(embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now(), panelId, guildId).changes === 0)
+      if (rolesQueries.update.run(embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now(), panelId, guildId).changes === 0)
         throw new Error("panel deleted concurrently");
       rolesQueries.optionsDelete.run(panelId);
       for (const option of options) {
         rolesQueries.optionInsert.run(panelId, option.roleId, (option.label || embed.name).slice(0, 80), option.emoji || null, option.buttonColor);
       }
+      bumpSettingsVersion(guildId);
     });
   };
   const patchMessage = async (channelId: string, messageId: string, components: unknown[]) => {
@@ -143,7 +158,10 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } catch (error) {
     logger.warn("[ROLES] Привязка панели к сообщению не удалась", guildId, error);
     if (created) {
-      rolesQueries.delete.run(panelId, guildId);
+      withTransaction(() => {
+        rolesQueries.delete.run(panelId, guildId);
+        bumpSettingsVersion(guildId);
+      });
       try {
         if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
         else await patchMessage(embed.channel_id, embed.message_id, []);
@@ -157,7 +175,10 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const concurrent = error instanceof Error && error.message === "panel deleted concurrently";
     logger.warn(concurrent ? "[ROLES] Панель удалена параллельно во время сохранения" : "[ROLES] Не удалось сохранить панель", guildId, error);
     if (created) {
-      rolesQueries.delete.run(panelId, guildId);
+      withTransaction(() => {
+        rolesQueries.delete.run(panelId, guildId);
+        bumpSettingsVersion(guildId);
+      });
       try {
         if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
         else await patchMessage(embed.channel_id, embed.message_id, []);
@@ -217,8 +238,11 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     discordFailed = true;
     logger.warn("[ROLES] Не удалось удалить элементы панели в Discord", guildId, id, error);
   }
-  rolesQueries.delete.run(id, guildId);
-  recordDashboardChange(guildId, user, AUDIT_SECTION.roles, `Удалена панель «${panel.title}»`);
+  withTransaction(() => {
+    rolesQueries.delete.run(id, guildId);
+    bumpSettingsVersion(guildId);
+    recordDashboardChange(guildId, user, AUDIT_SECTION.roles, `Удалена панель «${panel.title}»`);
+  });
   if (discordFailed || (response && !response.ok && response.status !== 404)) return NextResponse.json({ ok: true, warning: "Панель удалена из dashboard, но Discord не подтвердил удаление элементов." });
   return NextResponse.json({ ok: true });
 });

@@ -3,9 +3,9 @@ import { withTransaction } from "../../db/database.ts";
 import { aliveGuildIds, isForeignKeyError, stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
-import { createKeyedLock, ttlCacheSync } from "../../lib/cache.ts";
+import { createKeyedLock } from "../../lib/cache.ts";
 import { levelFromXp, levelProgress, rewardForLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
-import { levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
+import { invalidateLevelSettings, levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
 import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
 import { levelsTr } from "../../lib/i18n/bot/levels.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
@@ -13,6 +13,7 @@ import { progressBar, userRef } from "../../lib/format.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { fetchMember, fetchMemberFresh } from "../utils/members.ts";
 import { createCleanupGate } from "../../lib/server-cleanup.ts";
+import { on, onOnce } from "../events.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
 type LevelUp = { guildId: string; userId: string; level: number };
@@ -22,8 +23,7 @@ const VOICE_INTERVAL = 60_000;
 const COOLDOWN_RETENTION_MS = 3_600_000;
 const BAR_SIZE = 12;
 
-const settingsCache = ttlCacheSync<string, LevelSettings>((guildId) => levelSettingsFor(guildId), 10_000);
-const settingsFor = (guildId: string) => settingsCache.get(guildId);
+const settingsFor = levelSettingsFor;
 const pending = new Map<string, PendingXp>();
 const cleanupGate = createCleanupGate(new Set(["levels"]));
 const messageCooldowns = new Map<string, number>();
@@ -107,11 +107,14 @@ function handleMessage(message: Message): void {
   addPending(message.guild.id, message.author.id, settings.xp_per_message, 1, 0);
 }
 
-function handleVoiceState(newState: VoiceState): void {
+function handleVoiceState(oldState: VoiceState, newState: VoiceState): void {
   const guild = newState.guild;
   const key = keyFor(guild.id, newState.id);
-  if (!newState.channelId || newState.member?.user.bot) voiceSessions.delete(key);
-  else voiceSessions.set(key, { guildId: guild.id, userId: newState.id, channelId: newState.channelId });
+  if (!newState.channelId || newState.member?.user.bot) { voiceSessions.delete(key); return; }
+  // Mute/deafen updates should not rewrite an existing session, but they must
+  // be able to recreate one lost after a reconnect or a transient cache miss.
+  if (oldState.channelId === newState.channelId && voiceSessions.get(key)?.channelId === newState.channelId) return;
+  voiceSessions.set(key, { guildId: guild.id, userId: newState.id, channelId: newState.channelId });
 }
 
 function tickVoice(client: Client): void {
@@ -121,8 +124,10 @@ function tickVoice(client: Client): void {
     const guild = client.guilds.cache.get(session.guildId);
     const channel = guild?.channels.cache.get(session.channelId);
     if (!guild || !channel?.isVoiceBased()) { voiceSessions.delete(key); continue; }
-    const member = guild.members.cache.get(session.userId) ?? channel.members.get(session.userId);
-    if (!member) { voiceSessions.delete(key); continue; }
+    const member = channel.members.get(session.userId);
+    // A cached member can stay in guild.members after leaving the channel, so
+    // verify membership through the channel itself.
+    if (!member || member.voice.channelId !== channel.id) { voiceSessions.delete(key); continue; }
     if (guild.afkChannelId === channel.id) continue;
     const voice = member.voice;
     if (voice.selfMute || voice.selfDeaf || voice.serverMute || voice.serverDeaf) continue;
@@ -192,25 +197,28 @@ function purgeLevelsGuild(guildId: string): void {
   // the last window. A real wipe is rejected by the guild FK.
   for (const key of [...voiceSessions.keys()]) if (key.startsWith(prefix)) voiceSessions.delete(key);
   for (const key of [...messageCooldowns.keys()]) if (key.startsWith(prefix)) messageCooldowns.delete(key);
-  settingsCache.delete(guildId);
+  invalidateLevelSettings(guildId);
 }
 
-function seedVoiceSessions(client: Client): void {
-  for (const guild of client.guilds.cache.values()) {
-    for (const channel of guild.channels.cache.values()) {
-      if (!channel.isVoiceBased()) continue;
-      for (const member of channel.members.values()) {
-        if (!member.user.bot) voiceSessions.set(keyFor(guild.id, member.id), { guildId: guild.id, userId: member.id, channelId: channel.id });
-      }
+function seedGuildVoiceSessions(guild: Guild): void {
+  for (const channel of guild.channels.cache.values()) {
+    if (!channel.isVoiceBased()) continue;
+    for (const member of channel.members.values()) {
+      if (!member.user.bot) voiceSessions.set(keyFor(guild.id, member.id), { guildId: guild.id, userId: member.id, channelId: channel.id });
     }
   }
 }
 
+function seedVoiceSessions(client: Client): void {
+  for (const guild of client.guilds.cache.values()) seedGuildVoiceSessions(guild);
+}
+
 export function registerLevels(client: Client): void {
-  client.on(Events.MessageCreate, message => guard("LEVELS", () => handleMessage(message)));
-  client.on(Events.VoiceStateUpdate, newState => guard("LEVELS_VOICE", () => handleVoiceState(newState)));
-  client.on(Events.GuildDelete, guild => purgeLevelsGuild(guild.id));
-  client.once(Events.ClientReady, () => seedVoiceSessions(client));
+  on(client, Events.MessageCreate, "LEVELS", message => handleMessage(message));
+  on(client, Events.VoiceStateUpdate, "LEVELS_VOICE", (oldState, newState) => handleVoiceState(oldState, newState));
+  on(client, Events.GuildCreate, "LEVELS_GUILD_READY", guild => seedGuildVoiceSessions(guild));
+  on(client, Events.GuildDelete, "LEVELS_PURGE", guild => purgeLevelsGuild(guild.id));
+  onOnce(client, Events.ClientReady, "LEVELS_READY", () => seedVoiceSessions(client));
   levelTimer = setInterval(() => {
     const levelUps = flushLevels();
     if (levelUps.length) guard("LEVELS", () => applyLevelUps(client, levelUps));

@@ -34,4 +34,4 @@ export type EventListItemDto = Omit<EventViewDto, "participants"> & {
   participants: (EventViewDto["participants"][number] & { name: string | null })[];
 };
 
-export type EventListDto = { events: EventListItemDto[] };
+export type EventListDto = { events: EventListItemDto[]; total: number };

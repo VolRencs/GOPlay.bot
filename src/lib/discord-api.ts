@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "./logger.ts";
+import { ttlCacheAsync } from "./cache.ts";
 
 type DiscordRole = { id: string; name?: string; managed: boolean; position: number };
 
@@ -42,14 +43,24 @@ export async function deleteDiscordMessage(channelId: string, messageId: string)
   }
 }
 
+const dmChannels = ttlCacheAsync<string, string>(async (userId) => {
+  const response = await discordFetch("/users/@me/channels", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ recipient_id: userId }),
+  });
+  if (!response.ok) throw new Error(`DM channel ${response.status}`);
+  const { id } = await response.json() as { id: string };
+  return id;
+}, 300_000);
+
 export async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
   if (!process.env.DISCORD_TOKEN) return false;
   try {
     const headers = { "content-type": "application/json" };
-    const channel = await discordFetch("/users/@me/channels", { method: "POST", headers, body: JSON.stringify({ recipient_id: userId }) });
-    if (!channel.ok) return false;
-    const { id } = await channel.json() as { id: string };
-    const message = await discordFetch(`/channels/${id}/messages`, { method: "POST", headers, body: JSON.stringify({ content: content.slice(0, 2000) }) });
+    const channelId = await dmChannels.get(userId);
+    const message = await discordFetch(`/channels/${channelId}/messages`, { method: "POST", headers, body: JSON.stringify({ content: content.slice(0, 2000) }) });
+    if (!message.ok && message.status === 404) dmChannels.delete(userId);
     return message.ok;
   } catch { return false; }
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { userRef } from "#lib/format.ts";
 import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
-import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, SettingsSkeleton, StatusPill, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, useMediaField, usePanelAction } from "./hooks.ts";
@@ -49,13 +49,26 @@ export function EventsPanel() {
   const channels = resources?.channels ?? [];
   const roles = resources?.roles ?? [];
   const emojis = resources?.emojis ?? [];
-  const { data: events, reload, error, loading } = useApiResource<EventListItemDto[]>(
-    signal => apiGet<EventListDto>(guildEndpoint(guildId, "events"), signal).then(result => result.ok
-      ? { ok: true as const, data: result.data.events }
-      : { ok: false as const, error: result.error }),
-    [guildId],
-    [],
+  const pageSize = 50;
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [collected, setCollected] = useState<EventListItemDto[]>([]);
+  const { data: page, reload: reloadPage, error, loading } = useApiResource<EventListDto | null>(
+    signal => apiGet<EventListDto>(`${guildEndpoint(guildId, "events")}?limit=${pageSize}&offset=${offset}`, signal),
+    [guildId, offset],
+    null,
   );
+  const events = offset === 0 ? (page?.events ?? collected) : collected;
+  useEffect(() => {
+    if (!page) return;
+    setTotal(page.total);
+    setCollected(current => offset === 0 ? page.events : [...current, ...page.events]);
+  }, [page, offset]);
+  const reload = useCallback(() => {
+    setOffset(0);
+    setCollected([]);
+    reloadPage();
+  }, [reloadPage]);
   const config = useConfigDraft<EventFormState>(emptyEventForm, true);
   const { editingId, draft } = config.value;
   const configRef = useRef(config);
@@ -205,7 +218,7 @@ export function EventsPanel() {
   useRegisterChanges("events", { dirty, save: report => save(undefined, report), discard: restoreSaved });
 
   async function remove(e: EventListItemDto) {
-    if (!(await confirmAction(`Удалить событие «${e.embed.title ?? "без названия"}»? Сообщение в Discord тоже будет удалено.`, "Удалить"))) return;
+    if (!(await confirmAction(`Удалить событие «${e.embed.title ?? "без названия"}»? Сообщение в Discord тоже будет удалено.`, "Удалить", "danger"))) return;
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `events?id=${e.id}`), { method: "DELETE" }, "Не удалось удалить событие."),
       data => {
@@ -217,7 +230,7 @@ export function EventsPanel() {
   }
 
   async function removeParticipant(e: EventListItemDto, userId: string) {
-    if (!(await confirmAction(`Удалить участника ${userId} из события?`, "Удалить"))) return;
+    if (!(await confirmAction(`Удалить участника ${userId} из события?`, "Удалить", "danger"))) return;
     await run(
       () => apiSend<{ promotedUserId?: string; warning?: string }>(guildEndpoint(guildId, `events?id=${e.id}&participant=${userId}`), { method: "DELETE" }, "Не удалось удалить участника."),
       data => {
@@ -237,12 +250,12 @@ export function EventsPanel() {
   };
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
-  if (loading && !events.length) return <p className="muted">Загрузка событий…</p>;
+  if (loading && !events.length) return <SettingsSkeleton label="Загрузка событий"/>
 
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader title="События" note={`${events.length}`}
+        <CardHeader title="События" note={total > events.length ? `${events.length} из ${total}` : `${events.length}`}
           action={<SaveButton saving={busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"}/>}/>
       </article>
 
@@ -257,13 +270,18 @@ export function EventsPanel() {
             }/>
           );
         }) : <p className="muted">Событий пока нет.</p>}
+        {events.length < total && (
+          <button type="button" className="btn secondary small" disabled={loading} onClick={() => setOffset(events.length)}>
+            {loading ? "Загружаем…" : `Показать ещё (${total - events.length})`}
+          </button>
+        )}
       </>}>
         <section className="card workbench-editor">
           <div className="workbench-editor-head">
             <h2>{editingId ? "Редактирование события" : "Новое событие"}</h2>
             <div className="row-actions">
               {editingId && <button type="button" className="btn success small" disabled={busy} onClick={() => void save("live")}>Начать сейчас</button>}
-              {editingId && <button type="button" className="btn danger small" disabled={busy} onClick={() => void confirmAction("Завершить событие? Запись и кнопки будут отключены.", "Завершить").then(ok => ok && save("completed"))}>Завершить</button>}
+              {editingId && <button type="button" className="btn danger small" disabled={busy} onClick={() => void confirmAction("Завершить событие? Запись и кнопки будут отключены.", "Завершить", "danger").then(ok => ok && save("completed"))}>Завершить</button>}
             </div>
           </div>
           <WorkbenchEditorBody>

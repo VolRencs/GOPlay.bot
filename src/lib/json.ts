@@ -1,4 +1,19 @@
-export const jsonError = (message: string, status = 400): Response => Response.json({ error: message }, { status });
+const DEFAULT_ERROR_CODES: Record<number, string> = {
+  400: "bad_request",
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  409: "conflict",
+  413: "payload_too_large",
+  415: "unsupported_media_type",
+  429: "rate_limited",
+  500: "internal",
+  502: "bad_gateway",
+  503: "unavailable",
+};
+
+export const jsonError = (message: string, status = 400, code = DEFAULT_ERROR_CODES[status] ?? "error", headers: Record<string, string> = {}): Response =>
+  Response.json({ error: message, code }, { status, headers: { "cache-control": "no-store", ...headers } });
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; response: Response };
 

@@ -4,7 +4,7 @@ import type { WelcomeDomain } from "../contracts/welcome.ts";
 
 export type GuildNameRow = { name: string };
 export type GuildIdRow = { id: string };
-export type DataVersionRow = { data_version: number };
+export type GuildSettingsVersionRow = { guild_id: string; version: number };
 
 export type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
 

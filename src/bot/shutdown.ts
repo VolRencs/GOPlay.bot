@@ -9,6 +9,9 @@ import { stopEvents } from "./events/index.ts";
 import { stopPendingNativeEvents } from "./automod/sync.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
+import { runtime } from "./runtime/registry.ts";
+import { stopMusic } from "./music/index.ts";
+import { stopTempChannels } from "./tempchannels/index.ts";
 
 let shuttingDown = false;
 
@@ -28,6 +31,9 @@ export async function shutdown(client: Client, exitCode = 0) {
   stopLevels();
   stopEvents();
   stopPendingNativeEvents();
+  stopMusic();
+  stopTempChannels();
+  runtime.stopTimers();
   stopMessageCache();
   let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");
@@ -39,6 +45,8 @@ export async function shutdown(client: Client, exitCode = 0) {
   }
   try { await flushRewards(); } catch (error) { logger.warn("[LEVELS] Не удалось дождаться наград при остановке", error); }
   destroyAllSessions();
+  // Session teardown notifies the music panel and may schedule one last debounce.
+  stopMusic();
   try { await client.destroy(); } catch (error) { logger.warn("[BOT] Ошибка при закрытии клиента", error); }
   closeDatabase();
   process.exit(exitCode);

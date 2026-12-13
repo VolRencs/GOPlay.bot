@@ -107,7 +107,7 @@ export function AppealsPanel() {
                   <div className="appeal-buttons">
                     {row.status==="pending"&&<button type="button" className="btn secondary" disabled={busy} onClick={()=>void review(row,"reviewing")}>Взять в работу</button>}
                     <button type="button" className="btn success" disabled={busy} onClick={()=>void confirmAction("Одобрить апелляцию и снять наказание в Discord?", "Одобрить").then(ok => ok && review(row,"approved"))}>Одобрить</button>
-                    <button type="button" className="btn danger" disabled={busy} onClick={()=>void confirmAction("Отклонить апелляцию?", "Отклонить").then(ok => ok && review(row,"rejected"))}>Отклонить</button>
+                    <button type="button" className="btn danger" disabled={busy} onClick={()=>void confirmAction("Отклонить апелляцию?", "Отклонить", "danger").then(ok => ok && review(row,"rejected"))}>Отклонить</button>
                     <button type="button" className="btn secondary" disabled={busy} onClick={()=>void confirmAction("Закрыть апелляцию без изменения наказания?", "Закрыть").then(ok => ok && review(row,"closed"))}>Закрыть</button>
                   </div>
                 </div>:<p className="muted">Апелляция завершена — её статус больше нельзя изменить.</p>}

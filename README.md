@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.28.0-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.29.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (Next.js + bot) sharing one SQLite database. Stack
 (versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.28.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.29.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
 
@@ -49,7 +49,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.28.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.29.0**,
 **ffmpeg with libopus**. The native `ytrust 1.6.0` module is installed by `pnpm`.
 
 ```bash
@@ -94,7 +94,9 @@ pnpm test    # node --test test/*.test.ts
 | `DATABASE_PATH` | optional | SQLite path, default `data/bot.sqlite` |
 | `BETTER_AUTH_URL` | required in prod | Canonical URL (`https://…` in production) |
 | `BETTER_AUTH_SECRET` | required | Session secret; generate with `openssl rand -base64 32` |
-| `DEBUG` | optional | `1` enables info logs, default `0` |
+| `LOG_LEVEL` | optional | `debug` / `info` / `warn` / `error` / `silent`, default `info` |
+| `DEBUG` | optional | `1` enables debug logs when `LOG_LEVEL` is unset |
+| `NO_COLOR` | optional | any value disables ANSI colors in logs |
 | `DASHBOARD_ALLOWED_DISCORD_IDS` | optional | Dashboard allowlist (empty = anyone managing the server) |
 | `ADMIN_DISCORD_IDS` | needed for `/admin` | Owner IDs, comma-separated, otherwise 403 for everyone |
 | `FFMPEG_PATH` | optional | Path to `ffmpeg` (defaults to PATH lookup) |
@@ -127,16 +129,18 @@ app/                  Next.js App Router: landing, /dashboard, /admin,
                       /login, API (/api/guilds, /api/admin, /api/auth),
                       upload serving (/uploads/...); styles/ — design tokens
                       and page/component CSS
-src/bot/              Bot entry point (index.ts) + modules:
-                      commands, moderation, automod, appeals, logging, tempchannels, music
-                      (panel/command/shared), events, levels, welcome, self-roles,
+src/bot/              Bot entry point (index.ts), runtime/ (event + timer registry)
+                      and modules: commands, moderation, automod, appeals, logging,
+                      tempchannels, music, events, levels, welcome, self-roles,
                       onboarding, interactions, config-cache, metrics, heartbeat, shutdown
-src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/*.sql
+src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
+src/settings/         Settings registry: one definition per section + route adapters
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n
 src/components/       React: user-menu + dashboard/* (tab panels)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)
+docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (reverse-proxy example)
 test/                 *.test.ts (node --test)
 data/                 SQLite, logs, uploads (not in git, except .gitkeep)

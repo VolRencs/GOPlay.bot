@@ -5,7 +5,7 @@ import { parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
-import { CardHeader, channelOptions, ColorRow, confirmAction, NumberField, SaveButton, Select, ToggleRow, useObjectUrl, settingsGate } from "./ui.tsx";
+import { CardHeader, channelOptions, ColorRow, confirmAction, NumberField, Select, ToggleRow, useObjectUrl, settingsGate } from "./ui.tsx";
 import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -23,7 +23,7 @@ const formatBytes = (bytes: number) => bytes >= 1024 * 1024
 
 export function WelcomeSettings() {
   const { guildId, resources, notify, fail } = useDashboard();
-  const { value, setValue, patch, saved, dirty, loadError, reload, saving, saveNow } = useSettingsTab<WelcomeDto, WelcomeDto>({
+  const { value, setValue, patch, saved, loadError, reload } = useSettingsTab<WelcomeDto, WelcomeDto>({
     initial: { ...welcomeDefaults },
     fromGet: data => ({ ...welcomeDefaults, ...data }),
     toBody: value => value,
@@ -69,7 +69,7 @@ export function WelcomeSettings() {
 
   async function removeBackground() {
     if (uploadState || removing) return;
-    if (!(await confirmAction("Удалить фон картинки приветствия?", "Удалить"))) return;
+    if (!(await confirmAction("Удалить фон картинки приветствия?", "Удалить", "danger"))) return;
     setRemoving(true);
     const sent = await apiSend<{ warning?: string }>(endpoint, { method: "DELETE" }, "Не удалось удалить фон.");
     setRemoving(false);
@@ -81,9 +81,6 @@ export function WelcomeSettings() {
   }
 
   return <section className="panel-stack">
-    <article className="card settings-card">
-      <CardHeader title="Приветствие и прощание" action={<SaveButton saving={saving} disabled={!dirty} onClick={saveNow}/>}/>
-    </article>
     <div className="welcome-layout">
     <div className="event-settings">
       <MemberEvent title="Приветствие новых участников" event="welcome" channels={channels} value={value} onChange={setValue} onUpload={upload} onRemove={removeBackground} bgTimestamp={bgTimestamp} previewBackground={localPreview || null} uploadProgress={uploadState} removing={removing}/>

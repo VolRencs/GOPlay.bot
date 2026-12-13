@@ -1,14 +1,25 @@
 import { styleText } from "node:util";
 
-type Level = "info" | "warn" | "error";
+type Level = "debug" | "info" | "warn" | "error";
+type Threshold = Level | "silent";
 
-const debugEnabled = process.env.DEBUG === "1";
+const LEVEL_ORDER: Record<Level, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
-const LEVELS: Record<Level, { color: "cyan" | "yellow" | "red"; label: string }> = {
+function threshold(): Threshold {
+  const configured = process.env.LOG_LEVEL?.toLowerCase();
+  if (configured === "silent") return "silent";
+  if (configured === "debug" || configured === "info" || configured === "warn" || configured === "error") return configured;
+  return process.env.DEBUG === "1" ? "debug" : "info";
+}
+
+const LEVELS: Record<Level, { color: "cyan" | "yellow" | "red" | "gray"; label: string }> = {
+  debug: { color: "gray", label: "DEBUG" },
   info: { color: "cyan", label: "INFO" },
   warn: { color: "yellow", label: "WARN" },
   error: { color: "red", label: "ERROR" },
 };
+
+const colorEnabled = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 
 function timestamp() {
   const d = new Date();
@@ -23,17 +34,20 @@ function safeString(value: unknown): string {
 }
 
 function emit(level: Level, parts: unknown[]) {
-  if (level === "info" && !debugEnabled) return;
+  const limit = threshold();
+  if (limit === "silent" || LEVEL_ORDER[level] < LEVEL_ORDER[limit]) return;
   const line = parts.map(safeString).join(" ");
   const stamp = timestamp();
   const { color, label } = LEVELS[level];
-  const colored = `${styleText(color, `${stamp} [${label.padEnd(5)}]`)} ${line}`;
+  const prefix = `${stamp} [${label.padEnd(5)}]`;
+  const colored = colorEnabled ? `${styleText(color, prefix)} ${line}` : `${prefix} ${line}`;
   if (level === "error") console.error(colored);
   else if (level === "warn") console.warn(colored);
   else console.log(colored);
 }
 
 export const logger = {
+  debug: (...parts: unknown[]) => emit("debug", parts),
   info: (...parts: unknown[]) => emit("info", parts),
   warn: (...parts: unknown[]) => emit("warn", parts),
   error: (...parts: unknown[]) => emit("error", parts),

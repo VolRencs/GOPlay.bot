@@ -6,7 +6,7 @@ import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type Embed
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, SaveButton, SectionError, Select, SettingsSkeleton, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, usePanelAction } from "./hooks.ts";
@@ -107,7 +107,7 @@ export function RoleSettings() {
   }
 
   async function remove(panel: SavedRolePanel) {
-    if (!(await confirmAction(`Удалить панель «${panel.title}»? Бот постарается снять кнопки и реакции с сообщения в Discord.`, "Удалить"))) return;
+    if (!(await confirmAction(`Удалить панель «${panel.title}»? Бот постарается снять кнопки и реакции с сообщения в Discord.`, "Удалить", "danger"))) return;
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `roles?id=${panel.id}`), { method: "DELETE" }, "Не удалось удалить панель."),
       data => {
@@ -150,7 +150,7 @@ export function RoleSettings() {
   useRegisterChanges("roles", { dirty, save: publish, discard: restoreSaved });
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
-  if (loading && !panels.length) return <p className="muted">Загрузка панелей…</p>;
+  if (loading && !panels.length) return <SettingsSkeleton label="Загрузка панелей"/>
 
   return (
     <section className="panel-stack">

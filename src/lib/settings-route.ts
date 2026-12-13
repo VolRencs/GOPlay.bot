@@ -4,10 +4,11 @@ import { withTransaction } from "../db/database.ts";
 import { guildRoute, readJson } from "./guild-access.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
 import { stableJson, type ParseResult } from "./json.ts";
+import { bumpSettingsVersion } from "./settings-version.ts";
 
 type Loaded<T> = { state: T; exists: boolean };
 
-type SettingsPutConfig<T> = {
+export type SettingsPutConfig<T> = {
   load(guildId: string): Loaded<T>;
   parse(body: unknown, guildId: string, current: T): ParseResult<T>;
   validate?: (guildId: string, value: T) => Promise<Response | null>;
@@ -21,8 +22,13 @@ type SettingsPutConfig<T> = {
   sortArrays?: boolean;
 };
 
-export function settingsGetRoute<T>(load: (guildId: string) => T) {
-  return guildRoute((_, { guildId }) => NextResponse.json(load(guildId)));
+type SettingsGetConfig<T> = {
+  load: (guildId: string) => Loaded<T>;
+  get?: (guildId: string) => unknown;
+};
+
+export function settingsGetRoute<T>(config: SettingsGetConfig<T>) {
+  return guildRoute((_, { guildId }) => NextResponse.json(config.get ? config.get(guildId) : config.load(guildId).state));
 }
 
 const settingsLocks = createKeyedLock();
@@ -43,6 +49,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
       if (invalid) return invalid;
       return withTransaction(() => {
         config.save(guildId, next);
+        bumpSettingsVersion(guildId);
         recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
         return NextResponse.json({ ok: true, ...config.respond?.(guildId, next) });
       });

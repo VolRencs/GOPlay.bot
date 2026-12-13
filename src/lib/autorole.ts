@@ -1,5 +1,5 @@
 import { stmt } from "../db/statements.ts";
-import { ttlCacheSync } from "./cache.ts";
+import { createGuildSettingsCache } from "./settings-cache.ts";
 import { toAutoroleDto, type AutoroleDto } from "../contracts/roles.ts";
 
 export function autoroleState(guildId: string): { state: AutoroleDto; exists: boolean } {
@@ -11,7 +11,7 @@ function loadAutorole(guildId: string): AutoroleDto {
   return autoroleState(guildId).state;
 }
 
-const cache = ttlCacheSync<string, AutoroleDto>(loadAutorole, 10_000);
+const cache = createGuildSettingsCache<AutoroleDto>(loadAutorole);
 
 export const autoroleSettingsFor = cache.get;
 export const invalidateAutoroleSettings = cache.delete;

@@ -1,24 +1,32 @@
-import { Events, type Client, type ClientEvents, type Interaction } from "discord.js";
-import { guard } from "../lib/errors.ts";
+import type { Client, ClientEvents, Interaction } from "discord.js";
+import { runtime } from "./runtime/registry.ts";
 
 export function on<K extends keyof ClientEvents>(
-  client: Client,
+  _client: Client,
   event: K,
   tag: string,
   handler: (...args: ClientEvents[K]) => unknown,
+  options: { order?: number } = {},
 ): void {
-  client.on(event, (...args) => guard(tag, () => handler(...args)));
+  runtime.on(event, tag, handler, options);
+  runtime.attach(_client);
 }
 
-type InteractionHandler = (interaction: Interaction) => unknown;
-const interactionHandlers: InteractionHandler[] = [];
+export function onOnce<K extends keyof ClientEvents>(
+  _client: Client,
+  event: K,
+  tag: string,
+  handler: (...args: ClientEvents[K]) => unknown,
+  options: { order?: number } = {},
+): void {
+  runtime.on(event, tag, handler, { ...options, once: true });
+  runtime.attach(_client);
+}
 
-export function onInteraction(tag: string, handler: InteractionHandler): void {
-  interactionHandlers.push(interaction => guard(tag, () => handler(interaction)));
+export function onInteraction(tag: string, handler: (interaction: Interaction) => unknown): void {
+  runtime.onInteraction(tag, handler);
 }
 
 export function registerInteractionDispatcher(client: Client): void {
-  client.on(Events.InteractionCreate, interaction => {
-    for (const handler of interactionHandlers) handler(interaction);
-  });
+  runtime.attach(client);
 }

@@ -1,26 +1,5 @@
-import { loggingQueries } from "#db/statements.ts";
-import { parseLoggingInput, type LoggingDto } from "#contracts/logging.ts";
 import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
-import { loggingState, loggingView } from "#lib/settings-views.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
-import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
+import { loggingSection } from "#settings/index.ts";
 
-export const GET = settingsGetRoute(guildId => loggingState(guildId).state);
-
-export const PUT = settingsPutRoute<LoggingDto>({
-  load: guildId => loggingState(guildId),
-  parse: body => parseLoggingInput(body),
-  validate: async (guildId, value) => {
-    const result = await validateResources(guildId, {
-      channels: { ids: [value.channelId], types: CHANNEL_TYPES.text },
-    });
-    return result.ok ? null : resourceError(result);
-  },
-  view: loggingView,
-  save: (guildId, state) => {
-    loggingQueries.upsert.run({ guild_id: guildId, channel_id: state.channelId, categories_json: JSON.stringify(state.categories) });
-  },
-  section: AUDIT_SECTION.logging,
-  prefix: "Журнал событий: ",
-  saveMissing: true,
-});
+export const GET = settingsGetRoute(loggingSection);
+export const PUT = settingsPutRoute(loggingSection);

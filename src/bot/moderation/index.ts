@@ -5,6 +5,7 @@ import { hasRecentPunishment } from "../../db/automod.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
+import { runtime } from "../runtime/registry.ts";
 import { addMetric } from "../metrics.ts";
 import { time } from "../../lib/perf.ts";
 import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
@@ -199,10 +200,10 @@ export function purgeUserMessages(guild: Guild, userId: string, hours: number): 
   return state.promise;
 }
 
-setInterval(() => {
+runtime.timer("moderation:purges", 60_000, "MODERATION:PURGES", () => {
   const now = Date.now();
   for (const [key, at] of recentPurges) if (now - at > PURGE_COOLDOWN_MS * 4) recentPurges.delete(key);
-}, 60_000).unref();
+});
 
 async function purgeMessages(guild: Guild, userId: string, cutoff: number): Promise<number> {
   const started = performance.now();

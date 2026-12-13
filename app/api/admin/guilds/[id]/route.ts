@@ -2,6 +2,7 @@ import { NextResponse } from "next/server.js";
 import { adminRoute, discordFetch, isSnowflake, jsonError, readJsonRecord } from "#lib/guild-access.ts";
 import { wipeGuildData } from "#lib/server-cleanup.ts";
 import { deleteGuildFiles } from "#lib/uploads.ts";
+import { invalidateAdminCache } from "#lib/admin-cache.ts";
 
 export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) => {
   if (!isSnowflake(guildId)) return jsonError("Некорректный идентификатор сервера.");
@@ -19,6 +20,7 @@ export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) 
   }
 
   if (wipe) wipeGuildData(guildId);
+  invalidateAdminCache();
   const fileErrors = wipe ? await deleteGuildFiles(guildId) : [];
 
   return NextResponse.json({

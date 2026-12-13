@@ -4,18 +4,22 @@ import { logger } from "../../lib/logger.ts";
 import { count } from "../../lib/perf.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { safeJson } from "../../lib/json.ts";
-import { ttlCacheAsync, ttlCacheSync } from "../../lib/cache.ts";
+import { ttlCacheAsync } from "../../lib/cache.ts";
+import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { guildLang } from "../../lib/i18n/bot.ts";
 import { renderLogEvent } from "../../lib/logging/render.ts";
 import { type LogEvent, type LogType } from "../../lib/logging/registry.ts";
 import { isEmbedLimitError, takeLogBatch } from "../../lib/log-batch.ts";
+import { runtime } from "../runtime/registry.ts";
 
 let client: Client | null = null;
-export function initLogging(c: Client) { client = c; }
+export function initLogging(c: Client) {
+  client = c;
+  runtime.timer("logging:cleanup", 60_000, "LOG:CLEANUP", pruneLogState);
+}
 
-const SETTINGS_TTL = 5_000;
-const settingsCache = ttlCacheSync<string, { channelId: string | null; categories: Record<string, boolean> }>((guildId) => {
+const settingsCache = createGuildSettingsCache<{ channelId: string | null; categories: Record<string, boolean> }>((guildId) => {
   count("db.settings_load");
   try {
     const setting = stmt.loggingSettings.get(guildId);
@@ -24,7 +28,9 @@ const settingsCache = ttlCacheSync<string, { channelId: string | null; categorie
     logger.warn("[LOG] Не удалось прочитать настройки логирования", guildId, error);
     return { channelId: null, categories: {} };
   }
-}, SETTINGS_TTL);
+});
+
+export const invalidateLoggingSettings = settingsCache.delete;
 
 export function loggingCategoryEnabled(guildId: string, type: LogType): boolean {
   const settings = settingsCache.get(guildId);
@@ -207,11 +213,12 @@ export async function flushLogs(timeoutMs = 5_000): Promise<void> {
 
 const botActions = new Map<string, number>();
 const BOT_ACTION_TTL = 15_000;
-setInterval(() => {
+
+function pruneLogState(): void {
   const now = Date.now();
   for (const [key, at] of botActions) if (now - at > BOT_ACTION_TTL) botActions.delete(key);
   for (const [key, at] of recentLogs) if (now - at > DEDUPE_TTL) recentLogs.delete(key);
-}, 60_000).unref();
+}
 export function markBotAction(guildId: string, type: string, targetId: string) { botActions.set(`${guildId}:${type}:${targetId}`, Date.now()); }
 export function clearBotAction(guildId: string, type: string, targetId: string) { botActions.delete(`${guildId}:${type}:${targetId}`); }
 export function isBotAction(guildId: string, type: string, targetId: string): boolean {

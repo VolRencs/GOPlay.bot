@@ -2,13 +2,13 @@ import { after, NextResponse } from "next/server.js";
 import { discordFetch, guildMemberNamesFor, guildRoute, isSnowflake, jsonError, readFormDataJson, requireBotToken } from "#lib/guild-access.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
-import { channelRef, formatTime, roleRef, userRef } from "#lib/format.ts";
+import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/format.ts";
 import { stableJson } from "#lib/json.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, reattachStoredAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
-import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEvents, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
+import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
 import type { EventInputDto, EventListDto } from "#contracts/events.ts";
@@ -93,11 +93,13 @@ async function syncDiscord(current: EventRow, channelId: string, embed: EventEmb
   return { messageId: null, warning: "Не удалось восстановить сообщение события." };
 }
 
-export const GET = guildRoute(async (_, { guildId }) => {
-  const events = listEvents(guildId);
+export const GET = guildRoute(async (request, { guildId }) => {
+  const url = new URL(request.url);
+  const { limit, offset } = parsePagination(url.searchParams, { defaultLimit: 50 });
+  const { events, total } = listEventsPage(guildId, limit, offset);
   const ids = events.flatMap(view => view.participants.map(p => p.userId));
   const names = await guildMemberNamesFor(guildId, ids).catch(() => new Map<string, string>());
-  return NextResponse.json<EventListDto>({ events: events.map(view => ({ ...view, participants: view.participants.map(p => ({ ...p, name: names.get(p.userId) ?? null })) })) });
+  return NextResponse.json<EventListDto>({ total, events: events.map(view => ({ ...view, participants: view.participants.map(p => ({ ...p, name: names.get(p.userId) ?? null })) })) });
 });
 
 export const POST = guildRoute(async (request, { guildId, user }) => {

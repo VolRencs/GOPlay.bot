@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.28.0-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.29.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (Next.js + бот) с одной SQLite-базой. Стек
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.28.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
+pnpm **12.29.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
 > Полная английская версия: [README.md](README.md).
@@ -50,7 +50,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.28.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.29.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.6.0` устанавливается через `pnpm`.
 
 ```bash
@@ -95,7 +95,9 @@ pnpm test    # node --test test/*.test.ts
 | `DATABASE_PATH` | опционально | Путь к SQLite, по умолчанию `data/bot.sqlite` |
 | `BETTER_AUTH_URL` | обязательна в проде | Канонический URL (`https://…` в проде) |
 | `BETTER_AUTH_SECRET` | обязательна | Секрет сессий; генерация: `openssl rand -base64 32` |
-| `DEBUG` | опционально | `1` включает info-логи, по умолчанию `0` |
+| `LOG_LEVEL` | опционально | `debug` / `info` / `warn` / `error` / `silent`, по умолчанию `info` |
+| `DEBUG` | опционально | `1` включает debug-логи, если `LOG_LEVEL` не задан |
+| `NO_COLOR` | опционально | любое значение отключает ANSI-цвета в логах |
 | `DASHBOARD_ALLOWED_DISCORD_IDS` | опционально | Allowlist дашборда (пусто = любой управляющий сервером) |
 | `ADMIN_DISCORD_IDS` | нужна для `/admin` | ID владельцев через запятую, иначе 403 всем |
 | `FFMPEG_PATH` | опционально | Путь к `ffmpeg` (по умолчанию из PATH) |
@@ -127,16 +129,18 @@ pnpm test    # node --test test/*.test.ts
 app/                  Next.js App Router: лендинг, /dashboard, /admin,
                       /login, API (/api/guilds, /api/admin, /api/auth),
                       раздача загрузок (/uploads/...); styles/ — токены и CSS
-src/bot/              Точка входа бота (index.ts) + модули:
-                      commands, moderation, automod, appeals, logging, tempchannels, music
-                      (panel/command/shared), events, levels, welcome, self-roles,
+src/bot/              Точка входа бота (index.ts), runtime/ (регистрация событий
+                      и таймеров) и модули: commands, moderation, automod, appeals,
+                      logging, tempchannels, music, events, levels, welcome, self-roles,
                       onboarding, interactions, config-cache, metrics, heartbeat, shutdown
-src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/*.sql
+src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
+src/settings/         Реестр настроек: одно определение на секцию + адаптеры роутов
 src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg стек), i18n
 src/components/       React: user-menu + dashboard/* (панели вкладок)
 scripts/              migrate-auth.ts, run-both.ts (запуск бота и веба)
+docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (пример reverse-proxy)
 test/                 *.test.ts (node --test)
 data/                 SQLite, логи, загрузки (не в git, кроме .gitkeep)

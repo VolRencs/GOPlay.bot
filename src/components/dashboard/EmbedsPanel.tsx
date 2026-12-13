@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Send, Trash2 } from "lucide-react";
-import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmbedComposer, SaveButton, SectionError, Select, asFields, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmbedComposer, SaveButton, SectionError, Select, SettingsSkeleton, asFields, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, useMediaField, usePanelAction } from "./hooks.ts";
@@ -201,7 +201,7 @@ export function EmbedsPanel() {
   }
 
   async function remove(item: EmbedDto) {
-    if (!(await confirmAction(`Удалить «${item.name}» из Discord и списка шаблонов?`, "Удалить"))) return;
+    if (!(await confirmAction(`Удалить «${item.name}» из Discord и списка шаблонов?`, "Удалить", "danger"))) return;
     await run(
       () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `embeds?id=${item.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       data => {
@@ -213,7 +213,7 @@ export function EmbedsPanel() {
   }
 
   async function removeSending(s: EmbedSendingDto) {
-    if (!(await confirmAction("Удалить это отправленное сообщение из Discord?", "Удалить"))) return;
+    if (!(await confirmAction("Удалить это отправленное сообщение из Discord?", "Удалить", "danger"))) return;
     await run(
       () => apiSend<{ detached?: boolean }>(guildEndpoint(guildId, `embeds?sendingId=${s.id}`), { method: "DELETE" }, "Не удалось удалить сообщение."),
       data => {
@@ -225,7 +225,7 @@ export function EmbedsPanel() {
   }
 
   if (error) return <SectionError message={error} onRetry={reload}/>;
-  if (loading && !items.length) return <p className="muted">Загрузка сообщений…</p>;
+  if (loading && !items.length) return <SettingsSkeleton label="Загрузка сообщений"/>
 
   const selectedItem = items.find(item => item.id === form.id) ?? null;
   const selectedSendings = form.id ? sendings.filter(sending => sending.embedId === form.id) : [];

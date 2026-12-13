@@ -55,6 +55,40 @@
   --font-ui: "Onest", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
 
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-base: .9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --leading-tight: 1.2;
+  --leading-normal: 1.55;
+
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+
+  --z-nav: 40;
+  --z-overlay: 80;
+  --z-popover: 90;
+  --z-toast: 100;
+
+  --surface-0: var(--ink);
+  --surface-1: var(--panel-solid);
+  --surface-2: var(--panel-inset);
+  --text-1: var(--text);
+  --text-2: var(--soft);
+  --text-3: var(--muted);
+
   --shadow-card: 0 20px 55px rgb(0 0 0 / 28%);
   --shadow-pop: 0 26px 74px rgb(0 0 0 / 58%);
 

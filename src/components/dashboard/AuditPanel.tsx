@@ -52,7 +52,7 @@ export function ServerDataCleanup() {
   const { busy, run } = usePanelAction({ onDone: notify, onError: fail });
   const [active, setActive] = useState<string | null>(null);
   const runCleanup = async (target: (typeof cleanupTargetsM)[number]) => {
-    if (!(await confirmAction(target.confirm.ru, "Очистить"))) return;
+    if (!(await confirmAction(target.confirm.ru, "Очистить", "danger"))) return;
     setActive(target.key);
     try {
       await run(
