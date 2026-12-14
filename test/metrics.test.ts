@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { seedGuilds, useTempDb } from "./helpers.ts";
+import { markCleanup, seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-test-");
 const { addMessage, flushMetrics } = await import("../src/bot/metrics.ts");
@@ -44,8 +44,7 @@ test("a deleted guild is evicted without blocking live metrics", () => {
 
 test("a cleanup marker drops pending metrics only for metric targets", () => {
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM guild_daily_metrics WHERE guild_id='g1'").get() as { n: number }).n;
-  const mark = (target: string, updatedAt: number) => db.prepare("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id,target) DO UPDATE SET updated_at=excluded.updated_at")
-    .run("g1", target, updatedAt);
+  const mark = (target: string, updatedAt: number) => markCleanup(db, "g1", target, updatedAt);
   db.prepare("DELETE FROM guild_daily_metrics WHERE guild_id='g1'").run();
   mark("levels", Date.now() + 1_000);
   addMessage("g1", "c1", "u1");
@@ -71,15 +70,17 @@ test("temp trigger parsing and name template rendering", () => {
 test("temp config resolution: each preset configures its own trigger channels", () => {
   const guild = "g4";
   db.prepare("INSERT OR IGNORE INTO guilds(id,name) VALUES(?,?)").run(guild, guild);
-  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Main", '["111"]', "cat1", "Room {username}", 5, 1, 0, 1);
-  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Private", '["222"]', "cat2", "{username} private", 2, 0, 1, 1);
+  const mainCategory = "123456789012345601";
+  const privateCategory = "123456789012345602";
+  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Main", '["111"]', mainCategory, "Room {username}", 5, 1, 0, 1);
+  db.prepare("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)").run(guild, "Private", '["222"]', privateCategory, "{username} private", 2, 0, 1, 1);
   const main = getConfig(guild, "111");
-  assert.equal(main.category_id, "cat1");
+  assert.equal(main.category_id, mainCategory);
   assert.equal(main.name_template, "Room {username}");
   assert.equal(main.user_limit, 5);
   assert.equal(main.can_manage_access, 0);
   const custom = getConfig(guild, "222");
-  assert.equal(custom.category_id, "cat2");
+  assert.equal(custom.category_id, privateCategory);
   assert.equal(custom.name_template, "{username} private");
   assert.equal(custom.user_limit, 2);
   assert.equal(custom.can_rename, 0);

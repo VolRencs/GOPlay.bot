@@ -172,20 +172,36 @@ type MetaFields = {
   mediaUrlExpiresAt?: number;
 };
 
-function metaFields(meta: MetaLike): MetaFields {
-  const duration = finiteNumber(meta.duration) ?? 0;
-  const thumbnail = pickThumbnail(meta);
-  const format = pickAudioFormat(meta);
-  const mediaUrl = format && typeof format.url === "string" && format.url ? format.url : undefined;
-  const mediaHeaders = format ? formatHeaders(format) : undefined;
-  const mediaUrlExpiresAt = format ? formatExpiresAt(format) ?? Date.now() + MEDIA_URL_TTL_MS : undefined;
+type OptionalMetaFields = {
+  thumbnail?: string | undefined;
+  mediaUrl?: string | undefined;
+  mediaHeaders?: Record<string, string> | undefined;
+  mediaUrlExpiresAt?: number | undefined;
+};
+
+function buildMetaFields(duration: number, fields: OptionalMetaFields): MetaFields {
   return {
     duration,
-    ...(thumbnail ? { thumbnail } : {}),
-    ...(mediaUrl ? { mediaUrl } : {}),
-    ...(mediaHeaders ? { mediaHeaders } : {}),
-    ...(mediaUrlExpiresAt ? { mediaUrlExpiresAt } : {}),
+    ...(fields.thumbnail ? { thumbnail: fields.thumbnail } : {}),
+    ...(fields.mediaUrl ? { mediaUrl: fields.mediaUrl } : {}),
+    ...(fields.mediaHeaders ? { mediaHeaders: fields.mediaHeaders } : {}),
+    ...(fields.mediaUrlExpiresAt ? { mediaUrlExpiresAt: fields.mediaUrlExpiresAt } : {}),
   };
+}
+
+function cachedMeta(title: string, fields: MetaFields): CachedMeta {
+  return { title, ...fields };
+}
+
+function metaFields(meta: MetaLike): MetaFields {
+  const format = pickAudioFormat(meta);
+  const mediaUrl = format && typeof format.url === "string" && format.url ? format.url : undefined;
+  return buildMetaFields(finiteNumber(meta.duration) ?? 0, {
+    thumbnail: pickThumbnail(meta),
+    mediaUrl,
+    mediaHeaders: format ? formatHeaders(format) : undefined,
+    mediaUrlExpiresAt: format ? formatExpiresAt(format) ?? Date.now() + MEDIA_URL_TTL_MS : undefined,
+  });
 }
 
 function cacheSingleMeta(key: string, meta: CachedMeta): void {
@@ -203,7 +219,7 @@ function trackFromFullMeta(meta: VideoResult, fallbackQuery: string, requestedBy
     requestedBy,
     ...fields,
   };
-  cacheSingleMeta(normalizeTrackKey(track.query), { title: track.title, ...fields });
+  cacheSingleMeta(normalizeTrackKey(track.query), cachedMeta(track.title, fields));
   return track;
 }
 
@@ -232,17 +248,22 @@ async function holdResolveSlot<T>(work: Promise<T>): Promise<void> {
 
 type ResolveRun = { meta: ResolveResult | null; error: BackendFailure | null };
 const RESOLVE_TIMEOUT: ResolveRun = { meta: null, error: { ok: false, code: "TIMEOUT", message: "resolve timed out" } };
+const MEDIA_TIMEOUT: BackendFailure = { ok: false, code: "TIMEOUT", message: "media resolve timed out" };
 
-function runResolve(query: string, playlistLimit: number): Promise<ResolveRun> {
+function runInResolveSlot<T>(start: () => Promise<T>, timeoutMs: number, timeoutResult: T): Promise<T> {
   return withResolveSlot(async () => {
-    const work = runResolveOnce(query, playlistLimit);
-    const result = await withTimeout(work, RESOLVE_TIMEOUT_MS);
-    if (result !== TIMED_OUT) return result;
+    const work = start();
+    const value = await withTimeout(work, timeoutMs);
+    if (value !== TIMED_OUT) return value;
     // Keep the limiter slot occupied until the native resolve settles, but cap
     // how many timed-out workers we are willing to keep in the background.
     await holdResolveSlot(work);
-    return RESOLVE_TIMEOUT;
+    return timeoutResult;
   });
+}
+
+function runResolve(query: string, playlistLimit: number): Promise<ResolveRun> {
+  return runInResolveSlot(() => runResolveOnce(query, playlistLimit), RESOLVE_TIMEOUT_MS, RESOLVE_TIMEOUT);
 }
 
 async function runResolveOnce(query: string, playlistLimit: number): Promise<ResolveRun> {
@@ -413,13 +434,7 @@ async function refreshMedia(track: Track, key: string): Promise<MediaSourceResul
   }
   count("music.media_resolve");
   const started = performance.now();
-  const result = await withResolveSlot(async () => {
-    const work = resolveAudioMedia(target);
-    const value = await withTimeout(work, MEDIA_RESOLVE_TIMEOUT_MS);
-    if (value !== TIMED_OUT) return value;
-    await holdResolveSlot(work);
-    return { ok: false, code: "TIMEOUT", message: "media resolve timed out" } as const;
-  });
+  const result = await runInResolveSlot(() => resolveAudioMedia(target), MEDIA_RESOLVE_TIMEOUT_MS, MEDIA_TIMEOUT);
   time("music.media_resolve", performance.now() - started);
   if (!result.ok) {
     logger.warn("[MUSIC] Не удалось получить медиа-URL", normalizeTrackKey(track.query).slice(0, 100), result.code, redactMediaUrl(result.message).slice(0, 200));
@@ -436,19 +451,18 @@ async function refreshMedia(track: Track, key: string): Promise<MediaSourceResul
   }
   const duration = typeof audio.duration === "number" && audio.duration > 0 ? audio.duration : 0;
   const thumbnail = typeof audio.thumbnail === "string" && audio.thumbnail ? audio.thumbnail : undefined;
-  applyCachedMeta(track, { title: audio.title, duration, ...(thumbnail ? { thumbnail } : {}) });
+  const meta = cachedMeta(audio.title, buildMetaFields(duration, {
+    thumbnail,
+    mediaUrl: audio.url,
+    mediaHeaders: headers,
+    mediaUrlExpiresAt: expiresAt,
+  }));
+  applyCachedMeta(track, meta);
   if (duration > MAX_DURATION_SECONDS) {
     return { ok: false, detail: "track is longer than the limit", code: "TOO_LONG" };
   }
   setMedia(track, audio.url, headers, expiresAt);
-  cacheSingleMeta(key, {
-    title: audio.title,
-    duration,
-    ...(thumbnail ? { thumbnail } : {}),
-    mediaUrl: audio.url,
-    ...(headers ? { mediaHeaders: headers } : {}),
-    mediaUrlExpiresAt: expiresAt,
-  });
+  cacheSingleMeta(key, meta);
   return { ok: true, source: { url: audio.url, ...(headers ? { headers } : {}) } };
 }
 

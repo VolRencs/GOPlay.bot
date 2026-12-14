@@ -37,30 +37,6 @@ for (const name of readdirSync(migrations).filter((file) => /^\d+_.+\.sql$/.test
     }
   }
 }
-// Backfill schema objects for databases created before the baseline was updated.
-// Migrations are applied only once, so existing installations need these
-// idempotent guards to start with the current code.
-function hasColumn(table: string, column: string): boolean {
-  return (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).some(row => row.name === column);
-}
-
-function ensureColumn(table: string, column: string, definition: string): void {
-  if (!hasColumn(table, column)) db.exec(`ALTER TABLE "${table}" ADD COLUMN ${definition}`);
-}
-
-withTransaction(() => {
-  db.exec(`
-CREATE TABLE IF NOT EXISTS guild_settings_version (
-  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
-  version INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL
-)`);
-  ensureColumn("dashboard_audit", "actor_account_id", "actor_account_id TEXT");
-  ensureColumn("temp_channels", "config_json", "config_json TEXT NOT NULL DEFAULT '{}'");
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_panels_message_unique ON self_role_panels(guild_id, channel_id, message_id) WHERE message_id IS NOT NULL");
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_markers_guild_target ON cleanup_markers(guild_id, target)");
-});
-
 export function closeDatabase() { db.close(); authDb.close(); }
 export const inTransaction = (): boolean => txDepth > 0;
 

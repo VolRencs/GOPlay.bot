@@ -6,7 +6,7 @@ import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type Embed
 import { roleStyleLabels } from "../../lib/labels.ts";
 import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
 import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
-import { CardHeader, confirmAction, confirmDiscard, EmojiPicker, RangeField, SaveButton, SectionError, Select, SettingsSkeleton, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, confirmAction, confirmDiscard, EmojiField, RangeField, SaveButton, SectionError, Select, SettingsSkeleton, ToggleRow, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, usePanelAction } from "./hooks.ts";
@@ -37,10 +37,7 @@ function RoleOptionRow({ option, index, roles, emojis, style, onChange, onRemove
           <input value={option.label} onChange={e => onChange({ label: e.target.value })} placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"}/>
         </label>
       )}
-      <div className="role-emoji-field">
-        <span className="field-label">Эмодзи</span>
-        <EmojiPicker value={option.emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis}/>
-      </div>
+      <EmojiField value={option.emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis}/>
       {style === "buttons" && (
         <label>
           Цвет кнопки

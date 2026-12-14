@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { buildWelcomeSvg, clampImageSize, renderWelcomeTemplate, WELCOME_DESIGN, welcomePreviewValues, type WelcomeImageConfig } from "#lib/welcome.ts";
+import { buildWelcomeSvg, clampAvatarSize, clampImageSize, renderWelcomeTemplate, WELCOME_DESIGN, welcomePreviewValues, type WelcomeImageConfig } from "#lib/welcome.ts";
 
 const { width: DESIGN_W, height: DESIGN_H } = WELCOME_DESIGN;
 const CENTER_X = DESIGN_W / 2;
@@ -125,10 +125,8 @@ export function WelcomePreview({ message, config: committed, background, enabled
 
     if (gesture.kind === "resize") {
       const scale = Math.max(Math.abs(event.clientX - gesture.centerX) / gesture.startDX, Math.abs(event.clientY - gesture.centerY) / gesture.startDY);
-      const low = Math.max(48, Math.round(48 * gesture.ratio));
-      const high = Math.min(420, Math.round(420 * gesture.ratio));
-      const width = Math.max(low, Math.min(high, Math.round(gesture.startW * scale)));
-      const patch = { avatarWidth: width, avatarHeight: Math.round(width / gesture.ratio) };
+      const nextSize = clampAvatarSize(Math.round(gesture.startW * scale), gesture.ratio);
+      const patch = { avatarWidth: nextSize.width, avatarHeight: nextSize.height };
       setLive(value => ({ ...value, ...patch }));
       queueCommit(patch);
       return;
@@ -181,10 +179,8 @@ export function WelcomePreview({ message, config: committed, background, enabled
     if (!delta) return;
     event.preventDefault();
     const ratio = live.avatarWidth / live.avatarHeight;
-    const low = Math.max(48, Math.round(48 * ratio));
-    const high = Math.min(420, Math.round(420 * ratio));
-    const width = Math.max(low, Math.min(high, live.avatarWidth + delta));
-    const patch = { avatarWidth: width, avatarHeight: Math.round(width / ratio) };
+    const nextSize = clampAvatarSize(live.avatarWidth + delta, ratio);
+    const patch = { avatarWidth: nextSize.width, avatarHeight: nextSize.height };
     setLive(value => ({ ...value, ...patch }));
     queueCommit(patch);
   };

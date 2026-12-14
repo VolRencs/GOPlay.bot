@@ -18,6 +18,8 @@ import {
 } from "../../lib/welcome-render.ts";
 import { logger } from "../../lib/logger.ts";
 import { createLimiter } from "../../lib/cache.ts";
+import { MAX_UPLOAD_BYTES } from "../../lib/constants.ts";
+import { WELCOME_PATH_PATTERN } from "../../lib/uploads.ts";
 
 const DATA_ROOT = resolve(process.cwd(), "data");
 const WELCOME_ROOT = resolve(DATA_ROOT, "uploads/welcome");
@@ -58,7 +60,7 @@ const renderCache = lruCache<Buffer>(60, 32 * 1024 * 1024, value => value.length
 const preparedCache = lruCache<PreparedBackground>(8, 8 * 1024 * 1024, value => value.data.length);
 const avatarCache = lruCache<Buffer>(50, 8 * 1024 * 1024, value => value.length);
 
-const AVATAR_MAX_BYTES = 8 * 1024 * 1024;
+const AVATAR_MAX_BYTES = MAX_UPLOAD_BYTES;
 const AVATAR_FAILURE_TTL = 60_000;
 const AVATAR_FAILURE_MAX = 100;
 const avatarFailures = new Map<string, number>();
@@ -129,7 +131,7 @@ type BackgroundFingerprint = { key: string; path: string | null; expected: boole
 
 async function backgroundFingerprint(path?: string | null): Promise<BackgroundFingerprint> {
   if (!path) return { key: "none", path: null, expected: false };
-  if (!/^\/uploads\/welcome\/\d{15,22}-welcome(?:-[A-Za-z0-9_-]+)?\.(png|jpg|webp)$/.test(path)) {
+  if (!WELCOME_PATH_PATTERN.test(path)) {
     return { key: `${path}:invalid`, path: null, expected: true };
   }
   const candidate = resolve(DATA_ROOT, "." + path);

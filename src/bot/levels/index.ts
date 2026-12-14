@@ -5,7 +5,7 @@ import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { levelFromXp, levelProgress, rewardAtLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
-import { invalidateLevelSettings, levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
+import { levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
 import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
 import { levelsTr } from "../../lib/i18n/bot/levels.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
@@ -206,7 +206,6 @@ function purgeLevelsGuild(guildId: string): void {
   // the last window. A real wipe is rejected by the guild FK.
   for (const key of [...voiceSessions.keys()]) if (key.startsWith(prefix)) voiceSessions.delete(key);
   for (const key of [...messageCooldowns.keys()]) if (key.startsWith(prefix)) messageCooldowns.delete(key);
-  invalidateLevelSettings(guildId);
 }
 
 function seedGuildVoiceSessions(guild: Guild): void {

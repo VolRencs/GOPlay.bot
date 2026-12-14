@@ -8,9 +8,8 @@ import { BOT_TOKEN_ERROR } from "./constants.ts";
 import { isSnowflake } from "./ids.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
 import { jsonError } from "./json.ts";
-import { MAX_JSON_BYTES } from "./http.ts";
+import { MAX_JSON_BYTES, parseContentLength } from "./http.ts";
 
-export { DiscordRateLimitError, discordFetch } from "./discord-api.ts";
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
 const manage=0x20n, admin=0x8n;
 function envIdList(name: string): string[] { return (process.env[name] ?? "").split(",").map(id => id.trim()).filter(Boolean); }
@@ -133,17 +132,15 @@ function sameOrigin(request: Request): boolean {
 function mutationGate(request: Request): Response | null {
   if (!MUTATION_METHODS.has(request.method)) return null;
   if (!sameOrigin(request)) return jsonError("Запрос с другого источника отклонён.", 403);
-  const rawLength = request.headers.get("content-length");
-  const declared = rawLength === null ? NaN : Number(rawLength);
-  const validLength = Number.isSafeInteger(declared) && declared >= 0;
-  if (rawLength !== null && !validLength) return jsonError("Некорректный размер запроса.", 400);
-  const hasBody = (validLength && declared > 0) || request.headers.has("transfer-encoding");
+  const declared = parseContentLength(request);
+  if (declared.state === "invalid") return jsonError("Некорректный размер запроса.", 400);
+  const hasBody = (declared.state === "valid" && declared.value > 0) || request.headers.has("transfer-encoding");
   if (BODY_METHODS.has(request.method) && hasBody) {
     const type = (request.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
     if (type !== "application/json" && type !== "multipart/form-data") {
       return jsonError("Неподдерживаемый тип содержимого.", 415);
     }
-    if (type === "application/json" && validLength && declared > MAX_JSON_BYTES) {
+    if (type === "application/json" && declared.state === "valid" && declared.value > MAX_JSON_BYTES) {
       return jsonError("Слишком большое тело запроса.", 413);
     }
   }
@@ -289,17 +286,11 @@ async function authorize(guildId: string): Promise<AuthorizeResult> {
   return request;
 }
 
-export { isSnowflake };
-
-export { jsonError } from "./json.ts";
-
 export const botTokenError = () => jsonError(BOT_TOKEN_ERROR, 503);
 
 export function requireBotToken(): Response | null {
   return process.env.DISCORD_TOKEN ? null : botTokenError();
 }
-
-export { readFormDataJson, readJson, readJsonRecord } from "./http.ts";
 
 const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
   const names = new Map<string, string>();

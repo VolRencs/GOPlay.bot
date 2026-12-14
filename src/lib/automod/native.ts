@@ -1,4 +1,5 @@
 import { MAX_TIMEOUT_SECONDS } from "../constants.ts";
+import { discordErrorText } from "../errors.ts";
 import { stableJson } from "../json.ts";
 import type { AutomodSettings, Preset, Rule, RuleKind } from "./rules.ts";
 
@@ -34,19 +35,19 @@ export function buildNativePayload(rule: Rule, settings: AutomodSettings, blockM
   }
   const triggerMetadata = (() => {
     if (rule.kind === "presets") {
-      const config = rule.config as { presets: Preset[]; allowList: string[] };
+      const config = rule.config;
       return { presets: config.presets.map(preset => NATIVE_PRESET[preset]), ...(config.allowList.length ? { allow_list: config.allowList } : {}) };
     }
     if (rule.kind === "keywords") {
-      const config = rule.config as { keywords: string[]; regex: string[]; allowList: string[] };
+      const config = rule.config;
       return { ...(config.keywords.length ? { keyword_filter: config.keywords } : {}), ...(config.regex.length ? { regex_patterns: config.regex } : {}), ...(config.allowList.length ? { allow_list: config.allowList } : {}) };
     }
     if (rule.kind === "mentions") {
-      const config = rule.config as { limit: number; raidProtection: boolean };
+      const config = rule.config;
       return { mention_total_limit: config.limit, mention_raid_protection_enabled: config.raidProtection };
     }
     if (rule.kind === "profiles") {
-      const config = rule.config as { keywords: string[]; allowList: string[] };
+      const config = rule.config;
       return { ...(config.keywords.length ? { keyword_filter: config.keywords } : {}), ...(config.allowList.length ? { allow_list: config.allowList } : {}) };
     }
     return {};
@@ -75,10 +76,6 @@ export function nativeKindFromName(name: string): RuleKind | null {
 
 export function isMaxRulesOfTypeError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const value = error as { code?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
-  const text = [value.code, value.message, value.rawError?.code, value.rawError?.message]
-    .filter((part): part is string | number => typeof part === "string" || typeof part === "number")
-    .map(String)
-    .join(" ");
+  const text = discordErrorText(error, { includeNumbers: true });
   return /AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED|maximum number of auto moderation rules of this type/i.test(text);
 }

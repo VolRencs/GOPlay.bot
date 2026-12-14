@@ -27,6 +27,21 @@ type WelcomeLayout = {
 };
 
 export const WELCOME_DESIGN = { width: 900, height: 480 } as const;
+export const AVATAR_SIZE_MIN = 48;
+export const AVATAR_SIZE_MAX = 420;
+
+export function avatarSizeBounds(ratio: number): { min: number; max: number } {
+  return {
+    min: Math.max(AVATAR_SIZE_MIN, Math.round(AVATAR_SIZE_MIN * ratio)),
+    max: Math.min(AVATAR_SIZE_MAX, Math.round(AVATAR_SIZE_MAX * ratio)),
+  };
+}
+
+export function clampAvatarSize(width: number, ratio: number): { width: number; height: number } {
+  const { min, max } = avatarSizeBounds(ratio);
+  const clamped = Math.max(min, Math.min(max, width));
+  return { width: clamped, height: Math.round(clamped / ratio) };
+}
 
 const defaultImageConfig: WelcomeImageConfig = {
   avatarWidth: 164, avatarHeight: 164, avatarX: 450, avatarY: 175,
@@ -47,8 +62,8 @@ export function parseImageConfig(value: unknown): WelcomeImageConfig {
   const parsed = typeof value === "string" ? safeJson<unknown>(value, {}) : value;
   const raw = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
   return {
-    avatarWidth: number(raw.avatarWidth, defaultImageConfig.avatarWidth, 48, 420),
-    avatarHeight: number(raw.avatarHeight, defaultImageConfig.avatarHeight, 48, 420),
+    avatarWidth: number(raw.avatarWidth, defaultImageConfig.avatarWidth, AVATAR_SIZE_MIN, AVATAR_SIZE_MAX),
+    avatarHeight: number(raw.avatarHeight, defaultImageConfig.avatarHeight, AVATAR_SIZE_MIN, AVATAR_SIZE_MAX),
     avatarX: number(raw.avatarX, defaultImageConfig.avatarX, 0, WELCOME_DESIGN.width),
     avatarY: number(raw.avatarY, defaultImageConfig.avatarY, 0, WELCOME_DESIGN.height),
     title: typeof raw.title === "string" ? raw.title.slice(0, 120) : defaultImageConfig.title,

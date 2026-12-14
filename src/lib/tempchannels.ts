@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS: TempConfig = { category_id: null, name_template: 
 
 export type TempPresetRow = { id: number; guild_id: string; name: string; trigger_channel_ids_json: string; category_id: string | null; name_template: string; user_limit: number; can_rename: number; can_manage_access: number; can_close: number };
 
-export function clampUserLimit(value: unknown): number {
+function clampUserLimit(value: unknown): number {
   return clampNumber(value, 0, 0, 99, "integer");
 }
 

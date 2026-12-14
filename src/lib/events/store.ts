@@ -209,11 +209,7 @@ export function deleteEvent(guildId: string, id: string): { channelId: string; m
 }
 
 export function deleteEventsByGuild(guildId: string): number {
-  return withTransaction(() => {
-    const removed = Number(stmt.eventDeleteByGuild.run(guildId).changes);
-    bumpSettingsVersion(guildId);
-    return removed;
-  });
+  return Number(stmt.eventDeleteByGuild.run(guildId).changes);
 }
 
 export function updateEventMessage(eventId: string, messageId: string) {

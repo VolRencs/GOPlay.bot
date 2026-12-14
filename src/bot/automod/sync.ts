@@ -8,6 +8,7 @@ import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativ
 import { on } from "../events.ts";
 import { runtime } from "../runtime/registry.ts";
 import { logger } from "../../lib/logger.ts";
+import { discordErrorText } from "../../lib/errors.ts";
 import { enforcePunishment, reportIncident } from "./execute.ts";
 import { claimNative } from "./state.ts";
 
@@ -49,14 +50,6 @@ function toEditOptions(payload: NativePayload): AutoModerationRuleEditOptions {
   return options;
 }
 
-function errorText(error: unknown): string {
-  if (!error || typeof error !== "object") return String(error);
-  const value = error as { code?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
-  return [value.code, value.message, value.rawError?.code, value.rawError?.message]
-    .filter((part): part is string => typeof part === "string")
-    .join(" ");
-}
-
 const DEFAULT_MENTION_ERROR = `${MENTION_SPAM_ERROR_PREFIX} нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.`;
 
 function syncErrorMessage(error: unknown): string {
@@ -64,7 +57,7 @@ function syncErrorMessage(error: unknown): string {
     return "В Discord уже есть максимум правил этого типа. Отключите или удалите лишнее правило в Server Settings → AutoMod.";
   }
   if (error instanceof Error) return error.message;
-  return errorText(error) || String(error);
+  return discordErrorText(error) || String(error);
 }
 
 function editablePayload(payload: NativePayload, current: AutoModerationRule, botId: string): NativePayload {

@@ -28,11 +28,14 @@ async function fetchModerationTarget(guild: Guild, userId: string): Promise<Guil
   }
 }
 type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string };
+function insertPunishment(input: PunishmentInput): number {
+  const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
+  addMetric(input.guildId, "moderation");
+  return Number(result.lastInsertRowid);
+}
 function recordPunishment(input: PunishmentInput): number | null {
   try {
-    const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
-    addMetric(input.guildId, "moderation");
-    return Number(result.lastInsertRowid);
+    return insertPunishment(input);
   } catch (error) {
     logger.warn("[MOD] Не удалось записать наказание", input.guildId, input.userId, input.type, error);
     return null;
@@ -56,9 +59,7 @@ export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentIn
     const created = withTransaction(() => {
       const raced = hasRecentPunishment(input.guildId, input.userId, input.type, Date.now() - withinMs);
       if (raced !== null) return { id: raced, created: false };
-      const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
-      addMetric(input.guildId, "moderation");
-      return { id: Number(result.lastInsertRowid), created: true };
+      return { id: insertPunishment(input), created: true };
     });
     if (created.created) offerAppealFor(client, input, created.id);
     return created;

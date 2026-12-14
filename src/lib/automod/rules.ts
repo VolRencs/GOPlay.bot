@@ -121,8 +121,30 @@ const textList = (key: string, label: Bi, value: string[], maxItems: number, max
 const channelList = (key: string, label: Bi, value: string[], maxItems: number): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems });
 const presetList = (key: string, label: Bi, value: Preset[]): FieldSpec => ({ type: "presetList", key, label, default: value });
 
+function defaultsFromFields(fields: readonly FieldSpec[]): RuleConfig {
+  const config: Record<string, unknown> = {};
+  for (const field of fields) config[field.key] = structuredClone(field.default);
+  return config as RuleConfig;
+}
+
+type RuleDefinitionInput = Omit<RuleDefinition, "defaults">;
+
+function defineRule(definition: RuleDefinitionInput): RuleDefinition {
+  return {
+    kind: definition.kind,
+    engine: definition.engine,
+    title: definition.title,
+    description: definition.description,
+    fields: definition.fields,
+    defaults: defaultsFromFields(definition.fields),
+    defaultPunishment: definition.defaultPunishment,
+    ...(definition.evaluate ? { evaluate: definition.evaluate } : {}),
+    ...(definition.validate ? { validate: definition.validate } : {}),
+  };
+}
+
 export const RULES: Record<RuleKind, RuleDefinition> = {
-  presets: {
+  presets: defineRule({
     kind: "presets", engine: "discord",
     title: { ru: "Готовые списки Discord", en: "Discord preset lists" },
     description: { ru: "Мат, оскорбления и сексуальный контент по встроенным спискам Discord.", en: "Profanity, insults and sexual content from Discord's built-in lists." },
@@ -130,11 +152,10 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       presetList("presets", { ru: "Списки", en: "Lists" }, ["profanity", "sexual", "slurs"]),
       textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 1000, 60, { hint: { ru: "Слова, которые не должны блокироваться.", en: "Words that should not be blocked." } }),
     ],
-    defaults: { presets: ["profanity", "sexual", "slurs"], allowList: [] },
     defaultPunishment: "warn",
     validate: config => (config as NativeConfigs["presets"]).presets.length ? null : "Выберите хотя бы один готовый список.",
-  },
-  keywords: {
+  }),
+  keywords: defineRule({
     kind: "keywords", engine: "discord",
     title: { ru: "Свои слова и regex", en: "Custom words and regex" },
     description: { ru: "Свои ключевые слова, фразы и регулярные выражения. Работает для любого языка.", en: "Custom keywords, phrases and regular expressions. Works for any language." },
@@ -143,30 +164,27 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       textList("regex", { ru: "Regex-паттерны", en: "Regex patterns" }, [], 10, 260, { hint: { ru: "До 10 паттернов, Rust-синтаксис Discord. Ошибки покажет синхронизация.", en: "Up to 10 patterns, Discord's Rust syntax. Sync will report errors." } }),
       textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 100, 60),
     ],
-    defaults: { keywords: [], regex: [], allowList: [] },
     defaultPunishment: "warn",
     validate: config => {
       const c = config as NativeConfigs["keywords"];
       return c.keywords.length || c.regex.length ? null : "Добавьте хотя бы одно слово или regex-паттерн.";
     },
-  },
-  spam: {
+  }),
+  spam: defineRule({
     kind: "spam", engine: "discord",
     title: { ru: "Спам-контент Discord", en: "Discord spam content" },
     description: { ru: "ML-фильтр Discord против рекламы, скама и спама. Лучше всего работает на английском.", en: "Discord's ML filter for ads, scams and spam. Works best in English." },
     fields: [],
-    defaults: {},
     defaultPunishment: "none",
-  },
-  mentions: {
+  }),
+  mentions: defineRule({
     kind: "mentions", engine: "discord",
     title: { ru: "Массовые упоминания", en: "Mass mentions" },
     description: { ru: "Лимит упоминаний и защита от mention-рейдов на стороне Discord.", en: "Mention limit and mention-raid protection on Discord's side." },
     fields: [int("limit", { ru: "Лимит упоминаний", en: "Mention limit" }, 1, 50, 5), toggle("raidProtection", { ru: "Защита от mention-рейдов", en: "Mention raid protection" }, true)],
-    defaults: { limit: 5, raidProtection: true },
     defaultPunishment: "timeout",
-  },
-  profiles: {
+  }),
+  profiles: defineRule({
     kind: "profiles", engine: "discord",
     title: { ru: "Профиль участника", en: "Member profile" },
     description: { ru: "Слова в нике и описании профиля. Discord блокирует взаимодействие до исправления.", en: "Words in nicknames and profile descriptions. Discord blocks interaction until fixed." },
@@ -174,11 +192,10 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       textList("keywords", { ru: "Ключевые слова", en: "Keywords" }, [], 1000, 60, { hint: { ru: "Слова, запрещённые в имени и описании профиля.", en: "Words forbidden in names and profile descriptions." } }),
       textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 100, 60),
     ],
-    defaults: { keywords: [], allowList: [] },
     defaultPunishment: "none",
     validate: config => (config as NativeConfigs["profiles"]).keywords.length ? null : "Добавьте хотя бы одно слово для профиля.",
-  },
-  flood: {
+  }),
+  flood: defineRule({
     kind: "flood", engine: "bot",
     title: { ru: "Флуд и дубликаты", en: "Flood and duplicates" },
     description: { ru: "Частота сообщений и повторяющийся текст за короткое время.", en: "Message rate and repeated text in a short period." },
@@ -189,27 +206,24 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       { type: "enum", key: "scope", label: { ru: "Область проверки", en: "Scope" }, values: ["channel", "guild"], labels: SCOPE_LABELS, default: "channel" },
       toggle("fuzzy", { ru: "Ловить похожие сообщения", en: "Catch similar messages" }, true),
     ],
-    defaults: { messages: 5, duplicates: 3, windowSeconds: 10, scope: "channel", fuzzy: true },
     defaultPunishment: "warn",
-  },
-  caps: {
+  }),
+  caps: defineRule({
     kind: "caps", engine: "bot",
     title: { ru: "Caps Lock", en: "Caps Lock" },
     description: { ru: "Слишком много заглавных букв в сообщении.", en: "Too many capital letters in a message." },
     fields: [int("minLetters", { ru: "Минимум букв", en: "Minimum letters" }, 1, 1000, 10), int("percent", { ru: "Заглавных, %", en: "Uppercase, %" }, 1, 100, 70, "%")],
-    defaults: { minLetters: 10, percent: 70 },
     defaultPunishment: "warn",
     evaluate: evaluateCaps,
-  },
-  emoji: {
+  }),
+  emoji: defineRule({
     kind: "emoji", engine: "bot",
     title: { ru: "Эмодзи-спам", en: "Emoji spam" },
     description: { ru: "Слишком много эмодзи в сообщении или за короткое время.", en: "Too many emojis in a message or over a short period." },
     fields: [int("maxPerMessage", { ru: "Эмодзи в сообщении", en: "Emojis per message" }, 1, 100, 8), int("maxInWindow", { ru: "Эмодзи в окне", en: "Emojis in window" }, 1, 1000, 20), int("windowSeconds", { ru: "Окно, сек", en: "Window, sec" }, 1, 3600, 10)],
-    defaults: { maxPerMessage: 8, maxInWindow: 20, windowSeconds: 10 },
     defaultPunishment: "warn",
-  },
-  links: {
+  }),
+  links: defineRule({
     kind: "links", engine: "bot",
     title: { ru: "Ссылки и инвайты", en: "Links and invites" },
     description: { ru: "Домены, поддомены и Discord-инвайты.", en: "Domains, subdomains and Discord invites." },
@@ -221,7 +235,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       textList("allowInviteCodes", { ru: "Разрешённые коды инвайтов", en: "Allowed invite codes" }, [], 100, 32, { normalize: "lower", showWhen: config => config.blockInvites !== false }),
       channelList("channels", { ru: "Каналы, где действует правило", en: "Channels where the rule applies" }, [], 50),
     ],
-    defaults: { blockLinks: true, mode: "block_all", domains: [], blockInvites: true, allowInviteCodes: [], channels: [] },
     defaultPunishment: "warn",
     evaluate: evaluateLinks,
     validate: config => {
@@ -229,8 +242,8 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       if (!c.blockLinks && !c.blockInvites) return "Выберите хотя бы один тип ссылок.";
       return c.blockLinks && c.mode !== "block_all" && c.domains.length === 0 ? "Для режима списка добавьте хотя бы один домен." : null;
     },
-  },
-  channelPolicy: {
+  }),
+  channelPolicy: defineRule({
     kind: "channelPolicy", engine: "bot",
     title: { ru: "Требования к каналам", en: "Channel requirements" },
     description: { ru: "Каналы, где разрешены только ссылки или только медиа.", en: "Channels where only links or only media are allowed." },
@@ -239,7 +252,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       channelList("mediaOnly", { ru: "Только медиа", en: "Media only" }, [], 50),
       { type: "enum", key: "media", label: { ru: "Тип медиа", en: "Media type" }, values: ["any", "image", "video"], labels: MEDIA_LABELS, default: "any" },
     ],
-    defaults: { linkOnly: [], mediaOnly: [], media: "any" },
     defaultPunishment: "warn",
     evaluate: evaluateChannelPolicy,
     validate: config => {
@@ -248,8 +260,8 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       const overlap = c.linkOnly.find(id => c.mediaOnly.includes(id));
       return overlap ? "Канал не может быть одновременно «только ссылки» и «только медиа»." : null;
     },
-  },
-  attachments: {
+  }),
+  attachments: defineRule({
     kind: "attachments", engine: "bot",
     title: { ru: "Опасные вложения", en: "Dangerous attachments" },
     description: { ru: "Блокирует исполняемые и подозрительные файлы.", en: "Blocks executable and suspicious files." },
@@ -257,14 +269,13 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
       textList("extensions", { ru: "Расширения", en: "Extensions" }, ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], 100, 20, { normalize: "extension", placeholder: "exe", hint: { ru: "Без точки, по одному в строке.", en: "No dot, one per line." } }),
       textList("mimeTypes", { ru: "MIME-типы", en: "MIME types" }, ["application/x-msdownload", "application/x-msdos-program", "application/x-executable", "application/java-archive"], 100, 100, { normalize: "mime", placeholder: "application/x-msdownload" }),
     ],
-    defaults: { extensions: ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], mimeTypes: ["application/x-msdownload", "application/x-msdos-program", "application/x-executable", "application/java-archive"] },
     defaultPunishment: "warn",
     evaluate: evaluateAttachments,
     validate: config => {
       const c = config as BotConfigs["attachments"];
       return c.extensions.length || c.mimeTypes.length ? null : "Добавьте хотя бы одно расширение или MIME-тип.";
     },
-  },
+  }),
 };
 
 export const RULE_LIST: readonly RuleDefinition[] = Object.values(RULES);

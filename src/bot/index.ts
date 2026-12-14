@@ -114,7 +114,6 @@ on(client, Events.GuildUpdate, "GUILD_UPDATE", (_oldGuild, guild) => {
 });
 
 on(client, Events.GuildDelete, "GUILD_DELETE", guild => {
-  if (!guild.available) return;
   stopAndLeave(guild.id);
   purgeConfigCaches(guild.id);
   logger.info("[GUILD] Бот удалён с сервера, данные сохранены:", guild.id);

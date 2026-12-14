@@ -1,7 +1,7 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodSettings, type BotConfigs, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
+import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodGet, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
 import { extractFeatures } from "../../lib/automod/text.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
 import { clearBotAction, markBotAction } from "../logging/index.ts";
@@ -18,8 +18,7 @@ import { runtime } from "../runtime/registry.ts";
 const locks = createKeyedLock();
 let registered = false;
 
-type AutomodSnapshot = { settings: AutomodSettings; rules: Rule[] };
-const snapshotFor = createGuildSettingsCache<AutomodSnapshot>(guildId => ({
+const snapshotFor = createGuildSettingsCache<AutomodGet>(guildId => ({
   settings: getAutomodSettings(guildId),
   rules: getEnabledBotRules(guildId),
 }));
@@ -78,7 +77,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   for (const rule of rules) {
     if (rule.kind === "flood") {
       if (edited) continue;
-      const config = rule.config as { messages: number; duplicates: number; windowSeconds: number; scope: "channel" | "guild"; fuzzy: boolean };
+      const config = rule.config;
       const key = windowKey(guild.id, message.author.id, rule.kind, config.scope, message.channelId);
       const entries = recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: features.canonical, amount: 1 }, config.windowSeconds);
       const data = evaluateFlood(rule.config, features, entries);
@@ -86,7 +85,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
       continue;
     }
     if (rule.kind === "emoji") {
-      const config = rule.config as { maxPerMessage: number; maxInWindow: number; windowSeconds: number };
+      const config = rule.config;
       const key = windowKey(guild.id, message.author.id, rule.kind, "channel", message.channelId);
       const entries = edited || features.emojiCount === 0
         ? []
@@ -107,9 +106,9 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   const names = [...new Set(matches.map(match => ruleTitle(match.rule.kind, lang)))].join(", ");
   const reason = trFor(automodTr, lang)("reason", { rule: names });
   const windowMs = primary.kind === "flood"
-    ? (primary.config as BotConfigs["flood"]).windowSeconds * 1000
+    ? primary.config.windowSeconds * 1000
     : primary.kind === "emoji"
-      ? (primary.config as BotConfigs["emoji"]).windowSeconds * 1000
+      ? primary.config.windowSeconds * 1000
       : 10_000;
   const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, primary, message.author.id, reason, settings, windowMs);
   const deleted = await deleteMessages(guild, [...burst.values()]);

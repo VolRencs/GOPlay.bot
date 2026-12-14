@@ -86,9 +86,9 @@ export function SaveButton({ saving, onClick, label = "Сохранить", disa
   return <button type="button" className="btn success" disabled={disabled || saving} aria-busy={saving} onClick={onClick}>{saving ? savingLabel : label}</button>;
 }
 
-export function ToggleRow({ label, checked, onChange, disabled = false, className }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; className?: string }) {
+export function ToggleRow({ label, checked, onChange, disabled = false }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return (
-    <label className={className ? `toggle-row ${className}` : "toggle-row"}>
+    <label className="toggle-row">
       <span className="toggle-row-text"><span>{label}</span></span>
       <span className="switch"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)}/><span/></span>
     </label>
@@ -106,18 +106,16 @@ export function SettingsColumns({ left, right }: { left: ReactNode; right: React
   </div>;
 }
 
-export function RangeField({ label, value, min, max, step = 1, onChange, formatValue, hint, minLabel, maxLabel, disabled = false, className }: {
+export function RangeField({ label, value, min, max, onChange, formatValue, hint, minLabel, maxLabel, className }: {
   label: ReactNode;
   value: number;
   min: number;
   max: number;
-  step?: number;
   onChange: (value: number) => void;
   formatValue?: (value: number) => string;
   hint?: string;
   minLabel?: string;
   maxLabel?: string;
-  disabled?: boolean;
   className?: string;
 }) {
   const percent = max > min ? ((value - min) / (max - min)) * 100 : 0;
@@ -131,9 +129,7 @@ export function RangeField({ label, value, min, max, step = 1, onChange, formatV
         type="range"
         min={min}
         max={max}
-        step={step}
         value={value}
-        disabled={disabled}
         aria-label={typeof label === "string" ? label : undefined}
         style={{ "--range-fill": `${Math.min(100, Math.max(0, percent))}%` } as CSSProperties}
         onChange={event => onChange(Number(event.currentTarget.value))}

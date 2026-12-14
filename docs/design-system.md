@@ -6,16 +6,14 @@
 
 Все значения — в `app/styles/tokens.css`.
 
-- Поверхности: `--surface-0` (фон), `--surface-1` (карточка), `--surface-2` (inset).
-- Текст: `--text-1` (основной), `--text-2` (мягкий), `--text-3` (muted).
+- Поверхности: `--ink` (фон), `--panel-solid`, `--panel-inset`, `--field`, `--grad-panel`, `--glass-bg`.
+- Текст: `--text` (основной), `--muted`, `--label`, `--soft`, `--code`.
 - Акцент: `--violet`, `--accent-2`, `--grad`; градиент — только primary-действие и акценты.
-- Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`.
-- Отступы: `--space-1..8` (4–48 px), базовый ритм 4 px.
+- Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`, `--tone-neutral-*`.
+- Отступы: `--space-1..5`, `--space-7` (4–40 px), базовый ритм 4 px.
 - Семантика отступов: `--pad-card`, `--gap-stack`, `--gap-grid`, `--gap-field`, `--gap-label`.
-- Типографика: `--text-xs..2xl`, `--leading-tight|normal`.
-- Контролы: `--control-sm|md|lg`.
+- Контролы: `--control-md`.
 - Радиусы: `--r-1..4`, `--r-full`.
-- Слои: `--z-nav|overlay|popover|toast`.
 - Движение: `--t`, `--t-fast`; `prefers-reduced-motion` отключает анимации.
 
 Правило для нового кода: сырые цвета/пиксели — только в `tokens.css`. В старых фичах ещё остаются hex/px; при изменении компонента переводите их на токены.
@@ -44,13 +42,13 @@ app/styles/
 `src/components/dashboard/ui.tsx` — публичный barrel. Реализация:
 
 - `ui/primitives.tsx` — карточки, поля, workbench, select, skeleton;
-- `ui/overlays.tsx` — emoji picker, modal, confirm;
-- `ui/editor.tsx` — embed composer и media;
+- `ui/overlays.tsx` — emoji picker, modal, confirm, `useFloatingPopover` и `placeSelectPopover`;
+- `ui/editor.tsx` — embed composer, media и `EmojiField`;
 - `actions.ts` — async/object-url/outside-dismiss хуки;
-- `ui/overlays.tsx` — `useFloatingPopover` и `placeSelectPopover`;
+- `hooks.ts` — загрузка API-ресурсов, config draft, media field, panel actions и tracking сохранений;
 - `drafts.ts` — session draft и парсинг полей.
 
-Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
+Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmojiField`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
 
 Правила контролов:
 

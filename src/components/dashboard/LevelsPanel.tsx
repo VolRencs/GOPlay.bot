@@ -186,10 +186,10 @@ export function LevelsPanel() {
           <div className="reward-rows">
             {rewards.map(reward => (
               <div className="reward-row" key={reward.roleId}>
-                <label className="reward-level">Уровень
+                <label>Уровень
                   <RewardLevelInput level={reward.level} onCommit={level => setRewardLevel(reward, level)}/>
                 </label>
-                <label className="reward-role">Роль
+                <label>Роль
                   <Select value={reward.roleId} placeholder="Выберите роль" ariaLabel={`Роль за ${reward.level} уровень`}
                     onChange={roleId => onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, roleId } : entry))}
                     options={roles.map(role => ({ value: role.id, label: role.name }))}/>

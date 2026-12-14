@@ -26,8 +26,6 @@ export type StatsGet = {
   peakHour: { day: string; hour: number; messages: number } | null;
 };
 
-export type { EmbedField, EmbedPayload } from "./embeds.ts";
-
 export const SETTINGS_ENDPOINTS = {
   autorole: "autorole",
   lang: "lang",

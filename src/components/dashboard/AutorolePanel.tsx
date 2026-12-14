@@ -7,7 +7,7 @@ import { useSettingsTab } from "./useSettingsTab.ts";
 
 export function AutoroleSettings() {
   const { resources } = useDashboard();
-  const { value, setValue, saved, loadError, reload, saving } = useSettingsTab<AutoroleDto, AutoroleDto>({
+  const { value, setValue, saved, loadError, reload } = useSettingsTab<AutoroleDto, AutoroleDto>({
     initial: { enabled: false, roleId: null },
     fromGet: data => data,
     toBody: value => value,
@@ -21,14 +21,13 @@ export function AutoroleSettings() {
   return (
     <section className="card settings-card">
       <CardHeader title="Автороль при входе" muted="Роль, которая выдаётся новым участникам автоматически."/>
-      <ToggleRow label="Выдавать роль при входе" checked={value.enabled} onChange={enabled => setValue({ ...value, enabled })} disabled={saving}/>
+      <ToggleRow label="Выдавать роль при входе" checked={value.enabled} onChange={enabled => setValue({ ...value, enabled })}/>
       {value.enabled && (
         <label>
           Роль
           <Select
             value={value.roleId ?? ""}
             onChange={roleId => setValue({ ...value, roleId: roleId || null })}
-            disabled={saving}
             ariaLabel="Роль при входе"
             placeholder="Выберите роль"
             options={[{ value: "", label: "Не выбрана" }, ...roles.map(role => ({ value: role.id, label: role.name }))]}

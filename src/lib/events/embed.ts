@@ -48,8 +48,11 @@ export function sanitizeReminders(value: unknown): number[] {
 export function parseEventReminders(raw: string | null | undefined): number[] {
   return sanitizeReminders(safeJson<unknown>(raw, []));
 }
-export function parseEventRecurrence(raw: string | null | undefined): EventRecurrence {
-  const parsed = safeJson<{ freq?: unknown; interval?: unknown }>(raw, {});
+export function parseEventRecurrence(raw: unknown): EventRecurrence {
+  const source = typeof raw === "string" ? safeJson<unknown>(raw, {}) : raw;
+  const parsed = source && typeof source === "object" && !Array.isArray(source)
+    ? source as { freq?: unknown; interval?: unknown }
+    : {};
   const freq = recurrenceFrequencies.find(value => value === parsed.freq) ?? "none";
   const interval = Number.isInteger(parsed.interval) ? Math.max(1, Math.min(MAX_RECURRENCE_INTERVAL_DAYS, parsed.interval as number)) : 1;
   return { freq, interval };

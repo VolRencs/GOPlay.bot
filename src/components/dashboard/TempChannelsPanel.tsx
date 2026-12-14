@@ -8,18 +8,14 @@ import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
 
 const plural = new Intl.PluralRules("ru-RU");
-const channelLabel = (count: number) => {
+const pluralLabel = (count: number, one: string, few: string, many: string) => {
   const form = plural.select(count);
-  return `${count} ${form === "one" ? "канал" : form === "few" ? "канала" : "каналов"}`;
-};
-const presetLabel = (count: number) => {
-  const form = plural.select(count);
-  return `${count} ${form === "one" ? "шаблон" : form === "few" ? "шаблона" : "шаблонов"}`;
+  return `${count} ${form === "one" ? one : form === "few" ? few : many}`;
 };
 
 export function TemporaryChannelsSettings() {
   const { resources } = useDashboard();
-  const { value, setValue: onChange, dirty, saved, loadError, reload, saving } = useSettingsTab<TempchannelsDto, TempchannelsDto>({
+  const { value, setValue: onChange, dirty, saved, loadError, reload } = useSettingsTab<TempchannelsDto, TempchannelsDto>({
     initial: { presets: [] },
     fromGet: data => ({ presets: data.presets }),
     toBody: value => ({ presets: value.presets }),
@@ -72,17 +68,17 @@ export function TemporaryChannelsSettings() {
   return (
     <section className="panel-stack">
       <article className="card settings-card">
-        <CardHeader title="Шаблоны временных каналов" note={presetLabel(value.presets.length)} muted="Комнаты создаются, когда участник заходит в канал-триггер."/>
+        <CardHeader title="Шаблоны временных каналов" note={pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")} muted="Комнаты создаются, когда участник заходит в канал-триггер."/>
       </article>
       <Workbench list={<>
-        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" disabled={saving} onClick={() => void newPreset()}>Новый</button>}/>
+        <WorkbenchSideHead label="Шаблоны" action={<button type="button" className="btn secondary small" onClick={() => void newPreset()}>Новый</button>}/>
         {value.presets.length ? value.presets.map(preset => {
             const active = preset.id === editingId;
             return (
-              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} disabled={saving} onClick={() => void editPreset(preset)}>
+              <button type="button" key={preset.id} className={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onClick={() => void editPreset(preset)}>
                 <span className="workbench-item-main">
                   <strong>{preset.name || "Без названия"}</strong>
-                  <small>{preset.triggerChannelIds.length ? `${channelLabel(preset.triggerChannelIds.length)} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>
+                  <small>{preset.triggerChannelIds.length ? `${pluralLabel(preset.triggerChannelIds.length, "канал", "канала", "каналов")} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>
                 </span>
               </button>
             );
@@ -93,7 +89,7 @@ export function TemporaryChannelsSettings() {
             <>
               <div className="workbench-editor-head">
                 <h2>Шаблон «{editing.name || "без названия"}»</h2>
-                <button type="button" className="btn danger small icon-only" disabled={saving} onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
+                <button type="button" className="btn danger small icon-only" onClick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15}/></button>
               </div>
               <WorkbenchEditorBody>
                 <div className="settings-stack field-wide">

@@ -1,7 +1,6 @@
 import { langQueries } from "#db/statements.ts";
 import { parseLangInput } from "#contracts/dashboard.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
-import { invalidateGuildLang } from "#lib/i18n/bot.ts";
 import { langState, langView } from "#lib/settings-views.ts";
 import type { SettingsSection } from "../types.ts";
 
@@ -13,7 +12,6 @@ export const langSection: SettingsSection<string> = {
   view: langView,
   save: (guildId, lang) => {
     langQueries.update.run(lang, guildId, lang);
-    invalidateGuildLang(guildId);
   },
   section: AUDIT_SECTION.settings,
   prefix: "Язык сообщений бота: ",

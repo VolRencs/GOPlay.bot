@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server.js";
-import { discordFetch, guildRoute, isSnowflake, jsonError, readJson, requireBotToken } from "#lib/guild-access.ts";
+import { guildRoute, requireBotToken } from "#lib/guild-access.ts";
+import { discordFetch } from "#lib/discord-api.ts";
+import { isSnowflake } from "#lib/ids.ts";
+import { jsonError } from "#lib/json.ts";
+import { readJson } from "#lib/http.ts";
 import { withTransaction } from "#db/database.ts";
 import { stmt } from "#db/statements.ts";
 import { embedsQueries, rolesQueries } from "#db/statements.ts";
@@ -136,6 +140,17 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const response = await discordFetch(`/channels/${channelId}/messages/${messageId}/reactions`, { method: "DELETE" });
     if (!response.ok) throw new Error(`reactions ${response.status}`);
   };
+  const rollbackCreatedPanel = async () => {
+    if (!created) return;
+    withTransaction(() => {
+      rolesQueries.delete.run(panelId, guildId);
+      bumpSettingsVersion(guildId);
+    });
+    try {
+      if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
+      else await patchMessage(embed.channel_id, embed.message_id, []);
+    } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
+  };
   try {
   if (style === "reaction") {
     if (beforePanel?.style === "reaction" && beforePanel.channel_id === embed.channel_id && beforePanel.message_id === embed.message_id) {
@@ -157,16 +172,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   }
   } catch (error) {
     logger.warn("[ROLES] Привязка панели к сообщению не удалась", guildId, error);
-    if (created) {
-      withTransaction(() => {
-        rolesQueries.delete.run(panelId, guildId);
-        bumpSettingsVersion(guildId);
-      });
-      try {
-        if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
-        else await patchMessage(embed.channel_id, embed.message_id, []);
-      } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
-    }
+    await rollbackCreatedPanel();
     return jsonError("Не удалось привязать элементы к исходному сообщению", 502);
   }
   try {
@@ -174,16 +180,6 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } catch (error) {
     const concurrent = error instanceof Error && error.message === "panel deleted concurrently";
     logger.warn(concurrent ? "[ROLES] Панель удалена параллельно во время сохранения" : "[ROLES] Не удалось сохранить панель", guildId, error);
-    if (created) {
-      withTransaction(() => {
-        rolesQueries.delete.run(panelId, guildId);
-        bumpSettingsVersion(guildId);
-      });
-      try {
-        if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
-        else await patchMessage(embed.channel_id, embed.message_id, []);
-      } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
-    }
     return concurrent
       ? jsonError("Панель была удалена другим модератором во время сохранения.", 409)
       : jsonError("Не удалось сохранить панель.", 500);

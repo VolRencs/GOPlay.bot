@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
+import { avatarSizeBounds, clampAvatarSize, parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
-import { CardHeader, channelOptions, ColorRow, confirmAction, NumberField, Select, ToggleRow, useObjectUrl, settingsGate } from "./ui.tsx";
+import { CardHeader, channelOptions, ColorRow, confirmAction, NumberField, Select, ToggleRow, settingsGate } from "./ui.tsx";
+import { useObjectUrl } from "./actions.ts";
 import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
 import { useDashboard } from "./DashboardContext.tsx";
 import { useSettingsTab } from "./useSettingsTab.ts";
@@ -158,10 +159,10 @@ function EditorGroup({ title, children }: { title: string; children: React.React
 }
 function ImageEditor({value,onChange}:{value:WelcomeImageConfig;onChange:(value:WelcomeImageConfig)=>void}) {
   const avatarRatio = value.avatarWidth / value.avatarHeight;
-  const low = Math.max(48, Math.round(48 * avatarRatio)), high = Math.min(420, Math.round(420 * avatarRatio));
+  const avatarBounds = avatarSizeBounds(avatarRatio);
   const setAvatarSize = (next: WelcomeImageConfig) => {
-    const width = Math.max(low, Math.min(high, next.avatarWidth));
-    onChange({ ...next, avatarWidth: width, avatarHeight: Math.round(width / avatarRatio) });
+    const size = clampAvatarSize(next.avatarWidth, avatarRatio);
+    onChange({ ...next, avatarWidth: size.width, avatarHeight: size.height });
   };
   return <div className="image-editor">
     <h3>Редактор картинки</h3>
@@ -172,7 +173,7 @@ function ImageEditor({value,onChange}:{value:WelcomeImageConfig;onChange:(value:
     </EditorGroup>
     <EditorGroup title="Положение и размер аватара">
       <div className="coordinate-grid">
-        <EditorNumber label="Размер" field="avatarWidth" value={value} min={low} max={high} onChange={setAvatarSize}/>
+        <EditorNumber label="Размер" field="avatarWidth" value={value} min={avatarBounds.min} max={avatarBounds.max} onChange={setAvatarSize}/>
         <EditorNumber label="Слева (px)" field="avatarX" value={value} min={0} max={900} onChange={onChange}/>
         <EditorNumber label="Сверху (px)" field="avatarY" value={value} min={0} max={480} onChange={onChange}/>
       </div>

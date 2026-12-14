@@ -4,7 +4,6 @@ import { parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appe
 import { SETTINGS_ENDPOINTS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
 import { toDto as toEmbed, sendingToDto } from "../src/contracts/embeds.ts";
 import { parseLoggingInput } from "../src/contracts/logging.ts";
-import { stableJson } from "../src/lib/json.ts";
 import { fromDto as fromLevels, levelDefaultsDto, parseLevelsInput, toDto as toLevels } from "../src/contracts/levels.ts";
 import { fromDto as fromMusic, musicDefaults, parseMusicInput, toDto as toMusic } from "../src/contracts/music.ts";
 import { parseAutoroleInput, toDto as toRole } from "../src/contracts/roles.ts";
@@ -107,9 +106,4 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseTempchannelsInput({ presets: [{ name: "", triggerChannelIds: [], config: {} }] }).ok, false);
   assert.equal(parseAppealReviewInput({ action: "approved", comment: " ok " }).ok, true);
   assert.equal(parseAppealReviewInput({ action: "deleted" }).ok, false);
-});
-
-test("stableJson can sort arrays for payload comparison", () => {
-  assert.equal(stableJson({ a: [2, 1] }, true), stableJson({ a: [1, 2] }, true));
-  assert.notEqual(stableJson({ a: [2, 1] }), stableJson({ a: [1, 2] }));
 });

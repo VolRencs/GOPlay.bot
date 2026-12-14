@@ -144,7 +144,8 @@ docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (пример reverse-proxy)
 test/                 *.test.ts (node --test)
 data/                 SQLite, логи, загрузки (не в git, кроме .gitkeep)
-public/               bot-logo.avif, fonts/
+assets/               скриншоты для README
+public/               bot-logo.avif, bot-avatar.avif, mascot.avif, fonts/
 ```
 
 ## Продакшн

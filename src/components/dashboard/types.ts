@@ -10,14 +10,12 @@ export {
 
 export type {
   Channel,
-  EmbedField,
-  EmbedPayload,
   ResourcesGet,
   Role,
   ServerEmoji,
   StatsGet,
 } from "../../contracts/dashboard.ts";
-export type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "../../contracts/embeds.ts";
+export type { EmbedDto, EmbedField, EmbedPayload, EmbedSendingDto, EmbedsGetDto } from "../../contracts/embeds.ts";
 export type { RolePanelRowDto } from "../../contracts/roles.ts";
 
 export type PanelNotify = (message: string, tone?: "ok" | "warn") => void;

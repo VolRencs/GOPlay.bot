@@ -26,6 +26,13 @@ function getPunishment(punishmentId: number): Punishment | undefined {
   return stmt.appealPunishment.get(punishmentId);
 }
 
+function getOwnedPunishment(lang: Locale, guildId: string, userId: string, punishmentId: number): Result<Punishment> {
+  const punishment = getPunishment(punishmentId);
+  if (!punishment || punishment.guild_id !== guildId) return { ok: false, error: trAppeals(lang, "notFound") };
+  if (punishment.user_id !== userId) return { ok: false, error: trAppeals(lang, "notYours") };
+  return { ok: true, value: punishment };
+}
+
 function nextAppealNumber(guildId: string): number {
   const row = stmt.appealNextNumber.get(guildId);
   if (!row) throw new Error("Гильдия не найдена");
@@ -49,9 +56,9 @@ function insertAppeal(guildId: string, userId: string, punishmentId: number, typ
 
 export function createAppeal(input: { guildId: string; userId: string; punishmentId: number; reason: string; type?: AppealPunishmentType | undefined }): Result<Appeal> {
   const lang = guildLang(input.guildId);
-  const punishment = getPunishment(input.punishmentId);
-  if (!punishment || punishment.guild_id !== input.guildId) return { ok: false, error: trAppeals(lang, "notFound") };
-  if (punishment.user_id !== input.userId) return { ok: false, error: trAppeals(lang, "notYours") };
+  const owned = getOwnedPunishment(lang, input.guildId, input.userId, input.punishmentId);
+  if (!owned.ok) return owned;
+  const punishment = owned.value;
   const reason = input.reason.trim();
   if (reason.length < 10) return { ok: false, error: trAppeals(lang, "reasonTooShort") };
   if (reason.length > 4000) return { ok: false, error: trAppeals(lang, "reasonTooLong") };
@@ -76,9 +83,9 @@ export function createAppeal(input: { guildId: string; userId: string; punishmen
 
 export function declineAppeal(input: { guildId: string; userId: string; punishmentId: number }): Result<Appeal | null> {
   const lang = guildLang(input.guildId);
-  const punishment = getPunishment(input.punishmentId);
-  if (!punishment || punishment.guild_id !== input.guildId) return { ok: false, error: trAppeals(lang, "notFound") };
-  if (punishment.user_id !== input.userId) return { ok: false, error: trAppeals(lang, "notYours") };
+  const owned = getOwnedPunishment(lang, input.guildId, input.userId, input.punishmentId);
+  if (!owned.ok) return owned;
+  const punishment = owned.value;
   const existing = stmt.appealExisting.get(input.punishmentId);
   if (existing) return existing.status === "declined" ? { ok: true, value: null } : { ok: false, error: existingError(lang, existing) };
   try {
@@ -104,7 +111,7 @@ export function claimAppeal(guildId: string, appealId: number, reviewerId: strin
   return result.changes === 0 ? null : stmt.appealById.get(appealId, guildId) ?? null;
 }
 
-type ReviewResult = { appeal: Appeal; reversal: "unban" | "untimeout" | null; previousStatus: AppealStatus };
+type ReviewResult = { appeal: Appeal; reversal: "unban" | "untimeout" | null };
 export function reviewAppeal(input: { guildId: string; appealId: number; action: ReviewAction; reviewerId: string; comment?: string | null }): ReviewResultValue {
   const lang = guildLang(input.guildId);
   const appeal = stmt.appealById.get(input.appealId, input.guildId);
@@ -116,7 +123,7 @@ export function reviewAppeal(input: { guildId: string; appealId: number; action:
   const result = stmt.appealUpdate.run(input.action, comment, at, input.reviewerId, at, input.appealId, input.guildId, appeal.status);
   if (result.changes === 0) return { ok: false, error: trAppeals(lang, "appealClosedAlready"), status: 409 };
   const reversal = input.action === "approved" ? reversalFor(appeal.type) : null;
-  return { ok: true, value: { appeal: { ...appeal, status: input.action, moderator_comment: comment, updated_at: at, reviewed_by: input.reviewerId, reviewed_at: at }, reversal, previousStatus: appeal.status } };
+  return { ok: true, value: { appeal: { ...appeal, status: input.action, moderator_comment: comment, updated_at: at, reviewed_by: input.reviewerId, reviewed_at: at }, reversal } };
 }
 
 export function reversalFor(type: string): "unban" | "untimeout" | null {

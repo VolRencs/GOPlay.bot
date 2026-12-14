@@ -25,5 +25,3 @@ export const {
   tempchannels: tempchannelsSection,
   welcome: welcomeSection,
 } = SETTINGS_SECTIONS;
-
-export type { SettingsSection } from "./types.ts";

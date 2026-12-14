@@ -1,9 +1,12 @@
 import { after, NextResponse } from "next/server.js";
-import { discordFetch, guildMemberNamesFor, guildRoute, isSnowflake, jsonError, readFormDataJson, requireBotToken } from "#lib/guild-access.ts";
+import { guildMemberNamesFor, guildRoute, requireBotToken } from "#lib/guild-access.ts";
+import { deleteDiscordMessage, discordFetch } from "#lib/discord-api.ts";
+import { isSnowflake } from "#lib/ids.ts";
+import { jsonError, stableJson } from "#lib/json.ts";
+import { readFormDataJson } from "#lib/http.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/format.ts";
-import { stableJson } from "#lib/json.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
@@ -13,7 +16,6 @@ import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecu
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
 import type { EventInputDto, EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { stmt } from "#db/statements.ts";
 
 type EventImageTarget = "thumbnail" | "image";
@@ -29,20 +31,21 @@ async function cleanupUnusedEventImages(guildId: string) {
 
 const statusLabel = (status: string) => eventStatusMeta[status]?.label.ru ?? status;
 
-function auditView(event: EventRow | EventInputDto) {
-  if ("scheduled_at" in event) return {
-    "Время": formatTime(event.scheduled_at),
-    "Канал": channelRef(event.channel_id),
-    "Статус": statusLabel(event.status),
-    "Лимит участников": event.max_participants > 0 ? event.max_participants : "без лимита",
-    "Регистрация": Boolean(event.registration_enabled),
-    "Очередь ожидания": Boolean(event.waitlist_enabled),
-    "Роль события": event.event_role_id ? roleRef(event.event_role_id) : null,
-    "Напоминания": parseEventReminders(event.reminders_json).map(minutes => `${minutes} мин`),
-    "Повтор": stableJson(parseEventRecurrence(event.recurrence_json)),
-    "Сообщение": stableJson(parseEventEmbed(event.embed_json)),
-    "Кнопки": stableJson(parseEventButtons(event.buttons_json)),
-  };
+type AuditEventFields = {
+  scheduledAt: number;
+  channelId: string;
+  status: string;
+  maxParticipants: number;
+  registrationEnabled: boolean;
+  waitlistEnabled: boolean;
+  eventRoleId: string | null;
+  reminders: number[];
+  recurrence: unknown;
+  embed: unknown;
+  buttons: unknown;
+};
+
+function eventAuditView(event: AuditEventFields) {
   return {
     "Время": formatTime(event.scheduledAt),
     "Канал": channelRef(event.channelId),
@@ -56,6 +59,35 @@ function auditView(event: EventRow | EventInputDto) {
     "Сообщение": stableJson(event.embed),
     "Кнопки": stableJson(event.buttons),
   };
+}
+
+function auditView(event: EventRow | EventInputDto) {
+  if ("scheduled_at" in event) return eventAuditView({
+    scheduledAt: event.scheduled_at,
+    channelId: event.channel_id,
+    status: event.status,
+    maxParticipants: event.max_participants,
+    registrationEnabled: Boolean(event.registration_enabled),
+    waitlistEnabled: Boolean(event.waitlist_enabled),
+    eventRoleId: event.event_role_id,
+    reminders: parseEventReminders(event.reminders_json),
+    recurrence: parseEventRecurrence(event.recurrence_json),
+    embed: parseEventEmbed(event.embed_json),
+    buttons: parseEventButtons(event.buttons_json),
+  });
+  return eventAuditView({
+    scheduledAt: event.scheduledAt,
+    channelId: event.channelId,
+    status: event.status,
+    maxParticipants: event.maxParticipants,
+    registrationEnabled: event.registrationEnabled,
+    waitlistEnabled: event.waitlistEnabled,
+    eventRoleId: event.eventRoleId,
+    reminders: event.reminders,
+    recurrence: event.recurrence,
+    embed: event.embed,
+    buttons: event.buttons,
+  });
 }
 
 type SendResult = { id: string } | { status: number };

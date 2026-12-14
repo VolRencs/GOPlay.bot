@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server.js";
 import { withTransaction } from "#db/database.ts";
 import { stmt } from "#db/statements.ts";
-import { guildRoute, jsonError, readJsonRecord } from "#lib/guild-access.ts";
+import { guildRoute } from "#lib/guild-access.ts";
+import { jsonError } from "#lib/json.ts";
+import { readJsonRecord } from "#lib/http.ts";
 import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { logger } from "#lib/logger.ts";
 import { cleanupTargetsM, type CleanupTarget } from "#lib/labels.ts";

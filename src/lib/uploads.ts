@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import { readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { Readable } from "node:stream";
+import { MAX_FORM_BYTES, parseContentLength } from "./http.ts";
 import { jsonError } from "./json.ts";
 
 export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
@@ -11,10 +12,16 @@ export const eventUploadsDir = (guildId: string) => join(process.cwd(), "data", 
 export const eventUploadPrefix = (guildId: string) => `/uploads/events/${guildId}/`;
 export const welcomeUploadsDir = () => join(process.cwd(), "data", "uploads", "welcome");
 export const WELCOME_UPLOAD_PREFIX = "/uploads/welcome/";
+export const WELCOME_FILENAME_PATTERN = /^(\d{15,22})-welcome-[A-Za-z0-9_-]+\.([a-z0-9]+)$/i;
+export const WELCOME_PATH_PATTERN = /^\/uploads\/welcome\/\d{15,22}-welcome-[A-Za-z0-9_-]+\.(png|jpg|webp)$/;
+
+export function welcomeBackgroundFilename(guildId: string, extension: string): string {
+  return `${guildId}-welcome-${Date.now()}-${randomUUID().slice(0, 8)}.${extension}`;
+}
 
 export const UPLOAD_CONTENT_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 
-export type ImageType = "png" | "jpeg" | "webp" | "gif";
+type ImageType = "png" | "jpeg" | "webp" | "gif";
 
 export function sniffImageType(bytes: Uint8Array): ImageType | null {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
@@ -119,7 +126,7 @@ export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, fi
 export async function deleteWelcomeBackgrounds(guildId: string, keep?: string): Promise<string[]> {
   const dir = welcomeUploadsDir();
   const files = await readdir(dir).catch(() => [] as string[]);
-  const results = await Promise.all(files.filter(name => (name.startsWith(`${guildId}-welcome.`) || name.startsWith(`${guildId}-welcome-`)) && name !== keep).map(async name => {
+  const results = await Promise.all(files.filter(name => name.startsWith(`${guildId}-welcome-`) && name !== keep).map(async name => {
     try { await unlink(join(dir, name)); return null; }
     catch { return name; }
   }));
@@ -136,11 +143,10 @@ export async function deleteGuildFiles(guildId: string): Promise<string[]> {
 }
 
 // formData()/json() buffer the whole body before per-file limits, so reject early.
-export function rejectOversized(request: Request, limitBytes = 32 * 1024 * 1024): Response | null {
-  const raw = request.headers.get("content-length");
-  if (raw === null) return jsonError("Не удалось определить размер запроса.", 411);
-  const len = Number(raw);
-  if (!Number.isFinite(len) || len < 0 || !Number.isInteger(len)) return jsonError("Некорректный размер запроса.");
-  if (len > limitBytes) return jsonError("Запрос слишком большой.", 413);
+export function rejectOversized(request: Request, limitBytes = MAX_FORM_BYTES): Response | null {
+  const declared = parseContentLength(request);
+  if (declared.state === "missing") return jsonError("Не удалось определить размер запроса.", 411);
+  if (declared.state === "invalid") return jsonError("Некорректный размер запроса.");
+  if (declared.value > limitBytes) return jsonError("Запрос слишком большой.", 413);
   return null;
 }

@@ -3,10 +3,20 @@
 import type { ReactNode, Ref } from "react";
 import { ArrowDown, ArrowRight, Image, User } from "lucide-react";
 import { EMBED_LIMITS } from "#contracts/embeds.ts";
-import type { EmbedField } from "../types.ts";
+import type { EmbedField, ServerEmoji } from "../types.ts";
 import { ColorRow, ToggleRow } from "./primitives.tsx";
+import { EmojiPicker } from "./overlays.tsx";
 
 type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
+
+export function EmojiField({ value, onChange, serverEmojis }: { value: string; onChange: (value: string) => void; serverEmojis: ServerEmoji[] }) {
+  return (
+    <div className="role-emoji-field">
+      <span className="field-label">Эмодзи</span>
+      <EmojiPicker value={value} onChange={onChange} serverEmojis={serverEmojis}/>
+    </div>
+  );
+}
 
 function FieldsEditor({ fields, onChange }: { fields: EmbedField[]; onChange: (fields: EmbedField[]) => void }) {
   return (

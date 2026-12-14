@@ -1,17 +1,24 @@
 export const MAX_JSON_BYTES = 1024 * 1024;
-const MAX_FORM_BYTES = 32 * 1024 * 1024;
+export const MAX_FORM_BYTES = 32 * 1024 * 1024;
+
+export type ParsedContentLength =
+  | { state: "missing" }
+  | { state: "invalid" }
+  | { state: "valid"; value: number };
 
 // Content-Length is untrusted; read manually so chunked bodies cannot bypass the cap.
-function contentLength(request: Request): number | null {
+export function parseContentLength(request: Pick<Request, "headers">): ParsedContentLength {
   const header = request.headers.get("content-length");
-  if (header === null) return null;
+  if (header === null) return { state: "missing" };
   const declared = Number(header);
-  return Number.isSafeInteger(declared) && declared >= 0 ? declared : -1;
+  return Number.isSafeInteger(declared) && declared >= 0
+    ? { state: "valid", value: declared }
+    : { state: "invalid" };
 }
 
 export async function readJson<T>(request: Request): Promise<T | null> {
-  const declared = contentLength(request);
-  if (declared === -1 || (declared !== null && declared > MAX_JSON_BYTES)) return null;
+  const declared = parseContentLength(request);
+  if (declared.state === "invalid" || (declared.state === "valid" && declared.value > MAX_JSON_BYTES)) return null;
   if (!request.body) return null;
   try {
     const reader = request.body.getReader();
@@ -37,8 +44,8 @@ export async function readJsonRecord(request: Request): Promise<Record<string, u
 export async function readFormDataJson<T>(request: Request): Promise<{ form: FormData | null; data: T } | null> {
   try {
     if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "multipart/form-data") {
-      const declared = contentLength(request);
-      if (declared === null || declared < 0 || declared > MAX_FORM_BYTES) return null;
+      const declared = parseContentLength(request);
+      if (declared.state !== "valid" || declared.value > MAX_FORM_BYTES) return null;
       const form = await request.formData();
       const serialized = form.get("data");
       if (typeof serialized !== "string") return null;

@@ -24,7 +24,7 @@ test("background upload keeps settings and enables the image", async () => {
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),
     guild_id: "g1",
-    background_path: "/uploads/welcome/g1-welcome.png",
+    background_path: "/uploads/welcome/123456789012345678-welcome-1700000000000-abcd1234.png",
   });
   const { state, exists } = welcomeState("g1");
   assert.equal(exists, true);
@@ -36,12 +36,12 @@ test("background upload keeps settings and enables the image", async () => {
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),
     guild_id: "g1",
-    background_path: "/uploads/welcome/g1-welcome.jpg",
+    background_path: "/uploads/welcome/123456789012345678-welcome-1700000000001-abcd1234.jpg",
   });
   const updated = welcomeState("g1").state;
   assert.equal(updated.message, "Custom");
   assert.equal(updated.imageEnabled, true);
-  assert.equal(updated.backgroundPath, "/uploads/welcome/g1-welcome.jpg");
+  assert.equal(updated.backgroundPath, "/uploads/welcome/123456789012345678-welcome-1700000000001-abcd1234.jpg");
 
   welcomeQueries.clearBackground.run("g1");
   const cleared = welcomeState("g1").state;

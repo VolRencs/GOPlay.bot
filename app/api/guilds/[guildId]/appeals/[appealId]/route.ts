@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server.js";
-import { guildRoute, jsonError, readJson } from "#lib/guild-access.ts";
+import { guildRoute } from "#lib/guild-access.ts";
+import { jsonError } from "#lib/json.ts";
+import { readJson } from "#lib/http.ts";
 import { createKeyedLock } from "#lib/cache.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";

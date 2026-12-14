@@ -163,7 +163,6 @@ CREATE TABLE IF NOT EXISTS temp_channels (
   owner_id TEXT NOT NULL,
   panel_message_id TEXT,
   created_at INTEGER NOT NULL,
-  source_channel_id TEXT,
   config_json TEXT NOT NULL DEFAULT '{}'
 );
 

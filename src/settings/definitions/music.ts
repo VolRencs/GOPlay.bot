@@ -2,7 +2,6 @@ import { musicQueries } from "#db/statements.ts";
 import { fromDto as fromMusicDto, parseMusicInput, type MusicDto } from "#contracts/music.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { invalidateMusicSettings } from "#lib/music-settings.ts";
 import { musicState, musicView } from "#lib/settings-views.ts";
 import type { SettingsSection } from "../types.ts";
 
@@ -36,7 +35,6 @@ export const musicSection: SettingsSection<MusicDto> = {
       playlists_enabled: +row.playlists_enabled,
       playlist_role_ids_json: JSON.stringify(row.playlist_role_ids),
     });
-    invalidateMusicSettings(guildId);
   },
   section: AUDIT_SECTION.music,
   sortArrays: true,

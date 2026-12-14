@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stableJson } from "../../lib/json.ts";
-import { useAsyncAction, useObjectUrl } from "./ui.tsx";
+import { useAsyncAction, useObjectUrl } from "./actions.ts";
 import type { ApiResult } from "./api.ts";
 import type { PanelFail, PanelNotify } from "./types.ts";
 

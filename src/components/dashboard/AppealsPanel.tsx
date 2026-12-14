@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { appealStatusMeta, punishmentLabel } from "#lib/labels.ts";
 import type { AppealsListDto, AppealDto } from "#contracts/appeals.ts";
-import { AsyncContent, confirmAction, CardHeader, Select, useAsyncAction } from "./ui.tsx";
+import { AsyncContent, confirmAction, CardHeader, Select } from "./ui.tsx";
+import { useAsyncAction } from "./actions.ts";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiJson } from "./api.ts";
 import { usePanelAction } from "./hooks.ts";

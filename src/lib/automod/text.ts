@@ -152,8 +152,9 @@ export function extractFeatures(input: FeatureInput, needs: FeatureNeeds = {}): 
         if (typeof value === "string") addHost(hostOf(value));
       }
     }
-    invites.push(...[...linkText.matchAll(INVITE_RE)].map(match => match[1]!.toLowerCase()));
-    inviteHosts.push(...new Set([...linkText.matchAll(INVITE_RE)].map(match => hostOf(`https://${match[0]}`)).filter((host): host is string => host !== null)));
+    const inviteMatches = [...linkText.matchAll(INVITE_RE)];
+    invites.push(...inviteMatches.map(match => match[1]!.toLowerCase()));
+    inviteHosts.push(...new Set(inviteMatches.map(match => hostOf(`https://${match[0]}`)).filter((host): host is string => host !== null)));
   }
   const attachments = media
     ? input.attachments.map(attachment => ({ name: attachment.name, extension: extensionOf(attachment.name), contentType: attachment.contentType }))

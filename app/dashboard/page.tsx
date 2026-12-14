@@ -4,7 +4,8 @@ import { AppLink } from "#components/brand.tsx";
 import { SiteHeader } from "#components/site-header.tsx";
 import { PageHeader } from "#components/page-header.tsx";
 import { accessFrom } from "#lib/access.ts";
-import { DiscordRateLimitError, configuredGuilds, resolveSession, type DashboardGuild } from "#lib/guild-access.ts";
+import { configuredGuilds, resolveSession, type DashboardGuild } from "#lib/guild-access.ts";
+import { DiscordRateLimitError } from "#lib/discord-api.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
 import { guildIconUrl } from "#lib/format.ts";
 import { logger } from "#lib/logger.ts";
@@ -44,14 +45,17 @@ export default async function Dashboard() {
     {loadError && <p className="error-note" role="alert">⚠ {loadError}</p>}
     {access.allowed && !loadError && (guilds.length ? (
       <section className="guild-grid">
-        {guilds.map(guild => <AppLink className="guild-card" href={`/dashboard/${guild.id}`} key={guild.id}>
-          <div className="guild-avatar">{guildIconUrl(guild.id, guild.icon) ? <img src={guildIconUrl(guild.id, guild.icon)!} alt=""/> : guild.name[0]}</div>
-          <div className="guild-card-copy">
-            <h2>{guild.name}</h2>
-            <span className="muted">Настроить сервер</span>
-          </div>
-          <span className="guild-card-arrow" aria-hidden="true">→</span>
-        </AppLink>)}
+        {guilds.map(guild => {
+          const icon = guildIconUrl(guild.id, guild.icon);
+          return <AppLink className="guild-card" href={`/dashboard/${guild.id}`} key={guild.id}>
+            <div className="guild-avatar">{icon ? <img src={icon} alt=""/> : guild.name[0]}</div>
+            <div className="guild-card-copy">
+              <h2>{guild.name}</h2>
+              <span className="muted">Настроить сервер</span>
+            </div>
+            <span className="guild-card-arrow" aria-hidden="true">→</span>
+          </AppLink>;
+        })}
       </section>
     ) : (
       <article className="card empty-state">

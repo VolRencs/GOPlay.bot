@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server.js";
-import { guildMemberNamesFor, guildRoute, jsonError } from "#lib/guild-access.ts";
+import { guildMemberNamesFor, guildRoute } from "#lib/guild-access.ts";
+import { jsonError } from "#lib/json.ts";
 import { listAppeals } from "#lib/appeals.ts";
 import { parseAppealListQuery, toDto as toAppealDto, type AppealsListDto } from "#contracts/appeals.ts";
 

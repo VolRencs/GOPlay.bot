@@ -6,7 +6,7 @@ import { count } from "../../lib/perf.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
 import { isSnowflake } from "../../lib/ids.ts";
-import { DEFAULT_SETTINGS, tempConfigFromJson, type TempConfig } from "../../lib/tempchannels.ts";
+import { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue, type TempConfig } from "../../lib/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
 import { tempTr, guildTr } from "../../lib/i18n/bot.ts";
 import { sendPanel } from "./panel.ts";
@@ -16,8 +16,7 @@ import { on, onInteraction } from "../events.ts";
 const configCache = createGuildSettingsCache<Map<string, TempConfig>>((guildId) => {
   const configs = new Map<string, TempConfig>();
   for (const preset of stmt.tempPresets.all(guildId)) {
-    const { category_id, name_template, user_limit, can_rename, can_manage_access, can_close } = preset;
-    const value: TempConfig = { category_id, name_template, user_limit, can_rename, can_manage_access, can_close };
+    const value = tempConfigFromValue(preset);
     for (const channelId of parseStringArray(preset.trigger_channel_ids_json)) configs.set(channelId, value);
   }
   return configs;
@@ -55,9 +54,6 @@ export function registerTempChannels(client: Client) {
     if (!row) return;
     stmt.tempDelete.run(channel.id);
     emptinessTimers.delete(channel.id);
-  });
-  on(client, Events.GuildDelete, "TEMP_PURGE", guild => {
-    configCache.delete(guild.id);
   });
 }
 
@@ -208,7 +204,7 @@ async function createTempChannel(guild: Guild, member: GuildMember, settings: Te
   }
   // UNIQUE(guild_id, owner_id) makes concurrent room creation safe; the loser is deleted.
   try {
-    stmt.tempInsert.run(guild.id, channel.id, member.id, null, triggerChannelId, JSON.stringify(settings), Date.now());
+    stmt.tempInsert.run(guild.id, channel.id, member.id, null, JSON.stringify(settings), Date.now());
   } catch (error) {
     await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить дубликат канала", guild.id, deleteError));
     const winner = stmt.tempByOwner.get(guild.id, member.id);
@@ -256,7 +252,7 @@ async function handlePanelButton(i: ButtonInteraction, action: string) {
     return;
   }
   const { guild, channel } = context;
-  const settings = tempConfigFromJson(context.row.config_json) ?? getConfig(guild.id, context.row.source_channel_id);
+  const settings = tempConfigFromJson(context.row.config_json) ?? DEFAULT_SETTINGS;
   if (action === "rename") {
     if (settings.can_rename === 0) return i.reply({ content: t("renameDisabled"), flags: MessageFlags.Ephemeral });
     await i.showModal(textModal("temp:modal-rename", t("modalRenameTitle"), t("modalNameLabel"), channel.name));

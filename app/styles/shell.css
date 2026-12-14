@@ -1,5 +1,4 @@
 /* App shell: skeleton, guild list, sidebar, navigation. */
-/* Dashboard workspace: shell, guild list, forms, media, welcome, embeds, music, stats, workbench. */
 .skeleton {
   display: block;
   border-radius: var(--r-1);

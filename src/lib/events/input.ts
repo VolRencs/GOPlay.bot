@@ -19,7 +19,7 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
     : typeof input.eventRoleId === "string" && isSnowflake(input.eventRoleId) ? input.eventRoleId : undefined;
   if (eventRoleId === undefined) return { error: "Некорректная роль события." };
   const reminders = sanitizeReminders(input.reminders);
-  const recurrence: EventRecurrence = parseEventRecurrence(typeof input.recurrence === "object" && input.recurrence !== null ? JSON.stringify(input.recurrence) : null);
+  const recurrence: EventRecurrence = parseEventRecurrence(input.recurrence);
   const embed = cleanEmbed(input.payload);
   const buttons = cleanButtons(input.buttons);
   if (!embed.title && !embed.description && !embed.fields?.length) return { error: "Заполните сообщение события: заголовок, описание или хотя бы одно поле." };

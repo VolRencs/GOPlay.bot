@@ -69,6 +69,10 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
     settle({ kind: "source-error", detail, ...(code ? { code } : {}) });
     finish();
   };
+  const failFfmpegSpawn = (error: unknown) => {
+    logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
+    fail("ffmpeg spawn failed", "FFMPEG");
+  };
 
   void (async () => {
     let guard: NodeJS.Timeout | null = null;
@@ -99,8 +103,7 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
       proc = spawn(FFMPEG, ffmpegArgs(source.url, offset, source.headers),
         { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
-      logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
-      fail("ffmpeg spawn failed", "FFMPEG");
+      failFfmpegSpawn(error);
       return;
     }
     ffmpeg = proc;
@@ -130,10 +133,7 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
     }, 5_000);
     stallTimer.unref();
 
-    proc.once("error", error => {
-      logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
-      fail("ffmpeg spawn failed", "FFMPEG");
-    });
+    proc.once("error", failFfmpegSpawn);
     proc.once("close", code => {
       if (finished) return;
       if (code !== null && code !== 0) {

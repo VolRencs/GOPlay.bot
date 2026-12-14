@@ -4,7 +4,6 @@ import { useCallback, useRef } from "react";
 import { apiJson, apiSend } from "./api.ts";
 import { trackSave, useApiLoad, useConfigDraft } from "./hooks.ts";
 import { useDashboard, useRegisterChanges } from "./DashboardContext.tsx";
-import { useAsyncAction } from "./ui.tsx";
 import { settingsEndpoint, type SettingsKey } from "#contracts/dashboard.ts";
 
 type SettingsTabOptions<TGet, TValue> = {
@@ -52,10 +51,7 @@ export function useSettingsTab<TGet, TValue>(options: SettingsTabOptions<TGet, T
     })());
   }, [endpoint, fail, notify]);
 
-  const { busy: saving, run } = useAsyncAction();
-  const saveNow = useCallback(() => run(save), [run, save]);
-
   useRegisterChanges(options.settingsKey, { dirty: draft.dirty, save, discard: () => draftRef.current.reset() });
 
-  return { ...draft, loadError, reload, save, saving, saveNow };
+  return { ...draft, loadError, reload, save };
 }

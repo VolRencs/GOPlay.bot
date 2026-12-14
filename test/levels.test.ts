@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { useTempDb } from "./helpers.ts";
+import { markCleanup, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-levels-");
 
@@ -140,8 +140,7 @@ test("flushLevels выбрасывает XP удалённой гильдии и
     ignored_channel_ids_json: "[]", ignored_role_ids_json: "[]",
     notify_mode: "off", notify_channel_id: null,
   });
-  const mark = (target: string, updatedAt: number) => db.prepare("INSERT INTO cleanup_markers(guild_id,target,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id,target) DO UPDATE SET updated_at=excluded.updated_at")
-    .run(markerGuild, target, updatedAt);
+  const mark = (target: string, updatedAt: number) => markCleanup(db, markerGuild, target, updatedAt);
   mark("stats", Date.now() + 1_000);
   send(markerGuild, "u1");
   flushLevels();

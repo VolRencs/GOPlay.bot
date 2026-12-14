@@ -30,6 +30,7 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
   const leavingRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
   const server = resources?.server ?? { name: SERVER_FALLBACK_NAME, icon: null };
+  const serverIcon = guildIconUrl(guildId, server.icon);
   const ActiveTab = TAB_DEFS[tab].component;
 
   function nudgeBar() {
@@ -156,7 +157,7 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
     <section className="settings-content">
       <PageHeader
         back={{ href: "/dashboard", label: "Все серверы" }}
-        icon={guildIconUrl(guildId, server.icon) ? <img src={guildIconUrl(guildId, server.icon)!} alt=""/> : <Bot size={24}/>}
+        icon={serverIcon ? <img src={serverIcon} alt=""/> : <Bot size={24}/>}
         eyebrow={`GOPLAY · ${server.name}`}
         title={TAB_DEFS[tab].title}
         description={TAB_DEFS[tab].description}

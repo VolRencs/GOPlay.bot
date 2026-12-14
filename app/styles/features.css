@@ -416,11 +416,6 @@
   font-size: .85rem;
 }
 
-.event-participants {
-  display: grid;
-  gap: var(--space-2);
-}
-
 .event-participant {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

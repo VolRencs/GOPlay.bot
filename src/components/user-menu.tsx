@@ -6,6 +6,10 @@ import { useAsyncAction, useDismissOnOutside } from "./dashboard/actions.ts";
 import type { AccountAccess } from "../lib/access.ts";
 import { AppLink } from "./brand.tsx";
 
+function UserAvatar({ src, large = false }: { src: string | null | undefined; large?: boolean }) {
+  return <img className={large ? "user-menu-avatar large" : "user-menu-avatar"} src={src || "/bot-logo.avif"} alt="" onError={event => { event.currentTarget.src = "/bot-logo.avif"; }} />;
+}
+
 export default function UserMenu({ access }: { access: AccountAccess }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -34,11 +38,11 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
 
   return <div className="user-menu" ref={root}>
     <button type="button" className="user-menu-trigger" aria-haspopup="menu" aria-expanded={open} aria-label="Меню аккаунта" onClick={() => setOpen((value) => !value)}>
-      <img className="user-menu-avatar" src={access.image || "/bot-logo.avif"} alt="" onError={event => { event.currentTarget.src = "/bot-logo.avif"; }} />
+      <UserAvatar src={access.image}/>
     </button>
     {open && <div className="user-menu-dropdown" role="menu">
       <div className="user-menu-header">
-        <img className="user-menu-avatar large" src={access.image || "/bot-logo.avif"} alt="" onError={event => { event.currentTarget.src = "/bot-logo.avif"; }} />
+        <UserAvatar src={access.image} large/>
         <div>
           <strong>{access.name}</strong>
           <code>Discord ID: {access.discordId}</code>

@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { withToken } from "./helpers.ts";
 
 process.env.DISCORD_TOKEN = "test-token";
 process.env.DISCORD_CLIENT_ID = "bot-user";
@@ -63,25 +64,17 @@ test("недоступный Discord даёт 502, отсутствие токе
   assert.equal(unavailable.ok, false);
   if (!unavailable.ok) assert.equal(unavailable.status, 502);
 
-  const previous = process.env.DISCORD_TOKEN;
-  delete process.env.DISCORD_TOKEN;
-  try {
+  await withToken("", async () => {
     const noToken = await validator.validate("g1", { channels: { ids: ["c-text"] } });
     assert.equal(noToken.ok, false);
     if (!noToken.ok) assert.equal(noToken.status, 503);
-  } finally {
-    process.env.DISCORD_TOKEN = previous;
-  }
+  });
 });
 
 test("пустые и null ID не требуют снапшота и токена", async () => {
-  const previous = process.env.DISCORD_TOKEN;
-  delete process.env.DISCORD_TOKEN;
-  try {
+  await withToken("", async () => {
     assert.deepEqual(await validator.validate("g1", { channels: { ids: [null, ""] }, roles: { ids: [undefined] } }), { ok: true });
-  } finally {
-    process.env.DISCORD_TOKEN = previous;
-  }
+  });
 });
 
 test("не-строковые ID отклоняются, а не отбрасываются молча", async () => {

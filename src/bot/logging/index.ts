@@ -239,6 +239,10 @@ type PendingEditLog = EditLog & { timer: ReturnType<typeof setTimeout> };
 const editLogs = new Map<string, PendingEditLog>();
 const EDIT_LOG_DELAY = 2_000;
 
+function emitEditLog(edit: EditLog): void {
+  emitLog({ type: "message_edit", guildId: edit.guildId, targetId: edit.authorId, targetName: edit.authorName ?? null, targetAvatar: edit.authorAvatar ?? null, channelId: edit.channelId, messageId: edit.messageId, before: edit.before, after: edit.after, at: Date.now() });
+}
+
 export function queueEditLog(edit: EditLog): void {
   const key = `${edit.guildId}:${edit.channelId}:${edit.messageId}`;
   const pending = editLogs.get(key);
@@ -246,7 +250,7 @@ export function queueEditLog(edit: EditLog): void {
   const before = pending?.before ?? edit.before;
   const timer = setTimeout(() => {
     editLogs.delete(key);
-    emitLog({ type: "message_edit", guildId: edit.guildId, targetId: edit.authorId, targetName: edit.authorName ?? null, targetAvatar: edit.authorAvatar ?? null, channelId: edit.channelId, messageId: edit.messageId, before, after: edit.after, at: Date.now() });
+    emitEditLog({ ...edit, before });
   }, EDIT_LOG_DELAY).unref();
   editLogs.set(key, { ...edit, before, timer });
 }
@@ -264,7 +268,7 @@ function flushEditLogs(): void {
   editLogs.clear();
   for (const edit of pending) {
     clearTimeout(edit.timer);
-    emitLog({ type: "message_edit", guildId: edit.guildId, targetId: edit.authorId, targetName: edit.authorName ?? null, targetAvatar: edit.authorAvatar ?? null, channelId: edit.channelId, messageId: edit.messageId, before: edit.before, after: edit.after, at: Date.now() });
+    emitEditLog(edit);
   }
 }
 

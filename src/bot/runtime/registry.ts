@@ -13,13 +13,11 @@ type EventBinding = {
 
 type InteractionHandler = (interaction: Interaction) => unknown;
 
-type RuntimeTimer = { tag: string; intervalMs: number; timer: NodeJS.Timeout };
-
 export class BotRuntime {
   private handlers = new Map<EventName, EventBinding[]>();
   private listened = new Set<EventName>();
   private interactions: { tag: string; handler: InteractionHandler }[] = [];
-  private timers = new Map<string, RuntimeTimer>();
+  private timers = new Map<string, NodeJS.Timeout>();
   private client: Client | null = null;
   private attached = false;
   private stopped = false;
@@ -55,19 +53,18 @@ export class BotRuntime {
     this.clearTimer(name);
     const run = () => guard(tag, handler);
     if (options.immediate) run();
-    const timer = setInterval(run, intervalMs).unref();
-    this.timers.set(name, { tag, intervalMs, timer });
+    this.timers.set(name, setInterval(run, intervalMs).unref());
   }
 
   clearTimer(name: string): void {
-    const entry = this.timers.get(name);
-    if (!entry) return;
-    clearInterval(entry.timer);
+    const timer = this.timers.get(name);
+    if (!timer) return;
+    clearInterval(timer);
     this.timers.delete(name);
   }
 
   stopTimers(): void {
-    for (const entry of this.timers.values()) clearInterval(entry.timer);
+    for (const timer of this.timers.values()) clearInterval(timer);
     this.timers.clear();
   }
 

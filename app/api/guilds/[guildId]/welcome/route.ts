@@ -2,7 +2,8 @@ import { NextResponse } from "next/server.js";
 import { mkdir, unlink } from "node:fs/promises";
 import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
-import { guildRoute, jsonError } from "#lib/guild-access.ts";
+import { guildRoute } from "#lib/guild-access.ts";
+import { jsonError } from "#lib/json.ts";
 import { withTransaction } from "#db/database.ts";
 import { welcomeQueries } from "#db/statements.ts";
 import { bumpSettingsVersion } from "#lib/settings-version.ts";
@@ -10,7 +11,7 @@ import { fromDto, welcomeDefaults } from "#contracts/welcome.ts";
 import { welcomeSection } from "#settings/index.ts";
 import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "#lib/welcome.ts";
 import { normalizeWelcomeImage } from "#lib/welcome-render.ts";
-import { deleteWelcomeBackgrounds, rejectOversized, WELCOME_IMAGE_EXTENSIONS, WELCOME_UPLOAD_PREFIX, welcomeUploadsDir, writeFileAtomic } from "#lib/uploads.ts";
+import { deleteWelcomeBackgrounds, rejectOversized, WELCOME_IMAGE_EXTENSIONS, WELCOME_UPLOAD_PREFIX, welcomeBackgroundFilename, welcomeUploadsDir, writeFileAtomic } from "#lib/uploads.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
@@ -58,7 +59,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   }
   const dir = welcomeUploadsDir(); await mkdir(dir, { recursive: true });
   const ext = normalized.format === "jpeg" ? "jpg" : "png";
-  const filename = `${guildId}-welcome-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`, path = join(dir, filename), storedPath = `${WELCOME_UPLOAD_PREFIX}${filename}`;
+  const filename = welcomeBackgroundFilename(guildId, ext), path = join(dir, filename), storedPath = `${WELCOME_UPLOAD_PREFIX}${filename}`;
   return welcomeUploadLock(guildId, async () => {
     try {
       await writeFileAtomic(path, normalized.data);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
 
-const imageMimeTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const imageMimeTypes: readonly string[] = Object.keys(IMAGE_TYPE_BY_MIME);
 
 const extensionOf = (filename: string): string => filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
 

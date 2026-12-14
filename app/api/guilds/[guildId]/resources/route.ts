@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server.js";
-import { botTokenError, discordFetch, guildRoute, jsonError } from "#lib/guild-access.ts";
+import { botTokenError, guildRoute } from "#lib/guild-access.ts";
+import { discordFetch } from "#lib/discord-api.ts";
+import { jsonError } from "#lib/json.ts";
 import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
 import { ttlCacheAsync } from "#lib/cache.ts";
 import { assignableGuildRoles, guildResourceSnapshot } from "#lib/guild-resources.ts";

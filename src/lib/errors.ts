@@ -1,15 +1,37 @@
 import { logger } from "./logger.ts";
-import { MessageFlags, type Interaction, type RepliableInteraction } from "discord.js";
+import type { Interaction, RepliableInteraction } from "discord.js";
+
+const EPHEMERAL_FLAG = 1 << 6;
 
 export function guard(scope: string, fn: () => unknown): void {
   void Promise.try(fn).catch((error: unknown) => logger.error(`[${scope}]`, error));
 }
 
-type RestLike = { code?: unknown; status?: unknown; rawError?: { code?: unknown } };
+type DiscordErrorLike = { code?: unknown; status?: unknown; message?: unknown; rawError?: { code?: unknown; message?: unknown } };
+
+function errorObject(error: unknown): DiscordErrorLike | null {
+  if (!error || typeof error !== "object") return null;
+  return error as DiscordErrorLike;
+}
+
+export function discordErrorCodes(error: unknown): number[] {
+  const e = errorObject(error);
+  if (!e) return [];
+  return [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);
+}
+
+export function discordErrorText(error: unknown, options: { includeNumbers?: boolean } = {}): string {
+  if (!error || typeof error !== "object") return String(error);
+  const e = error as DiscordErrorLike;
+  return [e.code, e.message, e.rawError?.code, e.rawError?.message]
+    .filter((part): part is string | number => typeof part === "string" || (options.includeNumbers === true && typeof part === "number"))
+    .map(String)
+    .join(" ");
+}
 
 function replyInteractionError(i: RepliableInteraction, content: string): void {
   if (i.replied) return;
-  void (i.deferred ? i.editReply(content) : i.reply({ content, flags: MessageFlags.Ephemeral })).catch(() => null);
+  void (i.deferred ? i.editReply(content) : i.reply({ content, flags: EPHEMERAL_FLAG })).catch(() => null);
 }
 
 export function failInteraction(message: string, i: Interaction, error: unknown, content: string, ...context: unknown[]): void {
@@ -18,11 +40,11 @@ export function failInteraction(message: string, i: Interaction, error: unknown,
 }
 
 export function hasDiscordError(error: unknown, match: { status?: number | readonly number[]; codes?: readonly number[]; mode?: "and" | "or" }): boolean {
-  if (!error || typeof error !== "object") return false;
-  const e = error as RestLike;
+  const e = errorObject(error);
+  if (!e) return false;
   const statuses = match.status === undefined ? null : Array.isArray(match.status) ? match.status : [match.status];
   const status = Number(e.status);
-  const codes = [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);
+  const codes = discordErrorCodes(error);
   const statusMatch = statuses ? statuses.includes(status) : false;
   const codeMatch = match.codes ? match.codes.some(code => codes.includes(code)) : false;
   if (statuses && match.codes) return match.mode === "and" ? statusMatch && codeMatch : statusMatch || codeMatch;
@@ -30,10 +52,10 @@ export function hasDiscordError(error: unknown, match: { status?: number | reado
 }
 
 export function isMissingDiscordResource(error: unknown, kind: "message" | "channel" | "member" | "any" = "any"): boolean {
-  if (!error || typeof error !== "object") return false;
-  const e = error as RestLike;
+  const e = errorObject(error);
+  if (!e) return false;
   if (e.status === 404) return true;
-  const codes = [e.code, e.rawError?.code].map(c => typeof c === "number" ? c : Number(c)).filter(Number.isFinite);
+  const codes = discordErrorCodes(error);
   if (kind === "message") return codes.includes(10008);
   if (kind === "channel") return codes.includes(10003);
   if (kind === "member") return codes.includes(10007);

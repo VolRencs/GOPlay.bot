@@ -61,7 +61,7 @@ export const stmt = {
   tempOwners: read<{ owner_id: string }>("SELECT owner_id FROM temp_channels WHERE guild_id=?"),
   tempByChannel: read<TempChannelRow>("SELECT * FROM temp_channels WHERE channel_id=?"),
   tempByPanel: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=? AND panel_message_id=?"),
-  tempInsert: write("INSERT INTO temp_channels(guild_id,channel_id,owner_id,panel_message_id,source_channel_id,config_json,created_at) VALUES(?,?,?,?,?,?,?)"),
+  tempInsert: write("INSERT INTO temp_channels(guild_id,channel_id,owner_id,panel_message_id,config_json,created_at) VALUES(?,?,?,?,?,?)"),
   tempDelete: write("DELETE FROM temp_channels WHERE channel_id=?"),
   tempUpdateOwner: write("UPDATE temp_channels SET owner_id=? WHERE channel_id=?"),
   tempUpdatePanel: write("UPDATE temp_channels SET panel_message_id=? WHERE channel_id=?"),

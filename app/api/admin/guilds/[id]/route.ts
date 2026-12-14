@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server.js";
-import { adminRoute, discordFetch, isSnowflake, jsonError, readJsonRecord } from "#lib/guild-access.ts";
+import { adminRoute } from "#lib/guild-access.ts";
+import { discordFetch } from "#lib/discord-api.ts";
+import { isSnowflake } from "#lib/ids.ts";
+import { jsonError } from "#lib/json.ts";
+import { readJsonRecord } from "#lib/http.ts";
 import { wipeGuildData } from "#lib/server-cleanup.ts";
 import { deleteGuildFiles } from "#lib/uploads.ts";
 import { invalidateAdminCache } from "#lib/admin-cache.ts";

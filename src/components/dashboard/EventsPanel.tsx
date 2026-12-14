@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { userRef } from "#lib/format.ts";
 import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
 import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
 import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type ServerEmoji } from "./types.ts";
-import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiPicker, EmbedComposer, NumberField, SaveButton, SectionError, Select, SettingsSkeleton, StatusPill, ToggleList, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
+import { CardHeader, channelOptions, clearSessionDraft, confirmAction, confirmDiscard, EmojiField, EmbedComposer, NumberField, SaveButton, SectionError, Select, SettingsSkeleton, StatusPill, ToggleList, ToggleRow, asBoolean, asFields, asNumber, asString, useSessionDraft, useSessionDraftRestore, Workbench, WorkbenchEditorBody, WorkbenchItem, WorkbenchSideHead } from "./ui.tsx";
 import { formatTime } from "../../lib/format.ts";
 import { apiGet, apiSend } from "./api.ts";
 import { useApiResource, useConfigDraft, useMediaField, usePanelAction } from "./hooks.ts";
@@ -30,10 +30,7 @@ function ButtonEditor({ title, label, emoji, style, enabled, emojis, onChange }:
         Подпись
         <input value={label} maxLength={80} onChange={e => onChange({ label: e.target.value })}/>
       </label>
-      <div className="role-emoji-field">
-        <span className="field-label">Эмодзи</span>
-        <EmojiPicker value={emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis}/>
-      </div>
+      <EmojiField value={emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis}/>
       <label>
         Цвет
         <Select value={style} onChange={style => onChange({ style })} ariaLabel="Цвет кнопки"
@@ -68,9 +65,6 @@ export function EventsPanel() {
     }
     setCollected(current => offset === 0 ? page.events : [...current.slice(0, offset), ...page.events]);
   }, [page, offset]);
-  const reload = useCallback(() => {
-    reloadPage();
-  }, [reloadPage]);
   const config = useConfigDraft<EventFormState>(emptyEventForm, true);
   const { editingId, draft } = config.value;
   const configRef = useRef(config);
@@ -212,7 +206,7 @@ export function EventsPanel() {
         if (!contentChanged && !filesChanged) clearSessionDraft(draftKey);
         return message;
       },
-      reload,
+      reloadPage,
     );
     return ok === true;
   }
@@ -227,7 +221,7 @@ export function EventsPanel() {
         if (configRef.current.value.editingId === e.id) void reset(true);
         return { message: data.warning ?? "Событие удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
-      reload,
+      reloadPage,
     );
   }
 
@@ -239,7 +233,7 @@ export function EventsPanel() {
         const message = data.promotedUserId ? `Участник удалён, ${userRef(data.promotedUserId)} переведён из очереди.` : "Участник удалён.";
         return { message: data.warning ? `${message} ${data.warning}` : message, ...(data.warning ? { tone: "warn" as const } : {}) };
       },
-      reload,
+      reloadPage,
     );
   }
 
@@ -251,12 +245,12 @@ export function EventsPanel() {
     set(keyed);
   };
 
-  if (error && !events.length) return <SectionError message={error} onRetry={reload}/>;
+  if (error && !events.length) return <SectionError message={error} onRetry={reloadPage}/>;
   if (loading && !events.length) return <SettingsSkeleton label="Загрузка событий"/>
 
   return (
     <section className="panel-stack">
-      {error && <div className="card settings-card" role="alert"><p className="error-note">⚠ {error}</p><button type="button" className="btn secondary small" onClick={reload}>Повторить</button></div>}
+      {error && <div className="card settings-card" role="alert"><p className="error-note">⚠ {error}</p><button type="button" className="btn secondary small" onClick={reloadPage}>Повторить</button></div>}
       <article className="card settings-card">
         <CardHeader title="События" note={total > events.length ? `${events.length} из ${total}` : `${events.length}`}
           action={<SaveButton saving={busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"}/>}/>
