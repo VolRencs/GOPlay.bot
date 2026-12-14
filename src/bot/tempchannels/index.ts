@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ChannelType, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
 import { stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
-import { failInteraction, isMissingDiscordResource } from "../../lib/errors.ts";
+import { failInteraction, hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
@@ -219,11 +219,33 @@ async function createTempChannel(guild: Guild, member: GuildMember, settings: Te
   if (panel) stmt.tempUpdatePanel.run(panel.id, channel.id);
 }
 
+async function respond(i: ButtonInteraction | ModalSubmitInteraction, content: string) {
+  try {
+    if (i.deferred || i.replied) await i.editReply({ content });
+    else await i.reply({ content, flags: MessageFlags.Ephemeral });
+  } catch (error) {
+    if (!hasDiscordError(error, { codes: [10062] })) logger.warn("[TEMP] Ответ на действие не отправлен", i.guildId, error);
+  }
+}
+
+async function failTempAction(i: ButtonInteraction | ModalSubmitInteraction, error: unknown, message: string, guildId: string, channelId: string, t: (key: "channelDeleted" | "actionFailed") => string) {
+  if (isMissingDiscordResource(error, "channel")) {
+    stmt.tempDelete.run(channelId);
+    logger.info("[TEMP] Канал уже удалён, запись удалена", guildId, channelId);
+    return respond(i, t("channelDeleted"));
+  }
+  logger.warn(message, guildId, error);
+  return respond(i, t("actionFailed"));
+}
+
 async function handleInteraction(i: Interaction) {
   const t = guildTr(tempTr, i.guildId ?? "");
   try {
     if (i.isButton() && i.customId.startsWith("temp:")) await handlePanelButton(i, i.customId.slice("temp:".length));
-    else if (i.isModalSubmit() && i.customId.startsWith("temp:modal-")) await handleModalSubmit(i, i.customId.slice("temp:modal-".length));
+    else if (i.isModalSubmit() && i.customId.startsWith("temp:modal-")) {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      await handleModalSubmit(i, i.customId.slice("temp:modal-".length));
+    }
   } catch (error) {
     failInteraction("[TEMP] Действие панели не выполнено", i, error, t("genericError"), i.guildId);
   }
@@ -248,32 +270,32 @@ async function handlePanelButton(i: ButtonInteraction, action: string) {
   const context = tempOwner(i);
   if (!context) return;
   if (!context.owner) {
-    await i.reply({ content: t("notOwner"), flags: MessageFlags.Ephemeral });
+    await respond(i, t("notOwner"));
     return;
   }
   const { guild, channel } = context;
   const settings = tempConfigFromJson(context.row.config_json) ?? DEFAULT_SETTINGS;
   if (action === "rename") {
-    if (settings.can_rename === 0) return i.reply({ content: t("renameDisabled"), flags: MessageFlags.Ephemeral });
+    if (settings.can_rename === 0) return respond(i, t("renameDisabled"));
     await i.showModal(textModal("temp:modal-rename", t("modalRenameTitle"), t("modalNameLabel"), channel.name));
   } else if (action === "limit") {
-    if (settings.can_manage_access === 0) return i.reply({ content: t("manageDisabled"), flags: MessageFlags.Ephemeral });
+    if (settings.can_manage_access === 0) return respond(i, t("manageDisabled"));
     await i.showModal(textModal("temp:modal-limit", t("btnLimit"), t("modalLimitLabel"), String(channel.userLimit ?? 0)));
   } else if (action === "allow" || action === "deny") {
-    if (settings.can_manage_access === 0) return i.reply({ content: t("accessDisabled"), flags: MessageFlags.Ephemeral });
+    if (settings.can_manage_access === 0) return respond(i, t("accessDisabled"));
     await i.showModal(textModal(`temp:modal-${action}`, action === "allow" ? t("btnAllow") : t("btnDeny"), t("modalUserPh")));
   } else if (action === "transfer") {
-    if (settings.can_manage_access === 0) return i.reply({ content: t("manageDisabled"), flags: MessageFlags.Ephemeral });
+    if (settings.can_manage_access === 0) return respond(i, t("manageDisabled"));
     await i.showModal(textModal("temp:modal-transfer", t("btnTransfer"), t("modalNewOwnerLabel")));
   } else if (action === "lock") {
-    if (settings.can_close === 0) return i.reply({ content: t("closeDisabled"), flags: MessageFlags.Ephemeral });
+    if (settings.can_close === 0) return respond(i, t("closeDisabled"));
     const everyone = guild.roles.everyone;
     const closed = Boolean(channel.permissionOverwrites.cache.get(everyone.id)?.deny.has(PermissionFlagsBits.Connect));
     try { await channel.permissionOverwrites.edit(everyone, { Connect: closed ? null : false }); }
-    catch (error) { logger.warn("[TEMP] Не удалось изменить доступ", guild.id, error); return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral }); }
-    return i.reply({ content: closed ? t("channelOpened") : t("channelClosed"), flags: MessageFlags.Ephemeral });
+    catch (error) { return failTempAction(i, error, "[TEMP] Не удалось изменить доступ", guild.id, channel.id, t); }
+    return respond(i, closed ? t("channelOpened") : t("channelClosed"));
   } else if (action === "delete") {
-    await i.reply({ content: t("deleting"), flags: MessageFlags.Ephemeral });
+    await respond(i, t("deleting"));
     await deleteTempChannel(guild, channel, "[TEMP] Удаление канала не удалось");
   }
   return;
@@ -283,44 +305,44 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
   const t = guildTr(tempTr, i.guildId ?? "");
   const context = tempOwner(i);
   if (!context?.owner) {
-    await i.reply({ content: t("notOwner"), flags: MessageFlags.Ephemeral });
+    await respond(i, t("notOwner"));
     return;
   }
   const { guild, channel, row } = context;
   const value = i.fields.getTextInputValue("value").trim();
   if (action === "rename") {
-    if (!value.length) return i.reply({ content: t("emptyName"), flags: MessageFlags.Ephemeral });
+    if (!value.length) return respond(i, t("emptyName"));
     try { await channel.setName(value.slice(0, 100)); }
-    catch (error) { logger.warn("[TEMP] Переименование не удалось", guild.id, error); return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral }); }
-    return i.reply({ content: t("renamed",{name:value.slice(0,100)}), flags: MessageFlags.Ephemeral });
+    catch (error) { return failTempAction(i, error, "[TEMP] Переименование не удалось", guild.id, channel.id, t); }
+    return respond(i, t("renamed",{name:value.slice(0,100)}));
   }
   if (action === "limit") {
     const limit = Number(value);
-    if (!Number.isInteger(limit) || limit < 0 || limit > 99) return i.reply({ content: t("limitRange"), flags: MessageFlags.Ephemeral });
+    if (!Number.isInteger(limit) || limit < 0 || limit > 99) return respond(i, t("limitRange"));
     try { await channel.setUserLimit(limit); }
-    catch (error) { logger.warn("[TEMP] Лимит не применён", guild.id, error); return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral }); }
-    return i.reply({ content: limit ? t("limitSet",{n:String(limit)}) : t("limitOff"), flags: MessageFlags.Ephemeral });
+    catch (error) { return failTempAction(i, error, "[TEMP] Лимит не применён", guild.id, channel.id, t); }
+    return respond(i, limit ? t("limitSet",{n:String(limit)}) : t("limitOff"));
   }
   const targetId = value.replace(/[<@!>]/g, "");
-  if (!isSnowflake(targetId)) return i.reply({ content: t("badUser"), flags: MessageFlags.Ephemeral });
+  if (!isSnowflake(targetId)) return respond(i, t("badUser"));
   const target = await fetchMember(guild, targetId);
-  if (!target) return i.reply({ content: t("userNotFound"), flags: MessageFlags.Ephemeral });
-  if (target.user.bot) return i.reply({ content: t("badUser"), flags: MessageFlags.Ephemeral });
+  if (!target) return respond(i, t("userNotFound"));
+  if (target.user.bot) return respond(i, t("badUser"));
   if (action === "allow" || action === "deny") {
     try { await channel.permissionOverwrites.edit(target, { Connect: action === "allow", Speak: action === "allow" }); }
-    catch (error) { logger.warn("[TEMP] Доступ не изменён", guild.id, error); return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral }); }
-    return i.reply({ content: action === "allow" ? t("userAllowed",{id:targetId}) : t("userDenied",{id:targetId}), flags: MessageFlags.Ephemeral });
+    catch (error) { return failTempAction(i, error, "[TEMP] Доступ не изменён", guild.id, channel.id, t); }
+    return respond(i, action === "allow" ? t("userAllowed",{id:targetId}) : t("userDenied",{id:targetId}));
   }
   if (action === "transfer") {
-    if (targetId === row.owner_id) return i.reply({ content: t("alreadyOwner"), flags: MessageFlags.Ephemeral });
+    if (targetId === row.owner_id) return respond(i, t("alreadyOwner"));
     const targetOwns = stmt.tempByOwner.get(guild.id, targetId);
-    if (targetOwns) return i.reply({ content: t("targetHasOwnChannel"), flags: MessageFlags.Ephemeral });
+    if (targetOwns) return respond(i, t("targetHasOwnChannel"));
     try { stmt.tempUpdateOwner.run(targetId, channel.id); }
     catch (error) {
       logger.warn("[TEMP] Не удалось передать канал", guild.id, channel.id, error);
-      return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral });
+      return respond(i, t("actionFailed"));
     }
-    return i.reply({ content: t("transferred",{id:targetId}), flags: MessageFlags.Ephemeral });
+    return respond(i, t("transferred",{id:targetId}));
   }
   return;
 }
