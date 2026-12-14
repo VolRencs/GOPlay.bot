@@ -27,6 +27,7 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
   const [savingAll, setSavingAll] = useState(false);
   const [nudgeActive, setNudgeActive] = useState(false);
   const nudgeTimer = useRef<number | null>(null);
+  const leavingRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
   const server = resources?.server ?? { name: SERVER_FALLBACK_NAME, icon: null };
   const ActiveTab = TAB_DEFS[tab].component;
@@ -62,7 +63,8 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
     startTransition(() => setTab(next));
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
-    window.history.replaceState(null, "", url.toString());
+    const state = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
+    window.history.replaceState(state, "", url.toString());
   }
 
   function selectTab(next: TabKey) {
@@ -96,12 +98,16 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
         nudgeBar();
       }
     };
-    const guardState = { goplayGuard: true };
-    window.history.pushState(guardState, "", window.location.href);
+    const baseState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
+    window.history.pushState({ ...baseState, goplayGuard: true }, "", window.location.href);
     const onPop = () => {
-      if (window.confirm("Есть несохранённые изменения. Покинуть страницу?")) return;
-      window.history.pushState(guardState, "", window.location.href);
-      nudgeBar();
+      if (window.confirm("Есть несохранённые изменения. Покинуть страницу?")) {
+        leavingRef.current = true;
+        window.removeEventListener("popstate", onPop);
+        window.history.back();
+      } else {
+        nudgeBar();
+      }
     };
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("popstate", onPop);
@@ -110,8 +116,10 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("popstate", onPop);
       document.removeEventListener("click", blockLinks, true);
-      if ((window.history.state as { goplayGuard?: boolean } | null)?.goplayGuard) {
-        window.history.replaceState(null, "", window.location.href);
+      const leaving = leavingRef.current;
+      leavingRef.current = false;
+      if (!leaving && (window.history.state as { goplayGuard?: boolean } | null)?.goplayGuard) {
+        window.history.back();
       }
     };
   }, [isDirty]);

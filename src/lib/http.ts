@@ -2,9 +2,16 @@ export const MAX_JSON_BYTES = 1024 * 1024;
 const MAX_FORM_BYTES = 32 * 1024 * 1024;
 
 // Content-Length is untrusted; read manually so chunked bodies cannot bypass the cap.
+function contentLength(request: Request): number | null {
+  const header = request.headers.get("content-length");
+  if (header === null) return null;
+  const declared = Number(header);
+  return Number.isSafeInteger(declared) && declared >= 0 ? declared : -1;
+}
+
 export async function readJson<T>(request: Request): Promise<T | null> {
-  const declared = Number(request.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > MAX_JSON_BYTES) return null;
+  const declared = contentLength(request);
+  if (declared === -1 || (declared !== null && declared > MAX_JSON_BYTES)) return null;
   if (!request.body) return null;
   try {
     const reader = request.body.getReader();
@@ -29,11 +36,9 @@ export async function readJsonRecord(request: Request): Promise<Record<string, u
 // Unified multipart/JSON parsing for routes that optionally carry files.
 export async function readFormDataJson<T>(request: Request): Promise<{ form: FormData | null; data: T } | null> {
   try {
-    if (request.headers.get("content-type")?.includes("multipart/form-data")) {
-      const rawLength = request.headers.get("content-length");
-      if (rawLength === null) return null;
-      const declared = Number(rawLength);
-      if (!Number.isFinite(declared) || declared > MAX_FORM_BYTES) return null;
+    if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "multipart/form-data") {
+      const declared = contentLength(request);
+      if (declared === null || declared < 0 || declared > MAX_FORM_BYTES) return null;
       const form = await request.formData();
       const serialized = form.get("data");
       if (typeof serialized !== "string") return null;

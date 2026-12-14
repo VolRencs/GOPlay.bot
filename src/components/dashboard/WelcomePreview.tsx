@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { buildWelcomeSvg, clampImageSize, renderWelcomeTemplate, WELCOME_DESIGN, welcomePreviewValues, type WelcomeImageConfig } from "#lib/welcome.ts";
 
 const { width: DESIGN_W, height: DESIGN_H } = WELCOME_DESIGN;
@@ -159,6 +159,36 @@ export function WelcomePreview({ message, config: committed, background, enabled
     setSnap({ x: false, y: false });
   };
 
+  const nudge = (target: DragTarget, dx: number, dy: number) => {
+    const patch = target === "avatar"
+      ? { avatarX: Math.max(0, Math.min(DESIGN_W, live.avatarX + dx)), avatarY: Math.max(0, Math.min(DESIGN_H, live.avatarY + dy)) }
+      : target === "title"
+        ? { titleX: Math.max(0, Math.min(DESIGN_W, live.titleX + dx)), titleY: Math.max(0, Math.min(DESIGN_H, live.titleY + dy)) }
+        : { subtitleX: Math.max(0, Math.min(DESIGN_W, live.subtitleX + dx)), subtitleY: Math.max(0, Math.min(DESIGN_H, live.subtitleY + dy)) };
+    setLive(value => ({ ...value, ...patch }));
+    queueCommit(patch);
+  };
+  const arrowNudge = (event: ReactKeyboardEvent, target: DragTarget) => {
+    const step = event.shiftKey ? 10 : 2;
+    const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+    const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+    if (!dx && !dy) return;
+    event.preventDefault();
+    nudge(target, dx, dy);
+  };
+  const resizeKey = (event: ReactKeyboardEvent) => {
+    const delta = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -4 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 4 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const ratio = live.avatarWidth / live.avatarHeight;
+    const low = Math.max(48, Math.round(48 * ratio));
+    const high = Math.min(420, Math.round(420 * ratio));
+    const width = Math.max(low, Math.min(high, live.avatarWidth + delta));
+    const patch = { avatarWidth: width, avatarHeight: Math.round(width / ratio) };
+    setLive(value => ({ ...value, ...patch }));
+    queueCommit(patch);
+  };
+
   const svg = enabled ? buildWelcomeSvg({
     backgroundHref: background,
     backgroundWidth: size.width,
@@ -200,6 +230,8 @@ export function WelcomePreview({ message, config: committed, background, enabled
           {snap.y && <i className="drag-guide guide-h"/>}
           <div
             className={`preview-hit hit-avatar${gesture?.kind === "move" && gesture.target === "avatar" ? " grabbed" : ""}${gesture?.kind === "resize" ? " grabbed" : ""}`}
+            role="button" tabIndex={0} aria-label="Переместить аватар (стрелки, Shift — быстрее)"
+            onKeyDown={event => arrowNudge(event, "avatar")}
             onPointerDown={e => startMove(e, "avatar")}
             style={{
               left: `${((live.avatarX - live.avatarWidth / 2) / DESIGN_W) * 100}%`,
@@ -209,13 +241,17 @@ export function WelcomePreview({ message, config: committed, background, enabled
             }}
           >
             {(["ne","nw","se","sw"] as ResizeDir[]).map(dir => (
-              <span key={dir} className="r-handle" data-dir={dir} style={handleStyle(dir)} onPointerDown={e => startResize(e)} aria-label={`Изменить размер аватара (${dir})`}/>
+              <span key={dir} className="r-handle" data-dir={dir} style={handleStyle(dir)} role="slider" tabIndex={0}
+                aria-label={`Изменить размер аватара (${dir})`} aria-valuenow={live.avatarWidth}
+                onKeyDown={resizeKey} onPointerDown={e => startResize(e)}/>
             ))}
           </div>
           {([["title", live.titleX, live.titleY, live.titleSize], ["subtitle", live.subtitleX, live.subtitleY, live.subtitleSize]] as const).map(([target, tx, ty, fontSize]) => (
             <div
               key={target}
               className={`preview-hit hit-text${gesture?.kind === "move" && gesture.target === target ? " grabbed" : ""}`}
+              role="button" tabIndex={0} aria-label={target === "title" ? "Переместить заголовок" : "Переместить подзаголовок"}
+              onKeyDown={event => arrowNudge(event, target)}
               onPointerDown={e => startMove(e, target)}
               style={{ left: `${(tx / DESIGN_W) * 100}%`, top: `${((ty * scaleY - fontSize * scaleX * 1.2) / size.height) * 100}%`, width: "56%", height: `${((fontSize * scaleX * 1.7) / size.height) * 100}%` }}
             />

@@ -25,21 +25,21 @@ export function AppealsPanel() {
   const { busy, run } = usePanelAction({ onDone: notify, onError: fail });
   const { busy: moreBusy, run: runMore } = useAsyncAction();
   const query=(nextOffset:number, f = debouncedFilters)=>{const params=new URLSearchParams({status:f.status,limit:"100",offset:String(nextOffset)});if(f.userId.trim())params.set("userId",f.userId.trim());if(f.moderatorId.trim())params.set("moderatorId",f.moderatorId.trim());if(f.from)params.set("from",String(new Date(`${f.from}T00:00:00`).getTime()));if(f.to)params.set("to",String(new Date(`${f.to}T23:59:59`).getTime()));return params;};
-  const loadPage=(nextOffset:number)=>apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset)}`));
-  useEffect(()=>{if(!guildId)return;let active=true;const gen=++loadGen.current;setAppeals(null);setError("");setExpanded(null);setComment("");setHasMore(false);void loadPage(0).then(result=>{if(!active||gen!==loadGen.current)return;if(!result.ok){setError(result.error);setAppeals([]);return;}const rows=result.data.appeals;setAppeals(rows);setHasMore(rows.length>=100);});return()=>{active=false;};},[guildId,debouncedFilters,refresh]);
+  const loadPage=(nextOffset:number, signal?: AbortSignal, f = debouncedFilters)=>apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset, f)}`), signal);
+  useEffect(()=>{if(!guildId)return;let active=true;const controller=new AbortController();const gen=++loadGen.current;setAppeals(null);setError("");setExpanded(null);setComment("");setHasMore(false);void loadPage(0, controller.signal).then(result=>{if(!active||gen!==loadGen.current)return;if(!result.ok){setError(result.error);setAppeals([]);return;}const rows=result.data.appeals;setAppeals(rows);setHasMore(rows.length>=100);});return()=>{active=false;controller.abort();};},[guildId,debouncedFilters,refresh]);
   const more=()=>{const gen=loadGen.current;void runMore(async()=>{const result=await loadPage(appeals?.length ?? 0);if(gen!==loadGen.current)return;if(!result.ok){setError(result.error);return;}const rows=result.data.appeals;if(!rows.length){setHasMore(false);return;}setAppeals(value=>[...(value??[]),...rows]);setHasMore(rows.length>=100);});};
-  const review=(row:AppealDto,action:string)=>run(
-    () => apiJson<{appeal?:{status:string};notified?:boolean;reversal?:{failed:boolean;label:string}}>(guildEndpoint(guildId, `appeals/${row.id}`),"POST",{action,comment:comment.trim()||undefined},"Не удалось изменить статус апелляции."),
+  const review=(row:AppealDto,action:string)=>{const submittedComment=comment;return run(
+    () => apiJson<{appeal?:{status:string};notified?:boolean;reversal?:{failed:boolean;label:string}}>(guildEndpoint(guildId, `appeals/${row.id}`),"POST",{action,comment:submittedComment.trim()||undefined},"Не удалось изменить статус апелляции."),
     data => {
       const label=appealStatusMeta[data.appeal?.status ?? ""]?.label.ru??action;const dmNote=data.notified===false?" · личное сообщение пользователю не доставлено":"";const revNote=data.reversal?` · ${data.reversal.failed?"Снять не удалось":"Снят"}: ${data.reversal.label}.`:"";const failed = Boolean(data.reversal?.failed);
-      setComment("");
+      setComment(current => current === submittedComment ? "" : current);
       setExpanded(null);
       return { message: data.reversal
         ? `Апелляция #${row.number}: «${label}».${revNote}${dmNote}`
         : `Апелляция #${row.number} переведена в «${label}».${dmNote}`, ...(failed ? { tone: "warn" as const } : {}) };
     },
     () => setRefresh(value => value + 1),
-  );
+  );};
 
   return (
     <section className="panel-stack">

@@ -4,6 +4,7 @@ import { forgetGuildMessages } from "../db/message-cache.ts";
 import { clearWarns } from "./warns.ts";
 import { deleteEventsByGuild } from "./events/store.ts";
 import { invalidateMusicSettings } from "./music-settings.ts";
+import { bumpSettingsVersion } from "./settings-version.ts";
 import { DAY_MS } from "./constants.ts";
 import type { CleanupTarget } from "./labels.ts";
 
@@ -64,6 +65,7 @@ export function wipeGuildData(guildId: string) {
     stmt.cleanupMusic.run(guildId);
     forgetGuildMessages(guildId);
     stmt.cleanupMessageCache.run(guildId);
+    bumpSettingsVersion(guildId);
     stmt.cleanupGuild.run(guildId);
   });
 }

@@ -34,6 +34,20 @@ test("runtime interaction dispatcher sees handlers registered after attach", () 
   assert.deepEqual(calls, ["hit"]);
 });
 
+test("runtime stop отключает обработчики событий и игнорирует GuildDelete недоступной гильдии", () => {
+  const emitter = new EventEmitter();
+  const bot = new BotRuntime();
+  const calls: string[] = [];
+  bot.on("guildDelete", "GUILD", guild => calls.push(`delete:${String((guild as { available?: boolean }).available)}`));
+  bot.attach(emitter as unknown as Client);
+  emitter.emit("guildDelete", { available: false });
+  emitter.emit("guildDelete", { available: true });
+  assert.deepEqual(calls, ["delete:true"]);
+  bot.stop();
+  emitter.emit("guildDelete", { available: true });
+  assert.equal(calls.length, 1);
+});
+
 test("runtime timers запускаются, заменяются и останавливаются", async () => {
   const bot = new BotRuntime();
   let count = 0;

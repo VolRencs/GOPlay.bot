@@ -20,6 +20,7 @@ const hourlyCounts = new Map<string, Map<number, HourlyCounts>>();
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let cleanupTimer: ReturnType<typeof setInterval> | null = null;
+let stopped = false;
 const FLUSH_INTERVAL = 5_000;
 const RETENTION_DAYS = 31;
 const CLEANUP_INTERVAL = 10 * 60_000;
@@ -38,7 +39,7 @@ function countsFor(guildId: string, day: string): Counts {
 }
 
 function ensureTimer() {
-  if (!timer) { timer = setInterval(flushMetrics, FLUSH_INTERVAL).unref(); }
+  if (!stopped && !timer) { timer = setInterval(flushMetrics, FLUSH_INTERVAL).unref(); }
 }
 
 export function addMetric(guildId: string, metric: CounterMetric) {
@@ -148,6 +149,7 @@ cleanupTimer = setInterval(() => {
 }, CLEANUP_INTERVAL).unref();
 
 export function stopMetrics(): void {
+  stopped = true;
   if (timer) { clearInterval(timer); timer = null; }
   if (cleanupTimer) { clearInterval(cleanupTimer); cleanupTimer = null; }
 }

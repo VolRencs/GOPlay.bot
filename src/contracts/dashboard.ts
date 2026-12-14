@@ -1,5 +1,5 @@
 import type { ServerEmoji as GoEmoji } from "goemoji";
-import { jsonError, type ParseResult } from "../lib/json.ts";
+import type { ParseResult } from "../lib/json.ts";
 
 export type Channel = { id: string; name: string };
 export type Role = { id: string; name: string };
@@ -49,7 +49,7 @@ export type LangDto = { lang: LangCode };
 
 export function parseLangInput(body: unknown): ParseResult<LangCode> {
   const value = body as Partial<LangDto> | null;
-  if (value?.lang !== "ru" && value?.lang !== "en") return { ok: false, response: jsonError("Некорректный язык.") };
+  if (value?.lang !== "ru" && value?.lang !== "en") return { ok: false, error: "Некорректный язык." };
   return { ok: true, value: value.lang };
 }
 

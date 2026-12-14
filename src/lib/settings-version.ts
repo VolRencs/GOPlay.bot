@@ -1,3 +1,4 @@
+import { inTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 
@@ -26,8 +27,9 @@ function refresh(force = false): void {
 
 /** Guild-scoped settings generation, shared by both processes through SQLite. */
 export function guildSettingsVersion(guildId: string): number {
-  // Do not read versions while the settings transaction is still open: a
-  // refresh there would cache uncommitted rows and survive a rollback.
+  // Do not read versions while a transaction is open: a refresh there would
+  // cache uncommitted rows and survive a rollback.
+  if (inTransaction()) return versions.get(guildId) ?? 0;
   if (pending.delete(guildId)) refresh(true);
   else refresh();
   return versions.get(guildId) ?? 0;

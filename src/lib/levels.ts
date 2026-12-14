@@ -17,8 +17,11 @@ export type LevelSettings = {
 
 export type LevelReward = { level: number; role_id: string };
 
+/** Highest reward whose level has been reached (all intermediate rewards are covered). */
 export function rewardAtLevel(rewards: readonly LevelReward[], level: number): LevelReward | undefined {
-  return rewards.find(reward => reward.level === level);
+  let best: LevelReward | undefined;
+  for (const reward of rewards) if (reward.level <= level && (!best || reward.level > best.level)) best = reward;
+  return best;
 }
 
 export const levelRanges = {
@@ -54,11 +57,14 @@ function thresholds(baseXp: number, growthPercent: number): readonly number[] {
   const key = `${baseXp}:${growthPercent}`;
   const cached = thresholdCache.get(key);
   if (cached) return cached;
+  const MAX_THRESHOLD = Number.MAX_SAFE_INTEGER;
   const values: number[] = [0];
   let need = baseXp;
   for (let level = 1; level <= MAX_LEVEL; level++) {
-    values.push(values[level - 1]! + need);
-    need = Math.round(need * (1 + growthPercent / 100));
+    const previous = values[level - 1]!;
+    values.push(previous > MAX_THRESHOLD - need ? MAX_THRESHOLD : previous + need);
+    const grown = Math.round(need * (1 + growthPercent / 100));
+    need = Number.isSafeInteger(grown) && grown > 0 ? Math.min(grown, MAX_THRESHOLD) : MAX_THRESHOLD;
   }
   if (thresholdCache.size >= THRESHOLD_CACHE_MAX) {
     const oldest = thresholdCache.keys().next().value;

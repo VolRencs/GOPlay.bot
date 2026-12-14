@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { logger } from "../lib/logger.ts";
 import { guard } from "../lib/errors.ts";
 import { count } from "../lib/perf.ts";
@@ -20,7 +20,7 @@ import { getWelcomeRenderer } from "../lib/welcome-render.ts";
 import { registerLevels } from "./levels/index.ts";
 import { stopAndLeave } from "../lib/player/index.ts";
 import { startHeartbeat } from "./heartbeat.ts";
-import { onboardGuild } from "./onboarding.ts";
+import { onboardGuild, syncGuildName } from "./onboarding.ts";
 import { registerLoggingEvents } from "./logging/events.ts";
 import { registerInteractions } from "./interactions.ts";
 import { shutdown } from "./shutdown.ts";
@@ -28,6 +28,7 @@ import { on } from "./events.ts";
 
 const token = process.env.DISCORD_TOKEN; if (!token) throw new Error("DISCORD_TOKEN is required");
 process.on("unhandledRejection", (reason) => { logger.error("[PROCESS] Unhandled rejection:", reason); });
+let commandsRegistered = false;
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent], partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.User, Partials.GuildMember], rest: { timeout: 10_000 } });
 process.on("uncaughtException", (error) => { logger.error("[PROCESS] Uncaught exception:", error); void shutdown(client, 1).catch(fatal => { logger.error("[PROCESS] Shutdown failed:", fatal); process.exit(1); }); });
 client.on(Events.Error, error => logger.error("[BOT] Ошибка клиента Discord", error));
@@ -46,10 +47,13 @@ on(client, Events.ClientReady, "CLIENT_READY", async c => {
   }
   try { await getWelcomeRenderer(); }
   catch (error) { logger.error("[WELCOME] Рендер картинок недоступен", error); }
-  try {
-    await new REST().setToken(token).put(Routes.applicationCommands(c.user.id), { body: commands });
-  } catch (error) {
-    logger.error("Не удалось зарегистрировать slash-команды:", error);
+  if (!commandsRegistered) {
+    try {
+      await c.application.commands.set(commands);
+      commandsRegistered = true;
+    } catch (error) {
+      logger.error("Не удалось зарегистрировать slash-команды:", error);
+    }
   }
   logger.info("Зарегистрировано команд:", commands.length, "Гильдий:", c.guilds.cache.size);
   try { await cleanupTempChannels(c); } catch (error) { logger.error("[TEMP] Ошибка очистки временных каналов:", error); }
@@ -105,13 +109,26 @@ registerLevels(client);
 registerAppeals();
 registerEvents(client);
 
+on(client, Events.GuildUpdate, "GUILD_UPDATE", (_oldGuild, guild) => {
+  try { syncGuildName(guild); } catch (error) { logger.warn("[GUILD] Не удалось обновить имя сервера", guild.id, error); }
+});
+
 on(client, Events.GuildDelete, "GUILD_DELETE", guild => {
+  if (!guild.available) return;
   stopAndLeave(guild.id);
   purgeConfigCaches(guild.id);
   logger.info("[GUILD] Бот удалён с сервера, данные сохранены:", guild.id);
 });
 
-const stop = () => { shutdown(client).catch(error => { logger.error("Ошибка остановки:", error); process.exit(1); }); };
+let stopping = false;
+const stop = () => {
+  if (stopping) {
+    logger.warn("[BOT] Повторный сигнал остановки — принудительный выход");
+    process.exit(1);
+  }
+  stopping = true;
+  shutdown(client).catch(error => { logger.error("Ошибка остановки:", error); process.exit(1); });
+};
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 client.login(token).catch(error => { logger.error("Не удалось подключиться к Discord:", error); process.exit(1); });

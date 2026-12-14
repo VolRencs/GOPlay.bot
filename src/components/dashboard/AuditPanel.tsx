@@ -36,7 +36,7 @@ export function DashboardAuditLog() {
       if (gen !== genRef.current) return;
       if (!page.ok) { fail(page.error); return; }
       setData(value => value ? { entries: [...value.entries, ...page.data.entries], total: page.data.total } : page.data);
-    } finally { setLoadingMore(false); }
+    } finally { if (gen === genRef.current) setLoadingMore(false); }
   }
   return <section className="panel-stack"><article className="card settings-card">
       <CardHeader title="История изменений панели" note={total ? `${total} записей` : undefined}

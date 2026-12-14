@@ -38,6 +38,16 @@ test("createLimiter держит лимит параллельных задач"
   assert.equal(active, 0);
 });
 
+test("createKeyedLock по таймауту отклоняет ожидание, а не запускает конкурентную мутацию", async () => {
+  const withLock = createKeyedLock(20);
+  const release = Promise.withResolvers<void>();
+  const first = withLock("k", async () => { await release.promise; return "first"; });
+  await assert.rejects(() => withLock("k", async () => "second"), /timeout/i);
+  release.resolve();
+  assert.equal(await first, "first");
+  assert.equal(await withLock("k", async () => "third"), "third");
+});
+
 test("createKeyedLock сериализует только одинаковые ключи", async () => {
   const withLock = createKeyedLock();
   const events: string[] = [];

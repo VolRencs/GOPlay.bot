@@ -13,7 +13,7 @@ import {
   refreshSessionActivity, setOnMusicChange, setOnTrackStart, setPlayerEnvironment,
 } from "../../lib/player/index.ts";
 
-export { handleMusicCommand } from "./command.ts";
+export { handleMusicCommand, handleStopCommand } from "./command.ts";
 export function stopMusic(): void {
   stopPanelManager();
 }

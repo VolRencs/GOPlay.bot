@@ -85,7 +85,9 @@ export async function serveUploadFile(dir: string, filename: string, contentType
       const timestamp = Date.parse(since);
       if (Number.isFinite(timestamp) && info.mtime.getTime() <= timestamp) return new Response(null, { status: 304, headers: responseHeaders });
     }
-    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { headers: responseHeaders });
+    const stream = createReadStream(path);
+    stream.on("error", () => null);
+    return new Response(Readable.toWeb(stream) as ReadableStream, { headers: responseHeaders });
   } catch {
     return new Response(null, { status: 404 });
   }

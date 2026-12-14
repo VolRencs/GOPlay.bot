@@ -1,7 +1,7 @@
 import { MessageFlags, type ButtonInteraction, type Client, type Interaction, type StringSelectMenuInteraction } from "discord.js";
 import { handleChatCommand } from "./commands.ts";
 import { handleLevelCommand } from "./levels/index.ts";
-import { handleMusicCommand } from "./music/index.ts";
+import { handleMusicCommand, handleStopCommand } from "./music/index.ts";
 import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { guildLang } from "../lib/i18n/bot.ts";
 import { failInteraction } from "../lib/errors.ts";
@@ -25,6 +25,8 @@ async function handleRoleInteraction(i: ButtonInteraction | StringSelectMenuInte
   if (messages.length) {
     if (ephemeral) await i.editReply({ content: messages.join("\n") }).catch(() => null);
     else await i.followUp({ content: messages.join("\n"), flags: MessageFlags.Ephemeral }).catch(() => null);
+  } else if (ephemeral) {
+    await i.deleteReply().catch(() => null);
   }
 }
 
@@ -33,6 +35,7 @@ async function routeInteraction(i: Interaction) {
     count("events.interaction");
     if (i.isChatInputCommand()) {
       if (await handleMusicCommand(i)) return;
+      if (await handleStopCommand(i)) return;
       if (await handleLevelCommand(i)) return;
       if (!await handleChatCommand(i)) await i.reply({ content: trModeration(guildLang(i.guildId ?? ""), "genericError"), flags: MessageFlags.Ephemeral }).catch(() => null);
     }

@@ -100,7 +100,7 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
         { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
-      fail("ffmpeg spawn failed");
+      fail("ffmpeg spawn failed", "FFMPEG");
       return;
     }
     ffmpeg = proc;
@@ -132,14 +132,14 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
 
     proc.once("error", error => {
       logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
-      fail("ffmpeg spawn failed");
+      fail("ffmpeg spawn failed", "FFMPEG");
     });
     proc.once("close", code => {
       if (finished) return;
       if (code !== null && code !== 0) {
         const detail = redactMediaUrl(ffmpegErrTail.trim() || `код ${code}`);
         logger.warn("[MUSIC] ffmpeg завершился аварийно", detail, `код ${code}`);
-        settle({ kind: "source-error", detail: detail.slice(-300) });
+        settle({ kind: "source-error", detail: detail.slice(-300), code: "FFMPEG" });
       } else {
         settle({ kind: "eof" });
       }
@@ -148,11 +148,11 @@ export function startAudioStream(opts: StartOptions): StreamHandle {
     try {
       player.play(createAudioResource(stdout, { inputType: StreamType.OggOpus }));
     } catch (error) {
-      fail(redactMediaUrl(String(error)).slice(0, 200));
+      fail(redactMediaUrl(String(error)).slice(0, 200), "FFMPEG");
     }
   })().catch((error: unknown) => {
     logger.warn("[MUSIC] Ошибка запуска стрима", redactMediaUrl(String(error)).slice(0, 200));
-    fail("stream setup failed");
+    fail("stream setup failed", "IO");
   });
 
   return { outcome: promise, cancel: () => { settle({ kind: "external" }); finish(); } };

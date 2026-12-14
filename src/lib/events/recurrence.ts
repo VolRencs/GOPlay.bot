@@ -21,8 +21,8 @@ export function ensureNextOccurrence(event: EventRow, now: number): EventRow | n
   const seriesId = event.series_id ?? event.id;
   if (stmt.eventNextInSeries.get(seriesId)) return null;
   const step = intervalDays(recurrence) * DAY_MS;
-  let nextScheduledAt = event.scheduled_at + step;
-  while (nextScheduledAt <= now) nextScheduledAt += step;
+  const steps = Math.max(1, Math.floor((now - event.scheduled_at) / step) + 1);
+  const nextScheduledAt = event.scheduled_at + steps * step;
   const id = crypto.randomUUID();
   const at = Date.now();
   stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextScheduledAt, event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);

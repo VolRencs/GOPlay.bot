@@ -15,7 +15,7 @@ const DEFAULT_ERROR_CODES: Record<number, string> = {
 export const jsonError = (message: string, status = 400, code = DEFAULT_ERROR_CODES[status] ?? "error", headers: Record<string, string> = {}): Response =>
   Response.json({ error: message, code }, { status, headers: { "cache-control": "no-store", ...headers } });
 
-export type ParseResult<T> = { ok: true; value: T } | { ok: false; response: Response };
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export function safeJson<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;

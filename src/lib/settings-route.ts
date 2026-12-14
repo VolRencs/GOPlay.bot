@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server.js";
 import { createKeyedLock } from "./cache.ts";
 import { withTransaction } from "../db/database.ts";
-import { guildRoute, readJson } from "./guild-access.ts";
+import { guildRoute, jsonError, readJson } from "./guild-access.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
 import { stableJson, type ParseResult } from "./json.ts";
 import { bumpSettingsVersion } from "./settings-version.ts";
@@ -38,7 +38,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
     return settingsLocks(`${guildId}:${config.section}`, async () => {
       const current = config.load(guildId);
       const parsed = config.parse(body, guildId, current.state);
-      if (!parsed.ok) return parsed.response;
+      if (!parsed.ok) return jsonError(parsed.error);
       const next = parsed.value;
       const before = config.view(current.state);
       const after = config.view(next);

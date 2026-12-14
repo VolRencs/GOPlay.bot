@@ -4,6 +4,7 @@ import { stmt } from "../db/statements.ts";
 import { read, type ReadStatement } from "../db/typed.ts";
 import { discordFetch, sendDiscordDM } from "./discord-api.ts";
 import { punishmentLabel } from "./labels.ts";
+import { logger } from "./logger.ts";
 import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
@@ -56,8 +57,16 @@ export function createAppeal(input: { guildId: string; userId: string; punishmen
   if (reason.length > 4000) return { ok: false, error: trAppeals(lang, "reasonTooLong") };
   const existing = stmt.appealExisting.get(input.punishmentId);
   if (existing) return { ok: false, error: existingError(lang, existing) };
+  let appealType = punishment.type;
+  if (input.type !== undefined) {
+    const validType = appealPunishmentTypes.find(type => type === input.type);
+    if (!validType || (punishment.type !== "automod" && punishment.type !== validType)) {
+      return { ok: false, error: trAppeals(lang, "createFail") };
+    }
+    appealType = validType;
+  }
   try {
-    return { ok: true as const, value: insertAppeal(input.guildId, input.userId, input.punishmentId, input.type ?? punishment.type, reason, "pending") };
+    return { ok: true as const, value: insertAppeal(input.guildId, input.userId, input.punishmentId, appealType, reason, "pending") };
   } catch (error) {
     const raced = stmt.appealExisting.get(input.punishmentId);
     if (!raced) throw error;
@@ -88,8 +97,10 @@ export function getAppeal(guildId: string, appealId: number): Appeal | undefined
 
 /** Atomically moves a pending/reviewing appeal to "reviewing" before Discord side effects. */
 export function claimAppeal(guildId: string, appealId: number, reviewerId: string, comment: string | null): Appeal | null {
+  const appeal = stmt.appealById.get(appealId, guildId);
+  if (!appeal || (appeal.status !== "pending" && appeal.status !== "reviewing")) return null;
   const at = Date.now();
-  const result = stmt.appealUpdate.run("reviewing", comment, at, reviewerId, at, appealId, guildId);
+  const result = stmt.appealUpdate.run("reviewing", comment, at, reviewerId, at, appealId, guildId, appeal.status);
   return result.changes === 0 ? null : stmt.appealById.get(appealId, guildId) ?? null;
 }
 
@@ -102,7 +113,7 @@ export function reviewAppeal(input: { guildId: string; appealId: number; action:
   if (input.action === "reviewing" && appeal.status === "reviewing") return { ok: false, error: trAppeals(lang, "alreadyReviewing"), status: 409 };
   const comment = typeof input.comment === "string" ? input.comment.trim().slice(0, 500) || null : null;
   const at = Date.now();
-  const result = stmt.appealUpdate.run(input.action, comment, at, input.reviewerId, at, input.appealId, input.guildId);
+  const result = stmt.appealUpdate.run(input.action, comment, at, input.reviewerId, at, input.appealId, input.guildId, appeal.status);
   if (result.changes === 0) return { ok: false, error: trAppeals(lang, "appealClosedAlready"), status: 409 };
   const reversal = input.action === "approved" ? reversalFor(appeal.type) : null;
   return { ok: true, value: { appeal: { ...appeal, status: input.action, moderator_comment: comment, updated_at: at, reviewed_by: input.reviewerId, reviewed_at: at }, reversal, previousStatus: appeal.status } };
@@ -121,8 +132,11 @@ export async function applyAppealReversal(lang: Locale, guildId: string, userId:
     const response = reversal === "unban"
       ? await discordFetch(`/guilds/${guildId}/bans/${userId}`, { method: "DELETE" })
       : await discordFetch(`/guilds/${guildId}/members/${userId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ communication_disabled_until: null }) });
-    return { ok: response.ok || (reversal === "unban" && response.status === 404), label };
-  } catch { return { ok: false, label }; }
+    return { ok: response.ok || response.status === 404, label };
+  } catch (error) {
+    logger.warn("[APPEALS] Не удалось снять наказание в Discord", guildId, userId, reversal, error);
+    return { ok: false, label };
+  }
 }
 
 export async function notifyAppealStatus(appeal: Appeal, reversal?: { ok: boolean; label: string } | null): Promise<boolean> {

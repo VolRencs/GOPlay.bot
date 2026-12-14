@@ -120,6 +120,7 @@ function handleVoiceState(oldState: VoiceState, newState: VoiceState): void {
 function tickVoice(client: Client): void {
   const now = Date.now();
   for (const [key, at] of messageCooldowns) if (now - at > COOLDOWN_RETENTION_MS) messageCooldowns.delete(key);
+  const humansByChannel = new Map<string, number>();
   for (const [key, session] of voiceSessions) {
     const guild = client.guilds.cache.get(session.guildId);
     const channel = guild?.channels.cache.get(session.channelId);
@@ -128,12 +129,20 @@ function tickVoice(client: Client): void {
     // A cached member can stay in guild.members after leaving the channel, so
     // verify membership through the channel itself.
     if (!member || member.voice.channelId !== channel.id) { voiceSessions.delete(key); continue; }
-    if (guild.afkChannelId === channel.id) continue;
+    if (member.user.bot || guild.afkChannelId === channel.id) continue;
     const voice = member.voice;
     if (voice.selfMute || voice.selfDeaf || voice.serverMute || voice.serverDeaf) continue;
-    if (channel.members.filter(entry => !entry.user.bot).size < 2) continue;
+    const channelKey = `${guild.id}:${channel.id}`;
+    let humans = humansByChannel.get(channelKey);
+    if (humans === undefined) {
+      humans = channel.members.filter(entry => !entry.user.bot).size;
+      humansByChannel.set(channelKey, humans);
+    }
+    if (humans < 2) continue;
     const settings = settingsFor(guild.id);
     if (!settings.enabled || settings.xp_per_voice_minute <= 0) continue;
+    if (settings.ignored_channel_ids.includes(channel.id)) continue;
+    if (settings.ignored_role_ids.length && member.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) continue;
     addPending(guild.id, session.userId, settings.xp_per_voice_minute, 0, 60);
   }
 }

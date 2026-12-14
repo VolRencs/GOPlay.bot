@@ -8,7 +8,6 @@ import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativ
 import { on } from "../events.ts";
 import { runtime } from "../runtime/registry.ts";
 import { logger } from "../../lib/logger.ts";
-import { isMissingDiscordResource } from "../../lib/errors.ts";
 import { enforcePunishment, reportIncident } from "./execute.ts";
 import { claimNative } from "./state.ts";
 
@@ -75,12 +74,15 @@ function editablePayload(payload: NativePayload, current: AutoModerationRule, bo
 function actualPayload(rule: AutoModerationRule): NativePayload {
   const meta = rule.triggerMetadata;
   const triggerMetadata: Record<string, unknown> = {};
-  if (meta.keywordFilter.length) triggerMetadata.keyword_filter = [...meta.keywordFilter];
-  if (meta.regexPatterns.length) triggerMetadata.regex_patterns = [...meta.regexPatterns];
-  if (meta.presets.length) triggerMetadata.presets = [...meta.presets];
-  if (meta.allowList.length) triggerMetadata.allow_list = [...meta.allowList];
-  if (meta.mentionTotalLimit !== null) triggerMetadata.mention_total_limit = meta.mentionTotalLimit;
-  if (meta.mentionRaidProtectionEnabled !== null) triggerMetadata.mention_raid_protection_enabled = meta.mentionRaidProtectionEnabled;
+  if (rule.triggerType === NATIVE_TRIGGER.mentions) {
+    if (meta.mentionTotalLimit !== null) triggerMetadata.mention_total_limit = meta.mentionTotalLimit;
+    if (meta.mentionRaidProtectionEnabled !== null) triggerMetadata.mention_raid_protection_enabled = meta.mentionRaidProtectionEnabled;
+  } else {
+    if (meta.keywordFilter.length) triggerMetadata.keyword_filter = [...meta.keywordFilter];
+    if (meta.regexPatterns.length) triggerMetadata.regex_patterns = [...meta.regexPatterns];
+    if (meta.presets.length) triggerMetadata.presets = [...meta.presets];
+    if (meta.allowList.length) triggerMetadata.allow_list = [...meta.allowList];
+  }
   return {
     name: rule.name,
     event_type: rule.eventType,
@@ -142,20 +144,7 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
               continue;
             } catch (error) {
               if (!isMaxRulesOfTypeError(error)) throw error;
-              let adopted: AutoModerationRule | null = null;
-              for (const candidate of sameTrigger.filter(value => value.creatorId !== botId)) {
-                try {
-                  adopted = await candidate.edit(toEditOptions({ ...payload, name: candidate.name }));
-                  break;
-                } catch (adoptError) {
-                  if (!isMissingDiscordResource(adoptError)) throw adoptError;
-                }
-              }
-              if (!adopted) {
-                markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR, rule.updatedAt);
-                continue;
-              }
-              markNativeSynced(guild.id, rule.kind, adopted.id, rule.updatedAt);
+              markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR, rule.updatedAt);
               continue;
             }
           } else if (payload.trigger_type !== NATIVE_TRIGGER.keyword && sameTrigger.length > 0) {

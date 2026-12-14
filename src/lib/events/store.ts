@@ -1,6 +1,7 @@
 import { withTransaction } from "../../db/database.ts";
 import { discordFetch, sendDiscordDM } from "../discord-api.ts";
 import { stmt } from "../../db/statements.ts";
+import { bumpSettingsVersion } from "../settings-version.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang } from "../i18n/bot.ts";
 import { parseEventEmbed } from "./embed.ts";
@@ -125,12 +126,16 @@ export function dueReminders(at: number): { id: number; event_id: string }[] {
   return stmt.remindersDue.all(at);
 }
 
-export function eventsMissingMessage(): EventRow[] {
-  return stmt.eventsMissingMessage.all();
+export function eventsMissingMessage(guildIds?: readonly string[]): EventRow[] {
+  if (!guildIds) return stmt.eventsMissingMessage.all();
+  if (!guildIds.length) return [];
+  return stmt.eventsMissingMessageForGuilds.all(JSON.stringify(guildIds));
 }
 
-export function eventsWithMessage(): EventRow[] {
-  return stmt.eventsWithMessage.all();
+export function eventsWithMessage(guildIds?: readonly string[]): EventRow[] {
+  if (!guildIds) return stmt.eventsWithMessage.all();
+  if (!guildIds.length) return [];
+  return stmt.eventsWithMessageForGuilds.all(JSON.stringify(guildIds));
 }
 
 export { transitionDueEvents } from "./recurrence.ts";
@@ -145,6 +150,7 @@ export function insertEvent(guildId: string, input: EventInputDto): EventRow {
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
     if (row.status === "live") ensureNextOccurrence(row, now);
+    bumpSettingsVersion(guildId);
     return row;
   });
 }
@@ -174,6 +180,7 @@ export function updateEvent(guildId: string, id: string, input: EventInputDto): 
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
     if (row.status === "live") ensureNextOccurrence(row, now);
+    bumpSettingsVersion(guildId);
     return row;
   });
 }
@@ -192,14 +199,21 @@ function recordStats(event: Pick<EventRow, "id" | "max_participants" | "created_
 }
 
 export function deleteEvent(guildId: string, id: string): { channelId: string; messageId: string | null; embed: EventEmbed } | null {
-  const row = stmt.eventGetInGuild.get(id, guildId);
-  if (!row) return null;
-  stmt.eventDelete.run(id, guildId);
-  return { channelId: row.channel_id, messageId: row.message_id, embed: parseEventEmbed(row.embed_json) };
+  return withTransaction(() => {
+    const row = stmt.eventGetInGuild.get(id, guildId);
+    if (!row) return null;
+    stmt.eventDelete.run(id, guildId);
+    bumpSettingsVersion(guildId);
+    return { channelId: row.channel_id, messageId: row.message_id, embed: parseEventEmbed(row.embed_json) };
+  });
 }
 
 export function deleteEventsByGuild(guildId: string): number {
-  return Number(stmt.eventDeleteByGuild.run(guildId).changes);
+  return withTransaction(() => {
+    const removed = Number(stmt.eventDeleteByGuild.run(guildId).changes);
+    bumpSettingsVersion(guildId);
+    return removed;
+  });
 }
 
 export function updateEventMessage(eventId: string, messageId: string) {

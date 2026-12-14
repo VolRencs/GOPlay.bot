@@ -161,8 +161,10 @@ export function AsyncContent({ loading, error, onRetry, empty, emptyText, childr
 
 export function NumberField({ label, hint, value, min, max, onChange }: { label: ReactNode; hint?: string; value: number; min: number; max?: number; onChange: (value: number) => void }) {
   const [text, setText] = useState(String(value));
+  const cancelRef = useRef(false);
   useEffect(() => { setText(String(value)); }, [value]);
   const commit = () => {
+    if (cancelRef.current) { cancelRef.current = false; setText(String(value)); return; }
     const parsed = Number(text);
     if (!Number.isFinite(parsed)) { setText(String(value)); return; }
     const next = Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, Math.round(parsed)));
@@ -178,7 +180,7 @@ export function NumberField({ label, hint, value, min, max, onChange }: { label:
         onBlur={commit}
         onKeyDown={event => {
           if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
-          else if (event.key === "Escape") { setText(String(value)); event.currentTarget.blur(); }
+          else if (event.key === "Escape") { event.preventDefault(); cancelRef.current = true; setText(String(value)); event.currentTarget.blur(); }
         }}/>
     </label>
   );

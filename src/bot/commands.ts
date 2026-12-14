@@ -1,4 +1,4 @@
-import { ApplicationCommandOptionType, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction } from "discord.js";
+import { ApplicationCommandOptionType, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, type ApplicationCommandDataResolvable, type ChatInputCommandInteraction } from "discord.js";
 import { commandsTr, guildLang, guildTr } from "../lib/i18n/bot.ts";
 import { BRAND_COLOR } from "../lib/colors.ts";
 import { roleRef, userRef } from "../lib/format.ts";
@@ -13,6 +13,7 @@ type CommandSpec = { name: string; description: string; descriptionEn: string; a
 
 const COMMAND_SPECS: CommandSpec[] = [
   { name: "play", description: "Включить музыку с YouTube в голосовом канале", descriptionEn: "Play music from YouTube in a voice channel", options: [{ name: "link", description: "Ссылка YouTube (видео или плейлист)", type: ApplicationCommandOptionType.String, required: true }] },
+  { name: "stop", description: "Остановить музыку, очистить очередь и выйти из канала", descriptionEn: "Stop music, clear the queue and leave the voice channel" },
   { name: "ping", description: "Показать задержку бота до Discord", descriptionEn: "Show bot latency" },
   { name: "help", description: "Показать список команд и их описание", descriptionEn: "Show command list" },
   { name: "user", description: "Информация о пользователе", descriptionEn: "User info", options: [{ name: "user", description: "Кого посмотреть (по умолчанию — вы)", type: ApplicationCommandOptionType.User }] },
@@ -33,11 +34,11 @@ const COMMAND_SPECS: CommandSpec[] = [
   { name: "unlock", description: "Открыть канал для отправки сообщений", descriptionEn: "Unlock channel", admin: true, channelAction: "unlock" },
 ];
 
-export const commands = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, ...command }) => ({
+export const commands: ApplicationCommandDataResolvable[] = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, ...command }) => ({
   ...command,
   ...(admin ? { default_member_permissions: String(PermissionFlagsBits.Administrator) } : {}),
   description_localizations: { "en-US": descriptionEn, "en-GB": descriptionEn },
-}));
+}) as ApplicationCommandDataResolvable);
 
 const commandSpecs = new Map(COMMAND_SPECS.map(spec => [spec.name, spec]));
 
@@ -48,7 +49,7 @@ const handlers: Record<string, CommandHandler> = {
   help: async i => {
     const cmdLang = guildLang(i.guildId ?? "");
     const tC = guildTr(commandsTr, i.guildId ?? "");
-    const lines = commands.map(c => tC("helpCommand", { name: c.name, desc: cmdLang === "en" ? commandSpecs.get(c.name)!.descriptionEn : c.description })).join("\n");
+    const lines = COMMAND_SPECS.map(c => tC("helpCommand", { name: c.name, desc: cmdLang === "en" ? c.descriptionEn : c.description })).join("\n");
     await i.reply({ embeds: [new EmbedBuilder().setTitle(tC("helpTitle")).setDescription(lines)], flags: MessageFlags.Ephemeral });
   },
   user: async i => {

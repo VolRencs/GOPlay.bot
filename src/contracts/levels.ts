@@ -1,5 +1,5 @@
 import { isSnowflake, isSnowflakeArray, isSnowflakeOrNull } from "../lib/ids.ts";
-import { jsonError, type ParseResult } from "../lib/json.ts";
+import type { ParseResult } from "../lib/json.ts";
 import { levelDefaults, levelRanges, MAX_LEVEL, MAX_REWARDS, notifyModes, type LevelReward, type LevelSettings, type NotifyMode } from "../lib/levels.ts";
 
 export type LevelSettingsDto = {
@@ -57,39 +57,39 @@ export function normalize(dto: LevelsDto): LevelsDto {
 }
 
 export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
-  if (!body || typeof body !== "object") return { ok: false, response: jsonError("Некорректный запрос.") };
+  if (!body || typeof body !== "object") return { ok: false, error: "Некорректный запрос." };
   const raw = body as Partial<LevelsDto>;
-  if (!raw.settings || typeof raw.settings !== "object" || Array.isArray(raw.settings)) return { ok: false, response: jsonError("Некорректные настройки уровней.") };
+  if (!raw.settings || typeof raw.settings !== "object" || Array.isArray(raw.settings)) return { ok: false, error: "Некорректные настройки уровней." };
   const s = raw.settings as Partial<LevelsDto["settings"]>;
-  if (typeof s.enabled !== "boolean") return { ok: false, response: jsonError("Некорректное состояние системы уровней.") };
+  if (typeof s.enabled !== "boolean") return { ok: false, error: "Некорректное состояние системы уровней." };
   const numbers = {} as Record<keyof typeof levelRangesDto, number>;
   for (const key of Object.keys(levelRangesDto) as (keyof typeof levelRangesDto)[]) {
     const value = s[key];
     const range = levelRangesDto[key];
     if (typeof value !== "number" || !Number.isInteger(value) || value < range.min || value > range.max) {
-      return { ok: false, response: jsonError("Некорректные числовые настройки уровней.") };
+      return { ok: false, error: "Некорректные числовые настройки уровней." };
     }
     numbers[key] = value;
   }
   const notifyMode = notifyModes.find(value => value === s.notifyMode);
-  if (!notifyMode) return { ok: false, response: jsonError("Некорректный режим уведомлений.") };
+  if (!notifyMode) return { ok: false, error: "Некорректный режим уведомлений." };
   const notifyChannelId = s.notifyChannelId ?? null;
-  if (!isSnowflakeOrNull(notifyChannelId)) return { ok: false, response: jsonError("Некорректный канал уведомлений.") };
-  if (s.enabled && notifyMode === "channel" && !notifyChannelId) return { ok: false, response: jsonError("Выберите канал для уведомлений о новом уровне.") };
+  if (!isSnowflakeOrNull(notifyChannelId)) return { ok: false, error: "Некорректный канал уведомлений." };
+  if (s.enabled && notifyMode === "channel" && !notifyChannelId) return { ok: false, error: "Выберите канал для уведомлений о новом уровне." };
   const ignoredChannels = s.ignoredChannelIds ?? [];
   const ignoredRoles = s.ignoredRoleIds ?? [];
-  if (!isSnowflakeArray(ignoredChannels) || !isSnowflakeArray(ignoredRoles)) return { ok: false, response: jsonError("Некорректные исключения каналов или ролей.") };
-  if (ignoredChannels.length > 100 || ignoredRoles.length > 100) return { ok: false, response: jsonError("Слишком много исключений: максимум 100 каналов и 100 ролей.") };
-  if (!Array.isArray(raw.rewards) || raw.rewards.length > MAX_REWARDS) return { ok: false, response: jsonError("Некорректный список наград.") };
+  if (!isSnowflakeArray(ignoredChannels) || !isSnowflakeArray(ignoredRoles)) return { ok: false, error: "Некорректные исключения каналов или ролей." };
+  if (ignoredChannels.length > 100 || ignoredRoles.length > 100) return { ok: false, error: "Слишком много исключений: максимум 100 каналов и 100 ролей." };
+  if (!Array.isArray(raw.rewards) || raw.rewards.length > MAX_REWARDS) return { ok: false, error: "Некорректный список наград." };
   const rewards: LevelRewardDto[] = [];
   const levels = new Set<number>();
   for (const entry of raw.rewards) {
-    if (!entry || typeof entry !== "object") return { ok: false, response: jsonError("Некорректная награда за уровень.") };
+    if (!entry || typeof entry !== "object") return { ok: false, error: "Некорректная награда за уровень." };
     const reward = entry as Partial<LevelRewardDto>;
     const level = reward.level;
-    if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return { ok: false, response: jsonError("Некорректный уровень награды.") };
-    if (typeof reward.roleId !== "string" || !isSnowflake(reward.roleId)) return { ok: false, response: jsonError("Некорректная роль награды.") };
-    if (levels.has(level)) return { ok: false, response: jsonError("На один уровень можно назначить только одну роль.") };
+    if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return { ok: false, error: "Некорректный уровень награды." };
+    if (typeof reward.roleId !== "string" || !isSnowflake(reward.roleId)) return { ok: false, error: "Некорректная роль награды." };
+    if (levels.has(level)) return { ok: false, error: "На один уровень можно назначить только одну роль." };
     levels.add(level);
     rewards.push({ level, roleId: reward.roleId });
   }

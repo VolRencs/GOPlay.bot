@@ -10,7 +10,9 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://discord.com https://cdn.discordapp.com${process.env.NODE_ENV === "development" ? " ws: wss:" : ""}`,
+  "object-src 'none'",
   "frame-ancestors 'none'",
+  "frame-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");

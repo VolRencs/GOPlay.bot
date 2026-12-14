@@ -96,6 +96,9 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.deepEqual(partialMusic.value.allowedRoleIds, ["123456789012347"], "частичный PUT не сбрасывает роли");
   assert.equal(partialMusic.value.leaveAfterSeconds, 900, "частичный PUT не сбрасывает таймаут");
   assert.equal(parseMusicInput({ ...musicDefaults, voiceChannelIds: ["123456789012345", "123456789012345"] }, musicDefaults).ok, false);
+  assert.equal(parseMusicInput({ ...musicDefaults, leaveAfterSeconds: "60" }, musicDefaults).ok, false, "строка вместо числа отклоняется");
+  assert.equal(parseMusicInput({ ...musicDefaults, leaveAfterSeconds: 5 }, musicDefaults).ok, false, "значение ниже минимума отклоняется");
+  assert.equal(parseMusicInput({ ...musicDefaults, leaveAfterSeconds: 0 }, musicDefaults).ok, true, "0 отключает автовыход");
   assert.equal(parseLevelsInput({ settings: levelDefaultsDto, rewards: [] }).ok, true);
   assert.equal(parseLevelsInput({ settings: { ...levelDefaultsDto, xpPerMessage: -1 }, rewards: [] }).ok, false);
   assert.equal(parseWelcomeInput({ ...welcomeDefaults }).ok, true);

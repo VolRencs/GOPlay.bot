@@ -37,7 +37,8 @@ export function isRetryableFailure(outcome: StreamOutcome): boolean {
 
 export function isNaturalEnd(playedSec: number, durationSec: number | undefined): boolean {
   if (!durationSec || durationSec <= 0) return true;
-  return playedSec >= Math.max(0, durationSec - 15);
+  const tolerance = Math.min(15, durationSec * 0.25);
+  return playedSec >= durationSec - tolerance;
 }
 
 export function fmtTime(seconds: number): string {

@@ -3,7 +3,7 @@ import { normalizeEmojiText, sameEmojiValue } from "goemoji/discord";
 import { count } from "../lib/perf.ts";
 import { createKeyedLock } from "../lib/cache.ts";
 import { cachedPanel, reactionPanel } from "./config-cache.ts";
-import { fetchMember, fetchMemberFresh } from "./utils/members.ts";
+import { fetchMemberFresh } from "./utils/members.ts";
 import { selfRolesTr, guildLang } from "../lib/i18n/bot.ts";
 import { logger } from "../lib/logger.ts";
 
@@ -58,18 +58,6 @@ export async function handleReaction(reaction: MessageReaction | PartialMessageR
   if (!message?.guild) return;
   const option = panel.options.find(o => samePanelEmoji(o.emoji, reaction.emoji.name, reaction.emoji.identifier));
   if (!option || (removing && panel.role_mode === "add")) return;
-  const member = await fetchMember(message.guild, author.id);
-  if (!member) return;
-  if (removing) {
-    await withRoleLock(`${message.guild.id}:${author.id}`, async () => {
-      const fresh = await fetchMemberFresh(member.guild, member.id, member);
-      const role = fresh?.guild.roles.cache.get(option.role_id);
-      if (fresh && role?.editable && fresh.roles.cache.has(role.id)) {
-        await fresh.roles.remove(role).catch((error: unknown) => logger.warn("[SELF-ROLES] Не удалось снять роль", message.guildId, option.role_id, error));
-      }
-    });
-    return;
-  }
   const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, message.guild, author.id);
-  if (result.notify) await member.send(result.text).catch(() => null);
+  if (result.notify && !removing && result.text) await author.send(result.text).catch(() => null);
 }

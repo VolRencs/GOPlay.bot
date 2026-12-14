@@ -1,5 +1,5 @@
 import { isSnowflake } from "../lib/ids.ts";
-import { jsonError, type ParseResult } from "../lib/json.ts";
+import type { ParseResult } from "../lib/json.ts";
 import { parseImageConfig, type WelcomeImageConfig } from "../lib/welcome.ts";
 
 export type WelcomeDomain = {
@@ -56,12 +56,12 @@ export function toDto(domain: WelcomeDomain): WelcomeDto {
 
 export function parseWelcomeInput(body: unknown): ParseResult<WelcomeDto> {
   const value = body as Partial<WelcomeDto> | null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректный запрос.") };
-  if (typeof value.message !== "string" || typeof value.goodbyeMessage !== "string" || value.message.length > 2000 || value.goodbyeMessage.length > 2000) return { ok: false, response: jsonError("Текст сообщения не должен превышать 2000 символов.") };
-  if (typeof value.enabled !== "boolean" || typeof value.goodbyeEnabled !== "boolean" || typeof value.imageEnabled !== "boolean") return { ok: false, response: jsonError("Некорректный запрос.") };
-  if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) return { ok: false, response: jsonError("Для включённого события выберите канал.") };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Некорректный запрос." };
+  if (typeof value.message !== "string" || typeof value.goodbyeMessage !== "string" || value.message.length > 2000 || value.goodbyeMessage.length > 2000) return { ok: false, error: "Текст сообщения не должен превышать 2000 символов." };
+  if (typeof value.enabled !== "boolean" || typeof value.goodbyeEnabled !== "boolean" || typeof value.imageEnabled !== "boolean") return { ok: false, error: "Некорректный запрос." };
+  if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) return { ok: false, error: "Для включённого события выберите канал." };
   if ((value.channelId && (typeof value.channelId !== "string" || !isSnowflake(value.channelId))) || (value.goodbyeChannelId && (typeof value.goodbyeChannelId !== "string" || !isSnowflake(value.goodbyeChannelId)))) {
-    return { ok: false, response: jsonError("Некорректный канал.") };
+    return { ok: false, error: "Некорректный канал." };
   }
   const channelId = value.channelId || null, goodbyeChannelId = value.goodbyeChannelId || null;
   return {

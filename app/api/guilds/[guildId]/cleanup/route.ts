@@ -46,7 +46,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
         logger.warn("[CLEANUP] Не удалось удалить сообщение события", guildId, event.id);
       }
     }
-    failedFiles = await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => [], 60 * 60_000);
+    failedFiles = await cleanupUnusedUploads(eventUploadsDir(guildId), [], () => [], 0);
   }
   const warning = [
     failedMessages ? `Не удалось удалить сообщений в Discord: ${failedMessages}.` : "",

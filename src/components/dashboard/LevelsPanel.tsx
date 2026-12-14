@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
 import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
@@ -23,6 +24,28 @@ function nextRewardLevel(rewards: LevelRewardDto[]): number | null {
 }
 
 const sortRewards = (rewards: LevelRewardDto[]): LevelRewardDto[] => rewards.toSorted((a, b) => a.level - b.level);
+
+function RewardLevelInput({ level, onCommit }: { level: number; onCommit: (level: number) => boolean }) {
+  const [text, setText] = useState(String(level));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => { setText(String(level)); setInvalid(false); }, [level]);
+  const commit = () => {
+    const next = Number(text);
+    if (!Number.isInteger(next) || next < 1 || next > MAX_LEVEL || !onCommit(next)) {
+      setInvalid(true);
+      setText(String(level));
+      return;
+    }
+    setInvalid(false);
+  };
+  return <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" aria-invalid={invalid || undefined} value={text}
+    onChange={event => setText(event.currentTarget.value)}
+    onBlur={commit}
+    onKeyDown={event => {
+      if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+      else if (event.key === "Escape") { event.preventDefault(); setText(String(level)); setInvalid(false); event.currentTarget.blur(); }
+    }}/>;
+}
 
 export function LevelsPanel() {
   const { resources } = useDashboard();
@@ -53,10 +76,10 @@ export function LevelsPanel() {
     return { level, total, step: total - previous };
   });
 
-  const setRewardLevel = (reward: LevelRewardDto, input: string) => {
-    const level = Math.max(1, Math.min(MAX_LEVEL, Math.trunc(Number(input) || 1)));
-    if (level !== reward.level && rewards.some(entry => entry.level === level)) return;
+  const setRewardLevel = (reward: LevelRewardDto, level: number): boolean => {
+    if (level !== reward.level && rewards.some(entry => entry.level === level)) return false;
     onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, level } : entry));
+    return true;
   };
 
   return (
@@ -162,10 +185,9 @@ export function LevelsPanel() {
         {rewards.length > 0 ? (
           <div className="reward-rows">
             {rewards.map(reward => (
-              <div className="reward-row" key={reward.level}>
+              <div className="reward-row" key={reward.roleId}>
                 <label className="reward-level">Уровень
-                  <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" value={reward.level}
-                    onChange={e => setRewardLevel(reward, e.currentTarget.value)}/>
+                  <RewardLevelInput level={reward.level} onCommit={level => setRewardLevel(reward, level)}/>
                 </label>
                 <label className="reward-role">Роль
                   <Select value={reward.roleId} placeholder="Выберите роль" ariaLabel={`Роль за ${reward.level} уровень`}

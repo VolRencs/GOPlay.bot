@@ -43,6 +43,12 @@ export async function deleteMessages(guild: Guild, refs: readonly DeleteRef[]): 
     if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) continue;
     const text = channel as TextChannel | NewsChannel;
     const ids = [...new Set(entries.map(entry => entry.id))];
+    for (const id of ids) markBotAction(guild.id, "message_delete", id);
+    if (ids.length === 1) {
+      const message = await text.messages.fetch(ids[0]!).catch(() => null);
+      if (message && await message.delete().then(() => true, () => false)) deleted++;
+      continue;
+    }
     for (let index = 0; index < ids.length; index += 100) {
       const removed = await text.bulkDelete(ids.slice(index, index + 100), true).catch((error: unknown) => {
         logger.warn("[AUTOMOD] Не удалось удалить сообщения", guild.id, channelId, error);

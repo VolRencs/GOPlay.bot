@@ -8,6 +8,7 @@ type PendingEntry = { guildId: string; content: string; createdAt: number };
 const pending = new Map<string, PendingEntry>();
 const PENDING_CAP = 10_000;
 let flushTimer: ReturnType<typeof setInterval> | null = null;
+let stopped = false;
 
 function rememberPending(messageId: string, entry: PendingEntry): void {
   while (pending.size >= PENDING_CAP) {
@@ -19,12 +20,13 @@ function rememberPending(messageId: string, entry: PendingEntry): void {
 }
 
 function ensureFlushTimer(): void {
-  if (!flushTimer) {
+  if (!stopped && !flushTimer) {
     flushTimer = setInterval(flushMessageCache, 5_000).unref();
   }
 }
 
 export function stopMessageCache(): void {
+  stopped = true;
   if (flushTimer) { clearInterval(flushTimer); flushTimer = null; }
 }
 

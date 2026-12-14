@@ -4,7 +4,7 @@ import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventBut
 import type { EventEmbedPayload, EventRow } from "../../lib/events/types.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
-import { failInteraction, guard, isMissingDiscordResource } from "../../lib/errors.ts";
+import { failInteraction, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { eventUploadPrefix, eventUploadsDir } from "../../lib/uploads.ts";
 import { reattachStoredAssets, setEmbedAsset } from "../../lib/assets.ts";
@@ -34,6 +34,7 @@ async function attachLocalImages(guildId: string, embed: EventEmbedPayload) {
 export function registerEvents(client: Client) {
   if (registered) return;
   registered = true;
+  stopping = false;
   onInteraction("EVENTS", handleInteraction);
   on(client, Events.GuildMemberRemove, "EVENTS:GONE", member => {
     for (const result of removeParticipantFromGuild(member.guild.id, member.user.id)) {
@@ -63,9 +64,10 @@ let recovering = false;
 async function recoverMessages(client: Client): Promise<void> {
   recovering = true;
   try {
+    const guildIds = [...client.guilds.cache.keys()];
     await publishMissingEvents(client, new Set(), Date.now(), false);
-    for (const event of eventsWithMessage()) {
-      if (!event.message_id || !client.guilds.cache.has(event.guild_id)) continue;
+    for (const event of eventsWithMessage(guildIds)) {
+      if (!event.message_id) continue;
       const channel = await resolveChannel(event.channel_id);
       if (!channel) continue;
       try { await channel.messages.fetch(event.message_id); }
@@ -76,10 +78,15 @@ async function recoverMessages(client: Client): Promise<void> {
   } finally { recovering = false; }
 }
 
+let stopping = false;
+
 export function stopEvents(): void {
+  stopping = true;
   if (eventsTimer) { clearInterval(eventsTimer); eventsTimer = null; }
   for (const timer of refreshRetries.values()) clearTimeout(timer);
   refreshRetries.clear();
+  queues.clear();
+  pendingRefresh.clear();
 }
 
 async function handleInteraction(i: Interaction): Promise<void> {
@@ -121,14 +128,16 @@ function clearRefreshRetry(guildId: string, eventId: string): void {
   if (timer) { clearTimeout(timer); refreshRetries.delete(key); }
 }
 function scheduleRefreshRetry(guildId: string, eventId: string): void {
+  if (stopping) return;
   const key = `${guildId}:${eventId}`;
   if (refreshRetries.has(key)) return;
   refreshRetries.set(key, setTimeout(() => {
     refreshRetries.delete(key);
-    void refreshMessage(guildId, eventId);
+    if (!stopping) void refreshMessage(guildId, eventId);
   }, 60_000).unref());
 }
 function refreshMessage(guildId: string, eventId: string): Promise<void> {
+  if (stopping) return Promise.resolve();
   const running = queues.get(eventId);
   if (running) { pendingRefresh.add(eventId); return running; }
   const run = refreshMessageNow(guildId, eventId).catch((error: unknown) => {
@@ -136,7 +145,7 @@ function refreshMessage(guildId: string, eventId: string): Promise<void> {
     scheduleRefreshRetry(guildId, eventId);
   }).finally(() => {
     if (queues.get(eventId) === run) queues.delete(eventId);
-    if (pendingRefresh.delete(eventId)) refreshMessage(guildId, eventId);
+    if (pendingRefresh.delete(eventId) && !stopping) void refreshMessage(guildId, eventId);
   });
   queues.set(eventId, run);
   return run;
@@ -181,7 +190,7 @@ async function sendReminders(event: EventRow): Promise<void> {
 }
 
 async function publishMissingEvents(client: Client, createdIds: Set<string>, now: number, backoff: boolean): Promise<void> {
-  const missing = eventsMissingMessage();
+  const missing = eventsMissingMessage([...client.guilds.cache.keys()]);
   const missingIds = new Set(missing.map(event => event.id));
   for (const id of publishRetryAt.keys()) if (!missingIds.has(id)) publishRetryAt.delete(id);
   for (const event of missing) {
@@ -208,8 +217,13 @@ async function tick(client: Client) {
       // Do not consume reminders while the guild is unavailable: they should be retried after reconnect.
       if (!inGuild(event.guild_id)) continue;
       if (event.status !== "scheduled" || event.scheduled_at <= now) { claimReminder(reminder.id, now); continue; }
-      if (!claimReminder(reminder.id, now)) continue;
-      guard("EVENTS:REMIND", () => sendReminders(event));
+      try {
+        await sendReminders(event);
+      } catch (error) {
+        logger.warn("[EVENTS] Не удалось отправить напоминание, повторю позже", event.id, error);
+        continue;
+      }
+      claimReminder(reminder.id, Date.now());
     }
     const createdIds = new Set(created.map(event => event.id));
     for (const follower of created) await publishEventMessage(follower);
@@ -223,13 +237,13 @@ async function tick(client: Client) {
 }
 
 async function publishEventMessage(event: EventRow) {
-  const channel = await resolveChannel(event.channel_id);
-  if (!channel) { logger.warn("[EVENTS] Канал недоступен, сообщение следующего повторения не опубликовано:", event.channel_id); return; }
-  const { embed, components, files } = await buildEventMessage(event);
   try {
+    const channel = await resolveChannel(event.channel_id);
+    if (!channel) { logger.warn("[EVENTS] Канал недоступен, сообщение события не опубликовано:", event.channel_id); return; }
+    const { embed, components, files } = await buildEventMessage(event);
     const message = await channel.send({ embeds: [embed], components, files, allowedMentions: { parse: [] } });
     updateEventMessage(event.id, message.id);
   } catch (error) {
-    logger.warn("[EVENTS] Не удалось опубликовать сообщение следующего повторения:", error);
+    logger.warn("[EVENTS] Не удалось опубликовать сообщение события:", event.id, error);
   }
 }

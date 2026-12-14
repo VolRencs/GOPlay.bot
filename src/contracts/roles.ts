@@ -1,5 +1,5 @@
 import { isSnowflakeOrNull } from "../lib/ids.ts";
-import { jsonError, type ParseResult } from "../lib/json.ts";
+import type { ParseResult } from "../lib/json.ts";
 
 export const ROLE_STYLES = ["buttons", "select", "reaction"] as const;
 export type RoleStyle = (typeof ROLE_STYLES)[number];
@@ -96,9 +96,9 @@ export function fromAutoroleDto(dto: AutoroleDto): AutoroleDomain {
 
 export function parseAutoroleInput(body: unknown): ParseResult<AutoroleDto> {
   const value = body as Partial<AutoroleDto> | null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректное тело запроса.") };
-  if (typeof value.enabled !== "boolean") return { ok: false, response: jsonError("Некорректное значение enabled.") };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Некорректное тело запроса." };
+  if (typeof value.enabled !== "boolean") return { ok: false, error: "Некорректное значение enabled." };
   const roleId = value.roleId ?? null;
-  if (!isSnowflakeOrNull(roleId)) return { ok: false, response: jsonError("Некорректный ID роли.") };
+  if (!isSnowflakeOrNull(roleId)) return { ok: false, error: "Некорректный ID роли." };
   return { ok: true, value: { enabled: value.enabled, roleId } };
 }

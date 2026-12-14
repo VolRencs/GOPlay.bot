@@ -18,7 +18,7 @@ pnpm **12.29.0**, Next.js **16.5.1**, React **19.3.1**, TypeScript **7.0.2**,
 ## Возможности
 
 **Бот (slash-команды, RU + EN-локализация):**
-- Инфо: `play`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
+- Инфо: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
 - Модерация: `ban`, `kick`, `timeout` / `untimeout`, `warn` / `warnings` / `clearwarn`,
   `purge`, `slowmode`, `lock` / `unlock` (команды модерации — только для администраторов).
 

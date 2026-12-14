@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS guild_settings_version (
 });
 
 export function closeDatabase() { db.close(); authDb.close(); }
+export const inTransaction = (): boolean => txDepth > 0;
 
 // Nested calls use savepoints; top-level BEGIN IMMEDIATE avoids lock-upgrade deadlocks.
 export function withTransaction<T>(fn: () => T): T {

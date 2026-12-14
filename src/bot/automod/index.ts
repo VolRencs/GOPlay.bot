@@ -88,7 +88,9 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     if (rule.kind === "emoji") {
       const config = rule.config as { maxPerMessage: number; maxInWindow: number; windowSeconds: number };
       const key = windowKey(guild.id, message.author.id, rule.kind, "channel", message.channelId);
-      const entries = edited ? [] : recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: "", amount: features.emojiCount }, config.windowSeconds);
+      const entries = edited || features.emojiCount === 0
+        ? []
+        : recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: "", amount: features.emojiCount }, config.windowSeconds);
       const data = evaluateEmoji(rule.config, features, entries);
       if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
       continue;

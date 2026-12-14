@@ -152,6 +152,9 @@
 }
 
 .color-swatch input[type="color"] { border: 0; }
+.media-upload:focus-within,
+.color-swatch:focus-within,
+.file-pick:focus-within { outline: 2px solid var(--focus-border); outline-offset: 2px; }
 
 .media-upload input,
 .color-swatch input[type="color"] {

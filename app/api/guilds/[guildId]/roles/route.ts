@@ -36,7 +36,6 @@ function readOptions(value: RolePanelInput) {
         seen.add(o.roleId);
         return true;
       })
-      .slice(0, SELECT_OPTION_LIMIT)
       .map(o => ({
         roleId: o.roleId,
         label: String(o.label ?? ""),
@@ -55,6 +54,7 @@ export const GET = guildRoute(async (_, { guildId }) => {
 export const POST = guildRoute(async (request, { guildId, user }) => {
   const value = await readJson<RolePanelInput>(request);
   if (!value) return jsonError("Некорректный запрос.");
+  if (Array.isArray(value.options) && value.options.length > SELECT_OPTION_LIMIT) return jsonError(`Для панели доступно не более ${SELECT_OPTION_LIMIT} ролей.`);
   const options = readOptions(value);
   if (!options.length) return jsonError("Добавьте хотя бы одну роль.");
   if (!Number.isInteger(value.embedId)) return jsonError("Выберите отправленное сообщение.");
@@ -90,7 +90,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   let created = false;
   let beforePanel: { channel_id: string | null; message_id: string | null; title: string; style: string; role_limit: number; role_mode: string; notify_enabled: number; notify_template: string | null } | undefined;
   let beforeRoleIds: string[] = [];
-  if (value.panelId) {
+  if (value.panelId !== undefined && value.panelId !== null) {
     if (!Number.isInteger(value.panelId) || value.panelId < 1) return jsonError("Некорректная панель.");
     beforePanel = rolesQueries.panelGet.get(value.panelId, guildId);
     if (!beforePanel) return jsonError("Панель не найдена", 404);
@@ -183,7 +183,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
         if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
         else await patchMessage(embed.channel_id, embed.message_id, []);
       } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
-    } else void patchMessage(embed.channel_id, embed.message_id, []).catch(() => null);
+    }
     return concurrent
       ? jsonError("Панель была удалена другим модератором во время сохранения.", 409)
       : jsonError("Не удалось сохранить панель.", 500);

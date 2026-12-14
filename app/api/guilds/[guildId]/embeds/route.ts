@@ -141,9 +141,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     if (data.id && !before) return jsonError("Шаблон не найден.", 404);
     after(() => cleanupUnusedDraftImages(guildId));
     await persistAssets();
-    const saved=JSON.stringify(payload), result=data.id
-      ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,data.channelId||null,data.channelId||null,Date.now(),data.id,guildId)
-      : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
+    const saved=JSON.stringify(payload), result=withTransaction(() => {
+      const written=data.id
+        ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,data.channelId||null,data.channelId||null,Date.now(),data.id,guildId)
+        : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
+      if (!data.id || written.changes > 0) bumpSettingsVersion(guildId);
+      return written;
+    });
     if (data.id && result.changes === 0) return jsonError("Шаблон не найден.", 404);
     if(before) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}»: `,
       {"Название":before.name,"Режим":before.mode==="text"?"текст":"embed",...payloadDisplay(before.payload_json)},
@@ -174,6 +178,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
         ? embedsQueries.publishUpdate.run(data.name.trim(),persisted,channelId,messageId,mode,Date.now(),data.id,guildId)
         : embedsQueries.publishInsert.run(guildId,data.name.trim(),persisted,channelId,messageId,mode,Date.now());
       if(!data.updateMessage){const embedId=data.id??Number(result.lastInsertRowid);embedsQueries.sendingInsert.run(guildId,embedId,channelId,messageId,Date.now());}
+      bumpSettingsVersion(guildId);
     });
   } catch (error) {
     if (!data.updateMessage) await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);

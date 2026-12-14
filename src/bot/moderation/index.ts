@@ -43,9 +43,10 @@ function offerAppealFor(client: Client, input: PunishmentInput, punishmentId: nu
   if (appealType) void offerAppeal(client, { punishmentId, guildId: input.guildId, guildName: input.guildName, userId: input.userId, reason: input.reason, appealType });
 }
 
-export function recordPunishmentAndOffer(client: Client, input: PunishmentInput) {
+export function recordPunishmentAndOffer(client: Client, input: PunishmentInput): number | null {
   const punishmentId = recordPunishment(input);
   if (punishmentId !== null) offerAppealFor(client, input, punishmentId);
+  return punishmentId;
 }
 export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentInput): { id: number; created: boolean } | null {
   const withinMs = 10_000;
@@ -92,7 +93,11 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
       return i.editReply({ content: content.slice(0, 2000) });
     }
     if (command === "warn") {
-      recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason });
+      const target = await fetchModerationTarget(i.guild, user.id);
+      if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
+      if (recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason }) === null) {
+        return i.editReply({ content: t("noPermsGeneric") });
+      }
       emitLog({ type: "member_warn", guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now() });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }

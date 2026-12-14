@@ -19,3 +19,7 @@ export function onboardGuild(guild: Guild): void {
   else stmt.guildRefresh.run(guild.name, guild.id);
   reportRoleHierarchy(guild);
 }
+
+export function syncGuildName(guild: Guild): void {
+  stmt.guildRefresh.run(guild.name, guild.id);
+}

@@ -33,16 +33,17 @@ test("levelProgress отдаёт прогресс внутри уровня и �
   assert.deepEqual(levelProgress(9_999_999, 10, 1), { level: MAX_LEVEL, current: 0, needed: 0 });
 });
 
-test("награда выдаётся только за точный уровень", () => {
+test("награда выдаётся за наивысший достигнутый уровень", () => {
   const rewards = [
     { level: 10, role_id: "r10" },
     { level: 20, role_id: "r20" },
   ];
   assert.deepEqual(rewardAtLevel(rewards, 10), rewards[0]);
   assert.equal(rewardAtLevel(rewards, 9), undefined);
-  assert.equal(rewardAtLevel(rewards, 12), undefined);
-  assert.equal(rewardAtLevel(rewards, 13), undefined);
+  assert.deepEqual(rewardAtLevel(rewards, 12), rewards[0]);
+  assert.deepEqual(rewardAtLevel(rewards, 19), rewards[0]);
   assert.deepEqual(rewardAtLevel(rewards, 20), rewards[1]);
+  assert.deepEqual(rewardAtLevel(rewards, 25), rewards[1]);
 });
 
 test("настройки читаются с дефолтами, клампами и нормализацией режима", () => {
@@ -93,6 +94,15 @@ test("уровень хранится как максимум: рост поро
   const row = stmt.levelRow.get("g3", "u1")!;
   assert.equal(row.level, 5);
   assert.equal(row.xp, 510);
+});
+
+test("порог уровней не переполняется при максимальном росте", () => {
+  for (const level of [1, 100, MAX_LEVEL]) {
+    const threshold = xpForLevel(level, 100_000, 100);
+    assert.ok(Number.isSafeInteger(threshold) && threshold >= 0, `уровень ${level}`);
+  }
+  const progress = levelProgress(Number.MAX_SAFE_INTEGER, 100_000, 100);
+  assert.ok(Number.isFinite(progress.current) && Number.isFinite(progress.needed));
 });
 
 test("flushLevels выбрасывает XP удалённой гильдии и очищенной по маркеру", async () => {

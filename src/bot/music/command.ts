@@ -4,10 +4,11 @@ import { failInteraction } from "../../lib/errors.ts";
 import { channelRef } from "../../lib/format.ts";
 import { musicSettingsFor } from "../../lib/music-settings.ts";
 import {
-  MAX_QUEUE, connectToVoice, enqueueTrack, hasCurrent, hydrateTrackMeta,
-  isSingleYouTubeVideoUrl, playNext, probeFfmpeg, probeMusicBackend, probeOpus,
-  queueSizeOf, resolveTracks, type ResolveErrorKind, type Track,
+  MAX_QUEUE, connectToVoice, enqueueTrack, getSessionTextChannelId, hasCurrent, hydrateTrackMeta,
+  isSingleYouTubeVideoUrl, playNext, playbackStateOf, probeFfmpeg, probeMusicBackend, probeOpus,
+  queueSizeOf, resolveTracks, stopAndLeave, type ResolveErrorKind, type Track,
 } from "../../lib/player/index.ts";
+import { deletePanelMessage, forgetPanel, panels } from "./panel-manager.ts";
 import { NO_MENTIONS, beginMusicCommand, canConnectAndSpeak, endMusicCommand, isAdminInteraction, leaveIfIdle, memberHasAllowedRole, musicTFor } from "./shared.ts";
 
 type MusicKey = Parameters<ReturnType<typeof musicTFor>>[0];
@@ -26,6 +27,19 @@ const RESOLVE_ERROR_KEYS = {
   "too-long": "tooLong",
   unknown: "invalidQuery",
 } as const satisfies Record<ResolveErrorKind, MusicKey>;
+export async function handleStopCommand(i: Interaction): Promise<boolean> {
+  if (!i.isChatInputCommand() || i.commandName !== "stop") return false;
+  const t = musicTFor(i.guildId ?? "");
+  if (!i.inGuild() || !i.guildId) { await i.reply({ content: t("notInVoice"), flags: MessageFlags.Ephemeral }).catch(() => null); return true; }
+  if (!playbackStateOf(i.guildId) && !getSessionTextChannelId(i.guildId)) { await i.reply({ content: t("playerGone"), flags: MessageFlags.Ephemeral }).catch(() => null); return true; }
+  const ref = panels.get(i.guildId);
+  forgetPanel(i.guildId);
+  stopAndLeave(i.guildId);
+  if (ref) void deletePanelMessage(ref);
+  await i.reply({ content: t("stoppedAndLeft"), flags: MessageFlags.Ephemeral }).catch(() => null);
+  return true;
+}
+
 export async function handleMusicCommand(i: Interaction): Promise<boolean> {
   if (!i.isChatInputCommand() || i.commandName !== "play") return false;
   const t = musicTFor(i.guildId ?? "");

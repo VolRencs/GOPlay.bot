@@ -1,6 +1,6 @@
-import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
+import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS, MAX_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
 import { isSnowflake } from "../lib/ids.ts";
-import { jsonError, type ParseResult } from "../lib/json.ts";
+import type { ParseResult } from "../lib/json.ts";
 
 export type MusicDomain = {
   command_channel_id: string | null;
@@ -43,11 +43,11 @@ export function toDto(domain: MusicDomain): MusicDto {
 export function normalize(dto: MusicDto): MusicDto {
   return {
     commandChannelId: dto.commandChannelId || null,
-    voiceChannelIds: [...dto.voiceChannelIds],
-    allowedRoleIds: [...dto.allowedRoleIds],
+    voiceChannelIds: [...new Set(dto.voiceChannelIds)],
+    allowedRoleIds: [...new Set(dto.allowedRoleIds)],
     leaveAfterSeconds: dto.leaveAfterSeconds === 0 ? 0 : clampMusicSeconds(Math.round(dto.leaveAfterSeconds) || DEFAULT_MUSIC_LEAVE_SECONDS),
     playlistsEnabled: dto.playlistsEnabled,
-    playlistRoleIds: [...dto.playlistRoleIds],
+    playlistRoleIds: [...new Set(dto.playlistRoleIds)],
   };
 }
 
@@ -56,26 +56,29 @@ const isValidCommandChannel = (value: unknown): boolean =>
 
 export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<MusicDto> {
   const value = body as Partial<MusicDto> | null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, response: jsonError("Некорректное тело запроса.") };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Некорректное тело запроса." };
 
   const ids = value.voiceChannelIds ?? current.voiceChannelIds;
   const roles = value.allowedRoleIds ?? current.allowedRoleIds;
-  if (!Array.isArray(ids) || !Array.isArray(roles)) return { ok: false, response: jsonError("Некорректный список каналов или ролей.") };
-  if (!ids.every(id => isSnowflake(id)) || !roles.every(role => isSnowflake(role))) return { ok: false, response: jsonError("Некорректный ID канала или роли.") };
-  if (ids.length > 50 || roles.length > 50) return { ok: false, response: jsonError("Слишком много каналов или ролей: максимум 50.") };
-  if (new Set(ids).size !== ids.length) return { ok: false, response: jsonError("Голосовые каналы повторяются.") };
+  if (!Array.isArray(ids) || !Array.isArray(roles)) return { ok: false, error: "Некорректный список каналов или ролей." };
+  if (!ids.every(id => isSnowflake(id)) || !roles.every(role => isSnowflake(role))) return { ok: false, error: "Некорректный ID канала или роли." };
+  if (ids.length > 50 || roles.length > 50) return { ok: false, error: "Слишком много каналов или ролей: максимум 50." };
+  if (new Set(ids).size !== ids.length) return { ok: false, error: "Голосовые каналы повторяются." };
   const playlistRoles = value.playlistRoleIds ?? current.playlistRoleIds;
-  if (!Array.isArray(playlistRoles) || !playlistRoles.every(role => isSnowflake(role))) return { ok: false, response: jsonError("Некорректный ID роли для плейлистов.") };
-  if (playlistRoles.length > 50) return { ok: false, response: jsonError("Слишком много ролей плейлистов: максимум 50.") };
+  if (!Array.isArray(playlistRoles) || !playlistRoles.every(role => isSnowflake(role))) return { ok: false, error: "Некорректный ID роли для плейлистов." };
+  if (playlistRoles.length > 50) return { ok: false, error: "Слишком много ролей плейлистов: максимум 50." };
   const playlistsEnabled = value.playlistsEnabled === undefined ? current.playlistsEnabled : value.playlistsEnabled;
-  if (typeof playlistsEnabled !== "boolean") return { ok: false, response: jsonError("Некорректная настройка плейлистов.") };
+  if (typeof playlistsEnabled !== "boolean") return { ok: false, error: "Некорректная настройка плейлистов." };
 
-  const secondsRaw = Number(value.leaveAfterSeconds ?? current.leaveAfterSeconds ?? DEFAULT_MUSIC_LEAVE_SECONDS);
-  if (!Number.isInteger(secondsRaw)) return { ok: false, response: jsonError("Некорректный таймаут.") };
-  const leaveAfterSeconds = clampMusicSeconds(secondsRaw);
+  const secondsRaw = value.leaveAfterSeconds === undefined ? current.leaveAfterSeconds : value.leaveAfterSeconds;
+  if (typeof secondsRaw !== "number" || !Number.isInteger(secondsRaw)
+    || (secondsRaw !== 0 && (secondsRaw < 30 || secondsRaw > MAX_MUSIC_LEAVE_SECONDS))) {
+    return { ok: false, error: "Некорректный таймаут." };
+  }
+  const leaveAfterSeconds = secondsRaw;
 
   const rawCommandChannel = value.commandChannelId === undefined ? current.commandChannelId : value.commandChannelId;
-  if (!isValidCommandChannel(rawCommandChannel ?? null)) return { ok: false, response: jsonError("Некорректный ID канала.") };
+  if (!isValidCommandChannel(rawCommandChannel ?? null)) return { ok: false, error: "Некорректный ID канала." };
   const commandChannelId = rawCommandChannel ? rawCommandChannel : null;
 
   return {

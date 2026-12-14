@@ -12,7 +12,7 @@ const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
 const { parsePagination } = await import("../src/lib/format.ts");
-const { tempConfigFromJson } = await import("../src/lib/tempchannels.ts");
+const { tempConfigFromJson, tempConfigFromValue } = await import("../src/lib/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -121,6 +121,9 @@ test("tempConfigFromJson: снимок настроек читается и пу
   const config = tempConfigFromJson(JSON.stringify({ category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: true }));
   assert.deepEqual(config, { category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: 1 });
   assert.equal(tempConfigFromJson("broken"), null);
+  assert.deepEqual(tempConfigFromValue({ categoryId: "123456789012345", nameTemplate: "  Room  ", userLimit: 150, canRename: false }), {
+    category_id: "123456789012345", name_template: "Room", user_limit: 99, can_rename: 0, can_manage_access: 1, can_close: 1,
+  });
 });
 
 test("clampNumber: кламп, fallback и режимы округления/целочисленности", () => {

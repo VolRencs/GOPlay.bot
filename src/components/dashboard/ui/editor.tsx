@@ -14,8 +14,8 @@ function FieldsEditor({ fields, onChange }: { fields: EmbedField[]; onChange: (f
       <div className="section-title"><strong>Поля</strong></div>
       {fields.map((field, index) => (
         <div className="field-row-simple" key={index}>
-          <input value={field.name} maxLength={EMBED_LIMITS.fieldName} placeholder="Заголовок" onChange={e => onChange(fields.with(index, { ...field, name: e.target.value }))}/>
-          <textarea rows={2} value={field.value} maxLength={EMBED_LIMITS.fieldValue} placeholder="Текст" onChange={e => onChange(fields.with(index, { ...field, value: e.target.value }))}/>
+          <input value={field.name} maxLength={EMBED_LIMITS.fieldName} placeholder="Заголовок" aria-label={`Заголовок поля ${index + 1}`} onChange={e => onChange(fields.with(index, { ...field, name: e.target.value }))}/>
+          <textarea rows={2} value={field.value} maxLength={EMBED_LIMITS.fieldValue} placeholder="Текст" aria-label={`Текст поля ${index + 1}`} onChange={e => onChange(fields.with(index, { ...field, value: e.target.value }))}/>
           <div className="field-actions">
             <button
               type="button"
@@ -46,11 +46,11 @@ function EmbedTextUsage({ value }: { value: string }) {
 
 function EmbedFields({ value, onChange }: { value: EmbedFieldsValue; onChange: (patch: Partial<EmbedFieldsValue>) => void }) {
   return <>
-    <input className="embed-title-input" value={value.title} maxLength={EMBED_LIMITS.title} placeholder="Заголовок" onChange={e => onChange({ title: e.target.value })}/>
-    <textarea className="embed-description-input" rows={6} value={value.description} maxLength={EMBED_LIMITS.description} placeholder="Описание" onChange={e => onChange({ description: e.target.value })}/>
+    <input className="embed-title-input" value={value.title} maxLength={EMBED_LIMITS.title} placeholder="Заголовок" aria-label="Заголовок embed" onChange={e => onChange({ title: e.target.value })}/>
+    <textarea className="embed-description-input" rows={6} value={value.description} maxLength={EMBED_LIMITS.description} placeholder="Описание" aria-label="Описание embed" onChange={e => onChange({ description: e.target.value })}/>
     <EmbedTextUsage value={value.description}/>
     <FieldsEditor fields={value.fields} onChange={fields => onChange({ fields })}/>
-    <input className="embed-footer-input" value={value.footer} maxLength={EMBED_LIMITS.footer} placeholder="Футер" onChange={e => onChange({ footer: e.target.value })}/>
+    <input className="embed-footer-input" value={value.footer} maxLength={EMBED_LIMITS.footer} placeholder="Футер" aria-label="Футер embed" onChange={e => onChange({ footer: e.target.value })}/>
   </>;
 }
 
@@ -108,10 +108,10 @@ export function EmbedComposer({ color, onColorChange, value, onChange, image, th
     <ColorRow color={color} onChange={onColorChange}/>
     {timestamp && <ToggleRow label="Показывать дату события в сообщении (Discord @time)" checked={timestamp.checked} onChange={timestamp.onChange}/>}
     {author && <div className="embed-author-row">
-      <input value={author.name} maxLength={EMBED_LIMITS.authorName} placeholder="Имя автора" onChange={event => author.onChange({ name: event.target.value })}/>
+      <input value={author.name} maxLength={EMBED_LIMITS.authorName} placeholder="Имя автора" aria-label="Имя автора embed" onChange={event => author.onChange({ name: event.target.value })}/>
       {author.name && (
         <>
-          <input value={author.url} maxLength={EMBED_LIMITS.url} placeholder="Ссылка автора https://…" onChange={event => author.onChange({ url: event.target.value })}/>
+          <input value={author.url} maxLength={EMBED_LIMITS.url} placeholder="Ссылка автора https://…" aria-label="Ссылка автора embed" onChange={event => author.onChange({ url: event.target.value })}/>
           <MediaField icon={<User size={18}/>} label="Иконка автора" file={author.icon.file} previewUrl={author.icon.preview} saved={author.icon.saved} onPick={author.icon.onPick} onClear={author.icon.onClear} {...(author.icon.inputRef ? { ref: author.icon.inputRef } : {})}/>
         </>
       )}

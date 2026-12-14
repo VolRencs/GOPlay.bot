@@ -22,6 +22,9 @@ export class BotRuntime {
   private timers = new Map<string, RuntimeTimer>();
   private client: Client | null = null;
   private attached = false;
+  private stopped = false;
+  private listeners: { event: EventName; listener: (...args: unknown[]) => void }[] = [];
+  private interactionListener: ((interaction: Interaction) => void) | null = null;
 
   on<K extends EventName>(
     event: K,
@@ -29,6 +32,7 @@ export class BotRuntime {
     handler: (...args: ClientEvents[K]) => unknown,
     options: { order?: number; once?: boolean } = {},
   ): void {
+    if (this.stopped) return;
     const bindings = this.handlers.get(event) ?? [];
     bindings.push({
       tag,
@@ -43,10 +47,11 @@ export class BotRuntime {
   }
 
   onInteraction(tag: string, handler: InteractionHandler): void {
-    this.interactions.push({ tag, handler });
+    if (!this.stopped) this.interactions.push({ tag, handler });
   }
 
   timer(name: string, intervalMs: number, tag: string, handler: () => unknown, options: { immediate?: boolean } = {}): void {
+    if (this.stopped) return;
     this.clearTimer(name);
     const run = () => guard(tag, handler);
     if (options.immediate) run();
@@ -66,22 +71,44 @@ export class BotRuntime {
     this.timers.clear();
   }
 
+  /** Stops event delivery and clears timers; used on shutdown before flushing buffers. */
+  stop(): void {
+    this.stopped = true;
+    this.stopTimers();
+    if (this.client) {
+      for (const { event, listener } of this.listeners) this.client.off(event as never, listener as never);
+      if (this.interactionListener) this.client.off(Events.InteractionCreate, this.interactionListener as never);
+    }
+    this.listeners = [];
+    this.interactionListener = null;
+    this.listened.clear();
+    this.client = null;
+    this.attached = false;
+  }
+
   attach(client: Client): void {
-    if (this.attached) return;
+    if (this.attached || this.stopped) return;
     this.attached = true;
     this.client = client;
     for (const event of this.handlers.keys()) this.ensureListener(event);
-    client.on(Events.InteractionCreate, interaction => {
-      for (const entry of this.interactions) guard(entry.tag, () => entry.handler(interaction));
-    });
+    this.interactionListener = interaction => {
+      if (this.stopped) return;
+      for (const entry of [...this.interactions]) guard(entry.tag, () => entry.handler(interaction));
+    };
+    client.on(Events.InteractionCreate, this.interactionListener);
   }
 
   private ensureListener(event: EventName): void {
     if (this.listened.has(event) || !this.client) return;
     this.listened.add(event);
-    this.client.on(event as never, ((...args: unknown[]) => {
+    const listener = (...args: unknown[]) => {
+      if (this.stopped) return;
       const bindings = this.handlers.get(event);
       if (!bindings) return;
+      if (event === Events.GuildDelete) {
+        const guild = args[0] as { available?: boolean } | undefined;
+        if (guild && guild.available === false) return;
+      }
       for (const binding of [...bindings]) {
         if (binding.once && binding.fired) continue;
         if (binding.once) {
@@ -91,7 +118,9 @@ export class BotRuntime {
         }
         guard(binding.tag, () => binding.handler(...args));
       }
-    }) as never);
+    };
+    this.listeners.push({ event, listener });
+    this.client.on(event as never, listener as never);
   }
 }
 

@@ -2,6 +2,7 @@ import { MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS } from "../constants.ts";
 import type { Bi, Locale } from "../i18n/core.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
+import type { ParseResult } from "../json.ts";
 import { channelRef } from "../format.ts";
 import type { MessageFeatures } from "./text.ts";
 import { evaluateAttachments, evaluateCaps, evaluateChannelPolicy, evaluateLinks, MEDIA_LABELS } from "./evaluate.ts";
@@ -304,7 +305,6 @@ export function ruleChannelIds(input: Pick<RuleInput, "kind" | "config">): strin
   return RULES[input.kind].fields.filter(field => field.type === "channelList").flatMap(field => Array.isArray(config[field.key]) ? config[field.key] as string[] : []);
 }
 
-type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 const fail = (error: string): ParseResult<never> => ({ ok: false, error });
 
 function record(value: unknown): Record<string, unknown> | null {

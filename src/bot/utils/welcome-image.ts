@@ -80,19 +80,30 @@ function markAvatarFailure(url: string): void {
   avatarFailures.set(url, Date.now() + AVATAR_FAILURE_TTL);
 }
 
+const AVATAR_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+
 async function fetchAvatar(url: string): Promise<Buffer | null> {
   const reject = (message: string, detail: unknown): null => {
     logger.warn(message, url, detail);
     markAvatarFailure(url);
     return null;
   };
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return reject("[WELCOME] Некорректный URL аватара", url); }
+  if (parsed.protocol !== "https:" || !AVATAR_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return reject("[WELCOME] Недопустимый хост аватара", parsed.hostname);
+  }
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return reject("[WELCOME] Не удалось загрузить аватар", response.status);
+    const response = await fetch(parsed, { signal: AbortSignal.timeout(5000), redirect: "error" });
+    const rejectResponse = (message: string, detail: unknown): null => {
+      void response.body?.cancel().catch(() => null);
+      return reject(message, detail);
+    };
+    if (!response.ok) return rejectResponse("[WELCOME] Не удалось загрузить аватар", response.status);
     const type = response.headers.get("content-type") ?? "";
-    if (!type.startsWith("image/")) return reject("[WELCOME] Аватар вернул не изображение", type);
+    if (!type.startsWith("image/")) return rejectResponse("[WELCOME] Аватар вернул не изображение", type);
     const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > AVATAR_MAX_BYTES) return reject("[WELCOME] Аватар больше лимита", length);
+    if (length > AVATAR_MAX_BYTES) return rejectResponse("[WELCOME] Аватар больше лимита", length);
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length > AVATAR_MAX_BYTES) return reject("[WELCOME] Аватар больше лимита", bytes.length);
     avatarCache.set(url, bytes);
@@ -175,7 +186,7 @@ async function prepareBackground(state: BackgroundFingerprint): Promise<Prepared
 
 export async function welcomeImage(input: { avatar: string; name: string; username?: string; userId?: string; server: string; count: number; backgroundPath?: string | null; config?: unknown }) {
   const config: WelcomeImageConfig = parseImageConfig(input.config);
-  const values = welcomeValues({ ...input, avatar: "" });
+  const values = welcomeValues(input);
   const title = renderWelcomeTemplate(config.title, values);
   const subtitle = renderWelcomeTemplate(config.subtitle, values);
   const background = await backgroundFingerprint(input.backgroundPath);

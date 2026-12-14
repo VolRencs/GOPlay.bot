@@ -193,7 +193,7 @@ export function EmbedsPanel() {
     await run(
       () => apiJson<{ messageId?: string }>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
       () => {
-        draftRef.current.patch(value => value.id === item.id ? { ...value, published: true, image: item.payload.image?.url ?? value.image, thumbnail: item.payload.thumbnail?.url ?? value.thumbnail, authorIcon: item.payload.author?.iconUrl ?? value.authorIcon } : value);
+        draftRef.current.markSaved(value => value.id === item.id ? { ...value, published: true } : value);
         return { message: "Шаблон отправлен." };
       },
       reload,

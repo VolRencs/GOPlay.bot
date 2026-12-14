@@ -5,6 +5,7 @@ import { failInteraction } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
 import { trAppeals } from "../../lib/i18n/bot/appeals.ts";
+import { logger } from "../../lib/logger.ts";
 import { onInteraction } from "../events.ts";
 
 export function registerAppeals() {
@@ -69,5 +70,8 @@ export function offerAppeal(client: Client, input: { punishmentId: number; guild
     new ButtonBuilder().setCustomId(`appeal:offer:agree:${input.guildId}:${input.punishmentId}:${input.appealType}`).setLabel(t("btnAppeal")).setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`appeal:offer:decline:${input.guildId}:${input.punishmentId}:${input.appealType}`).setLabel(t("btnDecline")).setStyle(ButtonStyle.Secondary),
   );
-  return client.users.send(input.userId, { content: content.slice(0, 2000), components: [row] }).catch(() => null);
+  return client.users.send(input.userId, { content: content.slice(0, 2000), components: [row] }).catch(error => {
+    logger.warn("[APPEALS] Не удалось отправить предложение апелляции", input.guildId, input.userId, error);
+    return null;
+  });
 }

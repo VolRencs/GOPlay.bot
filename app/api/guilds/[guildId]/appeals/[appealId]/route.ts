@@ -14,7 +14,7 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
   const appealId = Number(params.appealId);
   if (!Number.isInteger(appealId) || appealId <= 0) return jsonError("Некорректный номер апелляции.");
   const parsed = parseAppealReviewInput(await readJson<{ action?: unknown; comment?: unknown }>(request));
-  if (!parsed.ok) return parsed.response;
+  if (!parsed.ok) return jsonError(parsed.error);
   const { action, comment } = parsed.value;
   const reviewerId = discordAccount.accountId;
 

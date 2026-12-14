@@ -17,7 +17,7 @@ Node's native TypeScript type stripping and
 ## Features
 
 **Bot (slash commands, RU + EN localization):**
-- Info: `play`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
+- Info: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
 - Moderation: `ban`, `kick`, `timeout` / `untimeout`, `warn` / `warnings` / `clearwarn`,
   `purge`, `slowmode`, `lock` / `unlock` (moderation commands are administrator-only).
 

@@ -14,7 +14,7 @@ export function time(name: string, ms: number) {
   if (ms > stats.max) stats.max = ms;
 }
 
-setInterval(() => {
+const perfTimer = setInterval(() => {
   const parts: string[] = [];
   for (const [name, value] of counts) parts.push(`${name}: ${value}`);
   for (const [name, stats] of durations)
@@ -24,3 +24,5 @@ setInterval(() => {
   counts.clear();
   durations.clear();
 }, 10 * 60_000).unref();
+
+export function stopPerf(): void { clearInterval(perfTimer); }

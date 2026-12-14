@@ -24,11 +24,18 @@ export function createKeyedLock(timeoutMs?: number) {
     const previous = locks.get(key) ?? Promise.resolve();
     const { promise, resolve } = Promise.withResolvers<void>();
     locks.set(key, promise);
-    if (timeoutMs === undefined) await previous;
-    else await Promise.race([previous, new Promise(resolve => setTimeout(resolve, timeoutMs).unref())]);
+    let timer: NodeJS.Timeout | undefined;
     try {
+      if (timeoutMs === undefined) await previous;
+      else {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Keyed lock timeout: ${key}`)), timeoutMs).unref();
+        });
+        await Promise.race([previous, timeout]);
+      }
       return await fn();
     } finally {
+      if (timer) clearTimeout(timer);
       resolve();
       if (locks.get(key) === promise) locks.delete(key);
     }
@@ -60,7 +67,11 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
   return {
     get(key: K): Promise<V> {
       const hit = entries.get(key);
-      if (hit && hit.expiresAt > Date.now()) return Promise.resolve(hit.value);
+      if (hit && hit.expiresAt > Date.now()) {
+        entries.delete(key);
+        entries.set(key, hit);
+        return Promise.resolve(hit.value);
+      }
       let request = pending.get(key);
       if (!request) {
         const generation = generations.get(key) ?? 0;

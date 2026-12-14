@@ -10,10 +10,11 @@ import { stopPendingNativeEvents } from "./automod/sync.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
 import { runtime } from "./runtime/registry.ts";
+import { stopPerf } from "../lib/perf.ts";
 import { stopMusic } from "./music/index.ts";
 import { stopTempChannels } from "./tempchannels/index.ts";
 
-let shuttingDown = false;
+let shutdownPromise: Promise<void> | null = null;
 
 function flushBuffers(stage: string): ReturnType<typeof flushLevels> {
   let levelUps: ReturnType<typeof flushLevels> = [];
@@ -23,9 +24,15 @@ function flushBuffers(stage: string): ReturnType<typeof flushLevels> {
   return levelUps;
 }
 
-export async function shutdown(client: Client, exitCode = 0) {
-  if (shuttingDown) return;
-  shuttingDown = true;
+export function shutdown(client: Client, exitCode = 0): Promise<void> {
+  shutdownPromise ??= runShutdown(client, exitCode);
+  return shutdownPromise;
+}
+
+async function runShutdown(client: Client, exitCode: number): Promise<void> {
+  // Stop accepting Discord events and timers before flushing so no new work arrives mid-shutdown.
+  runtime.stop();
+  stopPerf();
   await stopHeartbeat();
   stopMetrics();
   stopLevels();
@@ -33,19 +40,16 @@ export async function shutdown(client: Client, exitCode = 0) {
   stopPendingNativeEvents();
   stopMusic();
   stopTempChannels();
-  runtime.stopTimers();
   stopMessageCache();
   let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");
   try { await flushLogs(2_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
-  // Events may have arrived while logs were draining; flush the final window once more.
   levelUps = levelUps.concat(flushBuffers("после отправки логов"));
   if (levelUps.length) {
     try { await applyLevelUps(client, levelUps); } catch (error) { logger.warn("[LEVELS] Не удалось обработать повышения при остановке", error); }
   }
   try { await flushRewards(); } catch (error) { logger.warn("[LEVELS] Не удалось дождаться наград при остановке", error); }
   destroyAllSessions();
-  // Session teardown notifies the music panel and may schedule one last debounce.
   stopMusic();
   try { await client.destroy(); } catch (error) { logger.warn("[BOT] Ошибка при закрытии клиента", error); }
   closeDatabase();

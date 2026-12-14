@@ -86,7 +86,8 @@ const recentLogs = new Map<string, number>();
 function isDuplicate(event: LogEvent): boolean {
   if (!dedupeTypes.has(event.type)) return false;
   const direction = event.type === "member_timeout" ? `:${event.expiresAt ?? 0}:${event.timeoutSeconds ?? 0}` : "";
-  const key = `${event.type}:${event.guildId}:${event.targetId ?? ""}:${event.channelId ?? ""}:${event.messageId ?? ""}${direction}`;
+  const details = event.type === "automod" ? `:${event.automodRule ?? ""}:${event.automodAction ?? ""}:${event.automodKeyword ?? ""}` : `:${event.count ?? ""}`;
+  const key = `${event.type}:${event.guildId}:${event.targetId ?? ""}:${event.channelId ?? ""}:${event.messageId ?? ""}${direction}${details}`;
   const now = Date.now();
   const last = recentLogs.get(key);
   if (last !== undefined && now - last <= DEDUPE_TTL) return true;

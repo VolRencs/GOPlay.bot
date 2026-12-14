@@ -56,6 +56,14 @@ export async function deletePanelMessage(ref: PanelRef): Promise<void> {
   await channel.messages.delete(ref.messageId).catch(() => null);
 }
 
+function schedulePanelRetry(guildId: string, delayMs = 30_000): void {
+  if (panelTimers.has(guildId)) return;
+  panelTimers.set(guildId, setTimeout(() => {
+    panelTimers.delete(guildId);
+    refreshPanel(guildId);
+  }, delayMs).unref());
+}
+
 async function refreshPanelNow(guildId: string): Promise<void> {
   const ref = panels.get(guildId);
   const state = playbackStateOf(guildId);
@@ -68,7 +76,11 @@ async function refreshPanelNow(guildId: string): Promise<void> {
   if (!channelId) return;
   let channel;
   try { channel = await resolveChannel(channelId, true); }
-  catch (error) { logger.warn("[MUSIC] Канал панели временно недоступен, повторю позже", guildId, error); return; }
+  catch (error) {
+    logger.warn("[MUSIC] Канал панели временно недоступен, повторю позже", guildId, error);
+    schedulePanelRetry(guildId);
+    return;
+  }
   if (!channel) { forgetPanel(guildId); return; }
   const payload = renderMusicPanel(state, guildLang(guildId));
   if (ref) {
@@ -90,5 +102,6 @@ async function refreshPanelNow(guildId: string): Promise<void> {
     rememberPanel(guildId, channel.id, message.id);
   } catch (error) {
     logger.warn("[MUSIC] Панель не отправлена", guildId, error);
+    schedulePanelRetry(guildId);
   }
 }

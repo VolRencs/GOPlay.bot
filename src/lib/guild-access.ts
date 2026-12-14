@@ -114,30 +114,36 @@ type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSession>>>["user
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) {
-    const site = request.headers.get("sec-fetch-site");
-    return !site || site === "same-origin" || site === "none";
-  }
+function sameOriginUrl(value: string, request: Request): boolean {
   try {
-    const actual = new URL(origin).origin;
+    const actual = new URL(value).origin;
     return actual === new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
       || actual === new URL(request.url).origin;
   } catch { return false; }
 }
 
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (origin) return sameOriginUrl(origin, request);
+  if (request.headers.get("sec-fetch-site") === "same-origin") return true;
+  const referer = request.headers.get("referer");
+  return referer !== null && sameOriginUrl(referer, request);
+}
+
 function mutationGate(request: Request): Response | null {
   if (!MUTATION_METHODS.has(request.method)) return null;
   if (!sameOrigin(request)) return jsonError("Запрос с другого источника отклонён.", 403);
-  const declared = Number(request.headers.get("content-length") ?? "");
-  const hasBody = (Number.isFinite(declared) && declared > 0) || request.headers.has("transfer-encoding");
+  const rawLength = request.headers.get("content-length");
+  const declared = rawLength === null ? NaN : Number(rawLength);
+  const validLength = Number.isSafeInteger(declared) && declared >= 0;
+  if (rawLength !== null && !validLength) return jsonError("Некорректный размер запроса.", 400);
+  const hasBody = (validLength && declared > 0) || request.headers.has("transfer-encoding");
   if (BODY_METHODS.has(request.method) && hasBody) {
-    const type = request.headers.get("content-type") ?? "";
-    if (!type.includes("application/json") && !type.includes("multipart/form-data")) {
+    const type = (request.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
+    if (type !== "application/json" && type !== "multipart/form-data") {
       return jsonError("Неподдерживаемый тип содержимого.", 415);
     }
-    if (type.includes("application/json") && Number.isFinite(declared) && declared > MAX_JSON_BYTES) {
+    if (type === "application/json" && validLength && declared > MAX_JSON_BYTES) {
       return jsonError("Слишком большое тело запроса.", 413);
     }
   }
@@ -268,6 +274,13 @@ async function authorize(guildId: string): Promise<AuthorizeResult> {
     const guild = remote.find(x => x.id === guildId);
     if (!guild || !canManageGuild(guild)) return { ok: false as const, error: "У вас нет права «Управление сервером» на этом сервере.", status: 403 };
     if (!guildExists.get(guildId)) return { ok: false as const, error: "Guild is not configured", status: 404 };
+    try {
+      const botGuilds = await botGuildsCache.get("bot");
+      if (!botGuilds.has(guildId)) return { ok: false as const, error: "Бот не находится на этом сервере.", status: 404 };
+    } catch (error) {
+      logger.warn("[ACCESS] Не удалось проверить присутствие бота на сервере", guildId, error);
+      return { ok: false as const, error: "Не удалось проверить доступ к серверу. Повторите позже.", status: 503 };
+    }
     return { ok: true as const, user: gate.user, discordAccount: gate.discordAccount! };
   })().finally(() => {
     if (authorizePending.get(key) === request) authorizePending.delete(key);

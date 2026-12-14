@@ -3,6 +3,8 @@ import { adminRoute, discordFetch, isSnowflake, jsonError, readJsonRecord } from
 import { wipeGuildData } from "#lib/server-cleanup.ts";
 import { deleteGuildFiles } from "#lib/uploads.ts";
 import { invalidateAdminCache } from "#lib/admin-cache.ts";
+import { stmt } from "#db/statements.ts";
+import { logger } from "#lib/logger.ts";
 
 export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) => {
   if (!isSnowflake(guildId)) return jsonError("Некорректный идентификатор сервера.");
@@ -19,7 +21,13 @@ export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) 
     return jsonError("Не удалось связаться с Discord.", 502);
   }
 
-  if (wipe) wipeGuildData(guildId);
+  if (wipe) {
+    const tempChannels = stmt.tempAll.all().filter(row => row.guild_id === guildId).map(row => row.channel_id);
+    for (const channelId of tempChannels) {
+      await discordFetch(`/channels/${channelId}`, { method: "DELETE" }).catch(error => logger.warn("[ADMIN] Не удалось удалить временный канал", guildId, channelId, error));
+    }
+    wipeGuildData(guildId);
+  }
   invalidateAdminCache();
   const fileErrors = wipe ? await deleteGuildFiles(guildId) : [];
 

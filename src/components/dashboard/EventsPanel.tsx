@@ -62,11 +62,13 @@ export function EventsPanel() {
   useEffect(() => {
     if (!page) return;
     setTotal(page.total);
-    setCollected(current => offset === 0 ? page.events : [...current, ...page.events]);
+    if (offset > 0 && page.events.length === 0 && page.total <= offset) {
+      setOffset(Math.max(0, offset - pageSize));
+      return;
+    }
+    setCollected(current => offset === 0 ? page.events : [...current.slice(0, offset), ...page.events]);
   }, [page, offset]);
   const reload = useCallback(() => {
-    setOffset(0);
-    setCollected([]);
     reloadPage();
   }, [reloadPage]);
   const config = useConfigDraft<EventFormState>(emptyEventForm, true);
@@ -249,11 +251,12 @@ export function EventsPanel() {
     set(keyed);
   };
 
-  if (error) return <SectionError message={error} onRetry={reload}/>;
+  if (error && !events.length) return <SectionError message={error} onRetry={reload}/>;
   if (loading && !events.length) return <SettingsSkeleton label="Загрузка событий"/>
 
   return (
     <section className="panel-stack">
+      {error && <div className="card settings-card" role="alert"><p className="error-note">⚠ {error}</p><button type="button" className="btn secondary small" onClick={reload}>Повторить</button></div>}
       <article className="card settings-card">
         <CardHeader title="События" note={total > events.length ? `${events.length} из ${total}` : `${events.length}`}
           action={<SaveButton saving={busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"}/>}/>

@@ -49,6 +49,13 @@ export function registerTempChannels(client: Client) {
     const panel = await sendPanel(message.guild, channel);
     if (panel) stmt.tempUpdatePanel.run(panel.id, row.channel_id);
   });
+  on(client, Events.ChannelDelete, "TEMP_CHANNEL_DELETE", channel => {
+    if (!("guild" in channel) || !channel.guild) return;
+    const row = stmt.tempByChannel.get(channel.id);
+    if (!row) return;
+    stmt.tempDelete.run(channel.id);
+    emptinessTimers.delete(channel.id);
+  });
   on(client, Events.GuildDelete, "TEMP_PURGE", guild => {
     configCache.delete(guild.id);
   });
@@ -72,7 +79,8 @@ async function handleOwnerLeave(guild: Guild, userId: string) {
     else logger.warn("[TEMP] Не удалось передать канал: все участники уже владеют временными каналами", guild.id, channel.id);
     return;
   }
-  stmt.tempUpdateOwner.run(nextOwner, channel.id);
+  try { stmt.tempUpdateOwner.run(nextOwner, channel.id); }
+  catch (error) { logger.warn("[TEMP] Не удалось передать канал новому владельцу", guild.id, channel.id, error); }
 }
 
 async function handleVoiceState(oldState: VoiceState, newState: VoiceState) {
@@ -311,7 +319,11 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
     if (targetId === row.owner_id) return i.reply({ content: t("alreadyOwner"), flags: MessageFlags.Ephemeral });
     const targetOwns = stmt.tempByOwner.get(guild.id, targetId);
     if (targetOwns) return i.reply({ content: t("targetHasOwnChannel"), flags: MessageFlags.Ephemeral });
-    stmt.tempUpdateOwner.run(targetId, channel.id);
+    try { stmt.tempUpdateOwner.run(targetId, channel.id); }
+    catch (error) {
+      logger.warn("[TEMP] Не удалось передать канал", guild.id, channel.id, error);
+      return i.reply({ content: t("actionFailed"), flags: MessageFlags.Ephemeral });
+    }
     return i.reply({ content: t("transferred",{id:targetId}), flags: MessageFlags.Ephemeral });
   }
   return;
