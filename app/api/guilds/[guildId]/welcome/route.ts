@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server.js";
 import { mkdir, unlink } from "node:fs/promises";
-import { createKeyedLock } from "#lib/cache.ts";
 import { join } from "node:path";
 import { guildRoute } from "#lib/guild-access.ts";
 import { jsonError } from "#lib/json.ts";
@@ -16,15 +15,13 @@ import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { logger } from "#lib/logger.ts";
-import { settingsGetRoute, settingsPutRoute } from "#lib/settings-route.ts";
+import { settingsGetRoute, settingsPutRoute, withSettingsLock } from "#lib/settings-route.ts";
 import { welcomeState } from "#lib/settings-views.ts";
-
-const welcomeUploadLock = createKeyedLock();
 
 export const GET = settingsGetRoute(welcomeSection);
 export const PUT = settingsPutRoute(welcomeSection);
 
-export const DELETE = guildRoute(async (_request, { guildId, user }) => welcomeUploadLock(guildId, async () => {
+export const DELETE = guildRoute(async (_request, { guildId, user }) => withSettingsLock(guildId, welcomeSection.key, async () => {
   const hadBackground = Boolean(welcomeState(guildId).state.backgroundPath);
   withTransaction(() => {
     welcomeQueries.clearBackground.run(guildId);
@@ -54,13 +51,16 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     });
   } catch (error) {
     logger.warn("[WELCOME] Не удалось обработать фон", guildId, error);
-    const unavailable = (error as { code?: string }).code === "NATIVE_LOAD";
+    const code = (error as { code?: string }).code;
+    const message = error instanceof Error ? error.message : "";
+    const unavailable = code === "NATIVE_LOAD" || code === "ERR_DLOPEN_FAILED" || code === "MODULE_NOT_FOUND"
+      || /welcome-render|cannot open shared object|failed to load native/i.test(message);
     return jsonError(unavailable ? "Обработка изображений недоступна на сервере." : "Не удалось обработать изображение. Загрузите другой файл.", unavailable ? 503 : 400);
   }
   const dir = welcomeUploadsDir(); await mkdir(dir, { recursive: true });
   const ext = normalized.format === "jpeg" ? "jpg" : "png";
   const filename = welcomeBackgroundFilename(guildId, ext), path = join(dir, filename), storedPath = `${WELCOME_UPLOAD_PREFIX}${filename}`;
-  return welcomeUploadLock(guildId, async () => {
+  return withSettingsLock(guildId, welcomeSection.key, async () => {
     try {
       await writeFileAtomic(path, normalized.data);
       const welcomeInput = { ...welcomeDefaults, imageEnabled: true };

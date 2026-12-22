@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
 import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
@@ -28,6 +28,7 @@ const sortRewards = (rewards: LevelRewardDto[]): LevelRewardDto[] => rewards.toS
 function RewardLevelInput({ level, onCommit }: { level: number; onCommit: (level: number) => boolean }) {
   const [text, setText] = useState(String(level));
   const [invalid, setInvalid] = useState(false);
+  const errorId = useId();
   useEffect(() => { setText(String(level)); setInvalid(false); }, [level]);
   const commit = () => {
     const next = Number(text);
@@ -38,13 +39,17 @@ function RewardLevelInput({ level, onCommit }: { level: number; onCommit: (level
     }
     setInvalid(false);
   };
-  return <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" aria-invalid={invalid || undefined} value={text}
-    onChange={event => setText(event.currentTarget.value)}
-    onBlur={commit}
-    onKeyDown={event => {
-      if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
-      else if (event.key === "Escape") { event.preventDefault(); setText(String(level)); setInvalid(false); event.currentTarget.blur(); }
-    }}/>;
+  return <>
+    <input type="number" min={1} max={MAX_LEVEL} aria-label="Уровень награды" aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? errorId : undefined} value={text}
+      onChange={event => setText(event.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={event => {
+        if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+        else if (event.key === "Escape") { event.preventDefault(); setText(String(level)); setInvalid(false); event.currentTarget.blur(); }
+      }}/>
+    {invalid && <span id={errorId} className="hint error-note" role="alert">Уровень уже занят или вне диапазона.</span>}
+  </>;
 }
 
 export function LevelsPanel() {
@@ -70,6 +75,7 @@ export function LevelsPanel() {
   const set = (change: Partial<LevelSettingsDto>) => onChange({ ...value, ...change });
   const needsChannel = value.notifyMode === "channel";
   const addLevel = nextRewardLevel(rewards);
+  const addRole = roles.find(role => !rewards.some(reward => reward.roleId === role.id)) ?? roles[0];
   const curve = curveLevels.map(level => {
     const total = xpForLevel(level, value.baseXp, value.growthPercent);
     const previous = xpForLevel(level - 1, value.baseXp, value.growthPercent);
@@ -185,7 +191,7 @@ export function LevelsPanel() {
         {rewards.length > 0 ? (
           <div className="reward-rows">
             {rewards.map(reward => (
-              <div className="reward-row" key={reward.roleId}>
+              <div className="reward-row" key={reward.level}>
                 <label>Уровень
                   <RewardLevelInput level={reward.level} onCommit={level => setRewardLevel(reward, level)}/>
                 </label>
@@ -204,7 +210,7 @@ export function LevelsPanel() {
         <div className="row-actions">
           {rewards.length < MAX_REWARDS && addLevel !== null && (
             <button type="button" className="btn secondary" disabled={!roles.length}
-              onClick={() => onRewardsChange([...rewards, { level: addLevel, roleId: roles[0]?.id ?? "" }])}>Добавить награду</button>
+              onClick={() => onRewardsChange([...rewards, { level: addLevel, roleId: addRole?.id ?? "" }])}>Добавить награду</button>
           )}
           {!roles.length && <p className="hint">Нет ролей, которые бот может выдавать: поднимите его роль выше нужных в Discord.</p>}
         </div>

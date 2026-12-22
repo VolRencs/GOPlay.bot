@@ -65,8 +65,10 @@ export function wipeGuildData(guildId: string) {
     stmt.cleanupMusic.run(guildId);
     forgetGuildMessages(guildId);
     stmt.cleanupMessageCache.run(guildId);
-    bumpSettingsVersion(guildId);
-    stmt.cleanupGuild.run(guildId);
+    if (stmt.guildName.get(guildId)) {
+      bumpSettingsVersion(guildId);
+      stmt.cleanupGuild.run(guildId);
+    }
   });
 }
 

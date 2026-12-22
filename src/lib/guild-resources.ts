@@ -1,5 +1,6 @@
 import { ttlCacheAsync } from "./cache.ts";
 import { assignableRoles, discordFetch } from "./discord-api.ts";
+import { jsonError } from "./json.ts";
 
 type GuildChannel = { id: string; name: string; type: number; position: number };
 type GuildRole = { id: string; name: string; managed: boolean; position: number };
@@ -163,7 +164,7 @@ export const guildResourceSnapshot = defaultValidator.snapshot;
 export const validateResources = defaultValidator.validate;
 
 export const resourceError = (result: Extract<ResourceValidation, { ok: false }>): Response =>
-  Response.json({ error: result.error }, { status: result.status });
+  jsonError(result.error, result.status);
 
 export function assignableGuildRoles(snapshot: GuildResourceSnapshot): GuildRole[] | null {
   if (!snapshot.botRoleIds) return null;

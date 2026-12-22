@@ -57,6 +57,7 @@ export const stmt = {
   cleanupDailyStats: write("DELETE FROM guild_daily_metrics WHERE day<?"),
   tempPresets: read<TempPresetRow>("SELECT * FROM temp_channel_presets WHERE guild_id=? ORDER BY id"),
   tempAll: read<TempChannelRow>("SELECT * FROM temp_channels"),
+  tempAllByGuild: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=?"),
   tempByOwner: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=? AND owner_id=?"),
   tempOwners: read<{ owner_id: string }>("SELECT owner_id FROM temp_channels WHERE guild_id=?"),
   tempByChannel: read<TempChannelRow>("SELECT * FROM temp_channels WHERE channel_id=?"),
@@ -183,6 +184,10 @@ export const stmt = {
 
 export function isForeignKeyError(error: unknown): boolean {
   return Error.isError(error) && /FOREIGN KEY/i.test(error.message);
+}
+
+export function isUniqueConstraintError(error: unknown): boolean {
+  return Error.isError(error) && /UNIQUE constraint failed/i.test(error.message);
 }
 
 export function aliveGuildIds(): Set<string> {

@@ -26,10 +26,11 @@ export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) 
   }
 
   if (wipe) {
-    const tempChannels = stmt.tempAll.all().filter(row => row.guild_id === guildId).map(row => row.channel_id);
-    for (const channelId of tempChannels) {
-      await discordFetch(`/channels/${channelId}`, { method: "DELETE" }).catch(error => logger.warn("[ADMIN] Не удалось удалить временный канал", guildId, channelId, error));
-    }
+    const tempChannels = stmt.tempAllByGuild.all(guildId).map(row => row.channel_id);
+    await Promise.allSettled(tempChannels.map(channelId =>
+      discordFetch(`/channels/${channelId}`, { method: "DELETE" })
+        .catch(error => logger.warn("[ADMIN] Не удалось удалить временный канал", guildId, channelId, error)),
+    ));
     wipeGuildData(guildId);
   }
   invalidateAdminCache();

@@ -22,6 +22,7 @@ const snapshotFor = createGuildSettingsCache<AutomodGet>(guildId => ({
   settings: getAutomodSettings(guildId),
   rules: getEnabledBotRules(guildId),
 }));
+export const invalidateAutomodSnapshot = snapshotFor.deleteGuild;
 
 function messageFeatures(message: Message<true>, rules: readonly Rule[]) {
   const kinds = new Set(rules.map(rule => rule.kind));
@@ -105,11 +106,9 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   if (!burst.size) burst.set(message.id, { id: message.id, channelId: message.channelId });
   const names = [...new Set(matches.map(match => ruleTitle(match.rule.kind, lang)))].join(", ");
   const reason = trFor(automodTr, lang)("reason", { rule: names });
-  const windowMs = primary.kind === "flood"
+  const windowMs = primary.kind === "flood" || primary.kind === "emoji"
     ? primary.config.windowSeconds * 1000
-    : primary.kind === "emoji"
-      ? primary.config.windowSeconds * 1000
-      : 10_000;
+    : 10_000;
   const { attempted: attemptPunishment, result } = await enforcePunishment(client, guild, primary, message.author.id, reason, settings, windowMs);
   const deleted = await deleteMessages(guild, [...burst.values()]);
   reportIncident({

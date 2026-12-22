@@ -1,6 +1,7 @@
 /* Overlays and controls: select, emoji picker, modal, toast. */
 .select {
   position: relative;
+  display: block;
   width: 100%;
   margin-top: var(--gap-label);
 }
@@ -72,9 +73,14 @@
   color: #ff7ae9;
 }
 
-.select-option:hover, .select-option:focus-visible {
+.select-option:hover {
   background: rgba(255, 255, 255, .06);
-  outline: 0;
+}
+
+.select-option:focus-visible {
+  background: rgba(255, 255, 255, .06);
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
 }
 
 .select-option.selected svg { visibility: visible; }

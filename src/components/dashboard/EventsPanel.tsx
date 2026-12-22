@@ -18,7 +18,13 @@ import { guildEndpoint } from "#contracts/dashboard.ts";
 type EventDraft = { channelId: string; scheduledAt: string; maxParticipants: number; registrationEnabled: boolean; waitlistEnabled: boolean; status: EventStatus; eventRoleId: string; reminders: string; recurrenceFreq: RecurrenceFrequency; recurrenceInterval: number; title: string; description: string; color: string; footer: string; timestamp: boolean; thumbnail: string; image: string; fields: EmbedField[]; joinLabel: string; joinEmoji: string; joinStyle: EventButtonStyle; joinEnabled: boolean; leaveLabel: string; leaveEmoji: string; leaveStyle: EventButtonStyle; leaveEnabled: boolean };
 type EventFormState = { editingId: string | null; draft: EventDraft };
 const [JOIN_DEFAULT, LEAVE_DEFAULT] = DEFAULT_EVENT_BUTTONS;
-const toLocalInput = (ts: number) => new Date(ts - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const parseReminderInput = (value: string) => value.split(",").map(part => Number(part.trim())).filter(part => Number.isInteger(part) && part > 0).slice(0, 10);
+const nonEmptyFields = (fields: EmbedField[]) => fields.filter(field => field.name.trim() && field.value.trim());
+const toLocalInput = (ts: number) => {
+  const date = new Date(ts);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const defaultEventDraft = (): EventDraft => ({ channelId: "", scheduledAt: toLocalInput(Date.now() + 3_600_000), maxParticipants: 0, registrationEnabled: true, waitlistEnabled: true, status: "scheduled", eventRoleId: "", reminders: "", recurrenceFreq: "none", recurrenceInterval: 7, title: "", description: "", color: DEFAULT_ACCENT, footer: "", timestamp: true, thumbnail: "", image: "", fields: [], joinLabel: JOIN_DEFAULT.label, joinEmoji: JOIN_DEFAULT.emoji, joinStyle: JOIN_DEFAULT.style, joinEnabled: JOIN_DEFAULT.enabled, leaveLabel: LEAVE_DEFAULT.label, leaveEmoji: LEAVE_DEFAULT.emoji, leaveStyle: LEAVE_DEFAULT.style, leaveEnabled: LEAVE_DEFAULT.enabled });
 const emptyEventForm = (): EventFormState => ({ editingId: null, draft: defaultEventDraft() });
 
@@ -71,6 +77,10 @@ export function EventsPanel() {
   configRef.current = config;
   const formDirty = config.dirty;
   const { busy, run } = usePanelAction({ onDone, onError });
+  const reloadEvents = () => {
+    if (offset === 0) reloadPage();
+    else setOffset(0);
+  };
   const image = useMediaField(draft.image);
   const thumbnail = useMediaField(draft.thumbnail);
   const dirty = formDirty || Boolean(image.file || thumbnail.file);
@@ -157,9 +167,9 @@ export function EventsPanel() {
     const payload = {
       id: editingId ?? undefined, channelId: draft.channelId, scheduledAt: scheduledMs, maxParticipants: draft.maxParticipants,
       registrationEnabled: draft.registrationEnabled, waitlistEnabled: draft.waitlistEnabled, status: statusOverride ?? draft.status, eventRoleId: draft.eventRoleId || null,
-      reminders: draft.reminders.split(",").map(s => Number(s.trim())).filter(v => Number.isInteger(v) && v > 0).slice(0, 10),
+      reminders: parseReminderInput(draft.reminders),
       recurrence: { freq: draft.recurrenceFreq, interval: draft.recurrenceInterval },
-      payload: { title: draft.title, description: draft.description, color: hexToColorNumber(draft.color), footer: { text: draft.footer }, thumbnail: { url: draft.thumbnail }, image: { url: draft.image }, fields: draft.fields.filter(f => f.name.trim() && f.value.trim()).map(f => ({ name: f.name, value: f.value, inline: f.inline })), timestamp: draft.timestamp },
+      payload: { title: draft.title, description: draft.description, color: hexToColorNumber(draft.color), footer: { text: draft.footer }, thumbnail: { url: draft.thumbnail }, image: { url: draft.image }, fields: nonEmptyFields(draft.fields).map(f => ({ name: f.name, value: f.value, inline: f.inline })), timestamp: draft.timestamp },
       buttons: [
         { key: "join", label: draft.joinLabel, emoji: draft.joinEmoji, style: draft.joinStyle, enabled: draft.joinEnabled, order: 1 },
         { key: "leave", label: draft.leaveLabel, emoji: draft.leaveEmoji, style: draft.leaveStyle, enabled: draft.leaveEnabled, order: 2 },
@@ -182,6 +192,8 @@ export function EventsPanel() {
           editingId: requestEditingId ?? data.id ?? null,
           draft: {
             ...requestDraft,
+            reminders: parseReminderInput(requestDraft.reminders).join(", "),
+            fields: nonEmptyFields(requestDraft.fields),
             ...(data.image !== undefined ? { image: data.image } : {}),
             ...(data.thumbnail !== undefined ? { thumbnail: data.thumbnail } : {}),
             status: statusOverride ?? requestDraft.status,
@@ -206,7 +218,7 @@ export function EventsPanel() {
         if (!contentChanged && !filesChanged) clearSessionDraft(draftKey);
         return message;
       },
-      reloadPage,
+      reloadEvents,
     );
     return ok === true;
   }
@@ -221,7 +233,7 @@ export function EventsPanel() {
         if (configRef.current.value.editingId === e.id) void reset(true);
         return { message: data.warning ?? "Событие удалено.", ...(data.warning ? { tone: "warn" as const } : {}) };
       },
-      reloadPage,
+      reloadEvents,
     );
   }
 
@@ -233,7 +245,7 @@ export function EventsPanel() {
         const message = data.promotedUserId ? `Участник удалён, ${userRef(data.promotedUserId)} переведён из очереди.` : "Участник удалён.";
         return { message: data.warning ? `${message} ${data.warning}` : message, ...(data.warning ? { tone: "warn" as const } : {}) };
       },
-      reloadPage,
+      reloadEvents,
     );
   }
 

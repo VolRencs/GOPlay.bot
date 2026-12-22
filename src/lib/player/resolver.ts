@@ -37,13 +37,14 @@ export function isAllowedStreamUrl(value: string): boolean {
 // SSRF guard: only allowlisted YouTube hosts reach the resolver.
 export const safeMediaTarget = (query: string): string | null => (isAllowedMediaUrl(query) ? query : null);
 
-/** Keep signed googlevideo URLs out of logs and error details. */
+/** Keep signed URLs and credentials out of logs and error details. */
 export function redactMediaUrl(value: string): string {
   return value.replace(/https?:\/\/[^\s"'<>]+/g, raw => {
     try {
       const url = new URL(raw);
       const host = url.hostname.toLowerCase();
-      if (host === "googlevideo.com" || host.endsWith(".googlevideo.com")) {
+      const sensitiveQuery = [...url.searchParams.keys()].some(key => /^(?:sig|signature|token|expires?|key|api_key|auth|password|secret|ip)$/i.test(key));
+      if (host === "googlevideo.com" || host.endsWith(".googlevideo.com") || url.username || url.password || sensitiveQuery) {
         return `${url.protocol}//${host}/[redacted]`;
       }
     } catch {  }

@@ -161,6 +161,7 @@ export function NumberField({ label, hint, value, min, max, onChange }: { label:
   useEffect(() => { setText(String(value)); }, [value]);
   const commit = () => {
     if (cancelRef.current) { cancelRef.current = false; setText(String(value)); return; }
+    if (!text.trim()) { setText(String(value)); return; }
     const parsed = Number(text);
     if (!Number.isFinite(parsed)) { setText(String(value)); return; }
     const next = Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, Math.round(parsed)));
@@ -272,6 +273,7 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
     else if (event.key === "Home") { event.preventDefault(); focusOption("first"); }
     else if (event.key === "End") { event.preventDefault(); focusOption("last"); }
     else if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
+    else if (event.key === "Tab") { event.preventDefault(); close(); triggerRef.current?.focus(); }
     else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const items = [...(listRef.current?.querySelectorAll<HTMLElement>(".select-option") ?? [])];
       const current = items.indexOf(document.activeElement as HTMLElement);
@@ -282,7 +284,7 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
   };
 
   return (
-    <div className="select" ref={rootRef}
+    <span className="select" ref={rootRef}
       onBlur={event => {
         const next = event.relatedTarget as Node | null;
         if (!next) return;
@@ -298,15 +300,19 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabel}
-        onMouseDown={e => { e.preventDefault(); e.stopPropagation(); open ? close() : openPopover(); }}
+        onClick={() => { if (open) { close(); triggerRef.current?.focus(); } else openPopover(); }}
         onKeyDown={e => {
           if ((e.key === "Enter" || e.key === " ") && !open) { e.preventDefault(); openPopover(); }
           else if (e.key === "ArrowDown") { e.preventDefault(); if (open) focusOption(1); else openPopover(); }
           else if (e.key === "ArrowUp") { e.preventDefault(); if (open) focusOption(-1); else openPopover(); }
           else if (open && e.key === "Escape") { e.preventDefault(); close(); }
+          else if (!open && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            const match = options.find(option => option.label.toLowerCase().startsWith(e.key.toLowerCase()));
+            if (match) { e.preventDefault(); onChange(match.value); }
+          }
         }}
       >
-        <span className={selected ? "" : "placeholder"}>{selected?.label ?? placeholder ?? ""}</span>
+        <span className={selected ? "" : "placeholder"}>{selected?.label ?? (value ? `${value} · удалённый элемент` : placeholder ?? "")}</span>
         <ChevronDown size={16} className="chevron"/>
       </button>
       {open && coords && createPortal(
@@ -330,6 +336,7 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
                   key={option.value || "∅"}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={option.value === value}
                   className={option.value === value ? "select-option selected" : "select-option"}
                   onClick={() => { onChange(option.value); close(); triggerRef.current?.focus(); }}
@@ -341,6 +348,6 @@ export function Select({ value, onChange, options, ariaLabel, placeholder, disab
         </div>,
         document.body,
       )}
-    </div>
+    </span>
   );
 }

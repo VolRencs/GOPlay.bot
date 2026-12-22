@@ -100,7 +100,7 @@
   z-index: 2;
 }
 
-.preview-hit:hover .r-handle, .preview-hit.grabbed .r-handle { opacity: 1; }
+.preview-hit:hover .r-handle, .preview-hit:focus-within .r-handle, .preview-hit.grabbed .r-handle { opacity: 1; }
 
 .drag-guide {
   position: absolute;

@@ -15,6 +15,10 @@ export const auth = betterAuth({
   secret,
   baseURL,
   account: { storeAccountCookie: false },
+  advanced: {
+    // Nginx overwrites X-Real-IP with the direct client address (deploy/nginx-ip-https.conf).
+    ipAddress: { ipAddressHeaders: ["x-real-ip"] },
+  },
   plugins: [nextCookies()],
   socialProviders: {
     discord: {

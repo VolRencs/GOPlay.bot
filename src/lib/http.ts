@@ -1,7 +1,7 @@
 export const MAX_JSON_BYTES = 1024 * 1024;
 export const MAX_FORM_BYTES = 32 * 1024 * 1024;
 
-export type ParsedContentLength =
+type ParsedContentLength =
   | { state: "missing" }
   | { state: "invalid" }
   | { state: "valid"; value: number };

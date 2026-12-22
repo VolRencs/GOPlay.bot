@@ -61,7 +61,7 @@ const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_er
 const rulePending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord' AND kind=?");
 const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord'");
 const pendingGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='pending'");
-const retryGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='error' AND (sync_error IS NULL OR sync_error NOT LIKE ?)");
+const retryGuilds = read<{ guild_id: string; sync_error: string | null }>("SELECT DISTINCT guild_id,sync_error FROM automod_rules WHERE engine='discord' AND sync_state='error'");
 const eventInsert = write("INSERT INTO automod_events(guild_id,engine,rule_kind,user_id,action,created_at) VALUES(?,?,?,?,?,?)");
 const eventsRecentCount = read<{ count: number }>("SELECT COUNT(*) AS count FROM automod_events WHERE guild_id=? AND user_id=? AND created_at>? AND action IN ('warn','timeout','kick','ban')");
 const punishmentRecent = read<{ id: number }>("SELECT id FROM moderation_actions WHERE guild_id=? AND user_id=? AND type=? AND created_at>? ORDER BY id DESC LIMIT 1");
@@ -170,7 +170,10 @@ export function pendingNativeGuildIds(): string[] {
 }
 
 export function retryNativeGuildIds(): string[] {
-  return retryGuilds.all(`${MENTION_SPAM_ERROR_PREFIX}%`).map(row => row.guild_id);
+  const permanent = [MENTION_SPAM_ERROR_PREFIX, "В Discord уже есть правило", "В Discord уже 6 правил", "Нет прав Manage Server"];
+  return [...new Set(retryGuilds.all()
+    .filter(row => !row.sync_error || !permanent.some(prefix => row.sync_error!.startsWith(prefix)))
+    .map(row => row.guild_id))];
 }
 
 export function recordAutomodEvent(input: AutomodEvent & { guildId: string }): void {

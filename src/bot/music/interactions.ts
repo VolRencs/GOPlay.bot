@@ -7,8 +7,7 @@ import {
   shuffleQueue, skipCurrent, stopAndLeave, togglePause, type Track,
 } from "../../lib/player/index.ts";
 import { runtime } from "../runtime/registry.ts";
-import { musicTFor } from "./shared.ts";
-import { NO_MENTIONS, isAdminInteraction } from "./shared.ts";
+import { NO_MENTIONS, isAdminInteraction, musicTFor } from "./shared.ts";
 import { queueView, pageWindow, trackLabel } from "./panel.ts";
 import { deletePanelMessage, forgetPanel, panels } from "./panel-manager.ts";
 

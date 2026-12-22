@@ -23,7 +23,6 @@ const VOICE_INTERVAL = 60_000;
 const COOLDOWN_RETENTION_MS = 3_600_000;
 const BAR_SIZE = 12;
 
-const settingsFor = levelSettingsFor;
 const pending = new Map<string, PendingXp>();
 const cleanupGate = createCleanupGate(new Set(["levels"]));
 const messageCooldowns = new Map<string, number>();
@@ -57,7 +56,7 @@ export function flushLevels(): LevelUp[] {
           cleaned.add(guildId);
           continue;
         }
-        const settings = settingsFor(guildId);
+        const settings = levelSettingsFor(guildId);
         const rows = new Map(
           stmt.levelRowsFor.all(guildId, JSON.stringify(guildEntries.map(entry => entry.userId)))
             .map(row => [row.user_id, row]),
@@ -95,7 +94,7 @@ function missingGuilds(entries: PendingXp[]): Set<string> | null {
 
 function handleMessage(message: Message): void {
   if (!message.guild || message.author.bot || message.system) return;
-  const settings = settingsFor(message.guild.id);
+  const settings = levelSettingsFor(message.guild.id);
   if (!settings.enabled || settings.xp_per_message <= 0) return;
   if (settings.ignored_channel_ids.includes(message.channelId)) return;
   if (settings.ignored_role_ids.length && message.member?.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) return;
@@ -139,7 +138,7 @@ function tickVoice(client: Client): void {
       humansByChannel.set(channelKey, humans);
     }
     if (humans < 2) continue;
-    const settings = settingsFor(guild.id);
+    const settings = levelSettingsFor(guild.id);
     if (!settings.enabled || settings.xp_per_voice_minute <= 0) continue;
     if (settings.ignored_channel_ids.includes(channel.id)) continue;
     if (settings.ignored_role_ids.length && member.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) continue;
@@ -188,7 +187,7 @@ export async function applyLevelUps(client: Client, levelUps: LevelUp[]): Promis
   for (const up of levelUps) {
     const guild = client.guilds.cache.get(up.guildId);
     if (!guild) continue;
-    const settings = settingsFor(guild.id);
+    const settings = levelSettingsFor(guild.id);
     const rewards = rewardsByGuild.getOrInsertComputed(guild.id, () => levelRewardsFor(guild.id));
     if (rewards.length) {
       const task = rewardLocks(`${guild.id}:${up.userId}`, () => applyRewards(guild, up.userId, up.level, rewards))
@@ -253,7 +252,7 @@ export async function handleLevelCommand(i: Interaction): Promise<boolean> {
       return true;
     }
     const guild = i.guild;
-    const settings = settingsFor(guild.id);
+    const settings = levelSettingsFor(guild.id);
     if (!settings.enabled) {
       await reply(t("disabled"));
       return true;

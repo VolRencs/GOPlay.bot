@@ -178,6 +178,7 @@ export function WelcomePreview({ message, config: committed, background, enabled
     const delta = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -4 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 4 : 0;
     if (!delta) return;
     event.preventDefault();
+    event.stopPropagation();
     const ratio = live.avatarWidth / live.avatarHeight;
     const nextSize = clampAvatarSize(live.avatarWidth + delta, ratio);
     const patch = { avatarWidth: nextSize.width, avatarHeight: nextSize.height };
@@ -226,7 +227,7 @@ export function WelcomePreview({ message, config: committed, background, enabled
           {snap.y && <i className="drag-guide guide-h"/>}
           <div
             className={`preview-hit hit-avatar${gesture?.kind === "move" && gesture.target === "avatar" ? " grabbed" : ""}${gesture?.kind === "resize" ? " grabbed" : ""}`}
-            role="button" tabIndex={0} aria-label="Переместить аватар (стрелки, Shift — быстрее)"
+            role="group" tabIndex={0} aria-label="Аватар: стрелки — переместить, Shift — быстрее"
             onKeyDown={event => arrowNudge(event, "avatar")}
             onPointerDown={e => startMove(e, "avatar")}
             style={{
@@ -238,7 +239,8 @@ export function WelcomePreview({ message, config: committed, background, enabled
           >
             {(["ne","nw","se","sw"] as ResizeDir[]).map(dir => (
               <span key={dir} className="r-handle" data-dir={dir} style={handleStyle(dir)} role="slider" tabIndex={0}
-                aria-label={`Изменить размер аватара (${dir})`} aria-valuenow={live.avatarWidth}
+                aria-label={`Размер аватара: ${({ ne: "северо-восток", nw: "северо-запад", se: "юго-восток", sw: "юго-запад" } as const)[dir]}`}
+                aria-valuemin={48} aria-valuemax={420} aria-valuenow={live.avatarWidth} aria-valuetext={`${live.avatarWidth}px`}
                 onKeyDown={resizeKey} onPointerDown={e => startResize(e)}/>
             ))}
           </div>

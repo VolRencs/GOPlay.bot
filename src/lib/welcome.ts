@@ -27,8 +27,15 @@ type WelcomeLayout = {
 };
 
 export const WELCOME_DESIGN = { width: 900, height: 480 } as const;
-export const AVATAR_SIZE_MIN = 48;
-export const AVATAR_SIZE_MAX = 420;
+export const WELCOME_IMAGE_LIMITS = {
+  titleMax: 120,
+  subtitleMax: 180,
+  titleSize: { min: 12, max: 96 },
+  subtitleSize: { min: 10, max: 72 },
+} as const;
+export const WELCOME_BACKGROUND_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+const AVATAR_SIZE_MIN = 48;
+const AVATAR_SIZE_MAX = 420;
 
 export function avatarSizeBounds(ratio: number): { min: number; max: number } {
   return {
@@ -66,14 +73,14 @@ export function parseImageConfig(value: unknown): WelcomeImageConfig {
     avatarHeight: number(raw.avatarHeight, defaultImageConfig.avatarHeight, AVATAR_SIZE_MIN, AVATAR_SIZE_MAX),
     avatarX: number(raw.avatarX, defaultImageConfig.avatarX, 0, WELCOME_DESIGN.width),
     avatarY: number(raw.avatarY, defaultImageConfig.avatarY, 0, WELCOME_DESIGN.height),
-    title: typeof raw.title === "string" ? raw.title.slice(0, 120) : defaultImageConfig.title,
-    subtitle: typeof raw.subtitle === "string" ? raw.subtitle.slice(0, 180) : defaultImageConfig.subtitle,
+    title: typeof raw.title === "string" ? raw.title.slice(0, WELCOME_IMAGE_LIMITS.titleMax) : defaultImageConfig.title,
+    subtitle: typeof raw.subtitle === "string" ? raw.subtitle.slice(0, WELCOME_IMAGE_LIMITS.subtitleMax) : defaultImageConfig.subtitle,
     titleX: number(raw.titleX, defaultImageConfig.titleX, 0, WELCOME_DESIGN.width),
     titleY: number(raw.titleY, defaultImageConfig.titleY, 0, WELCOME_DESIGN.height),
     subtitleX: number(raw.subtitleX, defaultImageConfig.subtitleX, 0, WELCOME_DESIGN.width),
     subtitleY: number(raw.subtitleY, defaultImageConfig.subtitleY, 0, WELCOME_DESIGN.height),
-    titleSize: number(raw.titleSize, defaultImageConfig.titleSize, 12, 96),
-    subtitleSize: number(raw.subtitleSize, defaultImageConfig.subtitleSize, 10, 72),
+    titleSize: number(raw.titleSize, defaultImageConfig.titleSize, WELCOME_IMAGE_LIMITS.titleSize.min, WELCOME_IMAGE_LIMITS.titleSize.max),
+    subtitleSize: number(raw.subtitleSize, defaultImageConfig.subtitleSize, WELCOME_IMAGE_LIMITS.subtitleSize.min, WELCOME_IMAGE_LIMITS.subtitleSize.max),
     titleColor: color(raw.titleColor, defaultImageConfig.titleColor),
     subtitleColor: color(raw.subtitleColor, defaultImageConfig.subtitleColor),
   };

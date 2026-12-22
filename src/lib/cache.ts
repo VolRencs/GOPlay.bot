@@ -17,27 +17,44 @@ export function createLimiter(limit: number) {
   };
 }
 
-/** Serializes async work per key. A timeout stops waiting for a stuck predecessor. */
+/** Serializes async work per key. A timeout stops waiting without releasing the active owner. */
 export function createKeyedLock(timeoutMs?: number) {
-  const locks = new Map<string, Promise<void>>();
+  type Waiter = { resolve: () => void; reject: (error: Error) => void; timer?: NodeJS.Timeout };
+  type State = { locked: boolean; queue: Waiter[] };
+  const states = new Map<string, State>();
   return async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const previous = locks.get(key) ?? Promise.resolve();
-    const { promise, resolve } = Promise.withResolvers<void>();
-    locks.set(key, promise);
-    let timer: NodeJS.Timeout | undefined;
+    let state = states.get(key);
+    if (!state) {
+      state = { locked: false, queue: [] };
+      states.set(key, state);
+    }
+    const current = state;
+    if (current.locked) {
+      await new Promise<void>((resolve, reject) => {
+        const waiter: Waiter = { resolve, reject };
+        if (timeoutMs !== undefined) {
+          waiter.timer = setTimeout(() => {
+            const index = current.queue.indexOf(waiter);
+            if (index >= 0) current.queue.splice(index, 1);
+            reject(new Error(`Keyed lock timeout: ${key}`));
+          }, timeoutMs).unref();
+        }
+        current.queue.push(waiter);
+      });
+    } else {
+      current.locked = true;
+    }
     try {
-      if (timeoutMs === undefined) await previous;
-      else {
-        const timeout = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Keyed lock timeout: ${key}`)), timeoutMs).unref();
-        });
-        await Promise.race([previous, timeout]);
-      }
       return await fn();
     } finally {
-      if (timer) clearTimeout(timer);
-      resolve();
-      if (locks.get(key) === promise) locks.delete(key);
+      const next = current.queue.shift();
+      if (next) {
+        if (next.timer) clearTimeout(next.timer);
+        next.resolve();
+      } else {
+        current.locked = false;
+        states.delete(key);
+      }
     }
   };
 }

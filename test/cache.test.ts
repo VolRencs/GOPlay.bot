@@ -48,6 +48,18 @@ test("createKeyedLock по таймауту отклоняет ожидание,
   assert.equal(await withLock("k", async () => "third"), "third");
 });
 
+test("createKeyedLock не снимает блокировку владельца после таймаута ожидающего", async () => {
+  const withLock = createKeyedLock(25);
+  const release = Promise.withResolvers<void>();
+  let ownerFinished = false;
+  const first = withLock("k", async () => { await release.promise; ownerFinished = true; return "first"; });
+  await assert.rejects(() => withLock("k", async () => "second"), /timeout/i);
+  const third = withLock("k", async () => { assert.equal(ownerFinished, true); return "third"; });
+  release.resolve();
+  assert.equal(await first, "first");
+  assert.equal(await third, "third");
+});
+
 test("createKeyedLock сериализует только одинаковые ключи", async () => {
   const withLock = createKeyedLock();
   const events: string[] = [];

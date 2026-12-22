@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server.js";
 import { guildRoute, requireBotToken } from "#lib/guild-access.ts";
-import { DiscordRateLimitError, discordFetch } from "#lib/discord-api.ts";
+import { DiscordRateLimitError, deleteDiscordMessage, discordFetch } from "#lib/discord-api.ts";
 import { isSnowflake } from "#lib/ids.ts";
 import { readFormDataJson } from "#lib/http.ts";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,7 +16,6 @@ import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
 import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { bumpSettingsVersion } from "#lib/settings-version.ts";
 
 type RequestData = { id?: number; saveOnly?: boolean; updateMessage?: boolean; name: string; channelId?: string; mode?: "embed" | "text"; payload: EmbedContent };
@@ -105,6 +104,9 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const { form, data } = parsedBody;
   if(!data||typeof data!=="object")return jsonError("Некорректные данные сообщения.");
   if(!data.payload||typeof data.payload!=="object"||Array.isArray(data.payload))return jsonError("Некорректные данные сообщения.");
+  if(data.saveOnly!==undefined&&typeof data.saveOnly!=="boolean")return jsonError("Некорректный режим сохранения.");
+  if(data.updateMessage!==undefined&&typeof data.updateMessage!=="boolean")return jsonError("Некорректный режим публикации.");
+  if(data.mode!==undefined&&data.mode!=="embed"&&data.mode!=="text")return jsonError("Некорректный режим сообщения.");
   if(data.id!==undefined&&(!Number.isInteger(data.id)||data.id<1))return jsonError("Некорректный идентификатор шаблона.");
   if(typeof data.name!=="string"||!data.name.trim()||(!data.saveOnly&&!data.updateMessage&&!data.channelId)) return jsonError(data.saveOnly?"Укажите название шаблона":"Укажите название и канал");
   if(data.channelId&&!isSnowflake(data.channelId))return jsonError("Некорректный канал.");

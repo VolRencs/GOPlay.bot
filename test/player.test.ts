@@ -129,6 +129,7 @@ test("redactMediaUrl: подписанные googlevideo-ссылки не по�
   const signed = "https://rr1---sn-x.googlevideo.com/videoplayback?expire=1&sig=secret";
   assert.equal(redactMediaUrl(`ffmpeg ${signed} failed`), "ffmpeg https://rr1---sn-x.googlevideo.com/[redacted] failed");
   assert.equal(redactMediaUrl("https://www.youtube.com/watch?v=abc"), "https://www.youtube.com/watch?v=abc");
+  assert.equal(redactMediaUrl("https://user:pass@proxy.example/video?token=secret"), "https://proxy.example/[redacted]");
   assert.equal(redactMediaUrl("no urls here"), "no urls here");
 });
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server.js";
-import { botTokenError, guildRoute } from "#lib/guild-access.ts";
+import { guildRoute, requireBotToken } from "#lib/guild-access.ts";
 import { discordFetch } from "#lib/discord-api.ts";
 import { jsonError } from "#lib/json.ts";
 import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
@@ -32,7 +32,8 @@ async function loadResources(guildId: string): Promise<ResourcesGet> {
 }
 
 export const GET = guildRoute(async (_, { guildId }) => {
-  if (!process.env.DISCORD_TOKEN) return botTokenError();
+  const noToken = requireBotToken();
+  if (noToken) return noToken;
   try { return NextResponse.json(await resourceCache.get(guildId)); }
   catch { return jsonError("Не удалось получить данные сервера. Убедитесь, что бот всё ещё на сервере.", 502); }
 });

@@ -4,7 +4,7 @@ import { Suspense, use, useEffect, useRef, useState, useTransition } from "react
 import { Bot } from "lucide-react";
 import { Brand } from "#components/brand.tsx";
 import { PageHeader } from "#components/page-header.tsx";
-import { ConfirmHost, SectionError, SettingsSkeleton } from "#components/dashboard/ui.tsx";
+import { ConfirmHost, SectionError, SettingsSkeleton, confirmAction } from "#components/dashboard/ui.tsx";
 import { DashboardProvider, useDashboard } from "#components/dashboard/DashboardContext.tsx";
 import { TAB_DEFS, TAB_GROUPS, isTabKey, type TabKey } from "#components/dashboard/tabs.tsx";
 import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
@@ -80,8 +80,9 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
     try { await saveAll(); } finally { setSavingAll(false); }
   }
 
-  function discardFromBar() {
+  async function discardFromBar() {
     if (savingAll) return;
+    if (!(await confirmAction("Сбросить все несохранённые изменения?", "Сбросить", "danger"))) return;
     discardAll();
   }
 
@@ -99,14 +100,15 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
         nudgeBar();
       }
     };
+    const guardUrl = window.location.href;
     const baseState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
-    window.history.pushState({ ...baseState, goplayGuard: true }, "", window.location.href);
+    window.history.pushState({ ...baseState, goplayGuard: true }, "", guardUrl);
     const onPop = () => {
       if (window.confirm("Есть несохранённые изменения. Покинуть страницу?")) {
         leavingRef.current = true;
         window.removeEventListener("popstate", onPop);
-        window.history.back();
       } else {
+        window.history.pushState({ ...baseState, goplayGuard: true }, "", guardUrl);
         nudgeBar();
       }
     };
@@ -169,7 +171,7 @@ function DashboardShell({ initialTab }: { initialTab: TabKey }) {
       <span className="warn-dot" aria-hidden="true"/>
       <span>Есть несохранённые изменения</span>
       <button type="button" className="btn success" disabled={savingAll} onClick={() => void saveAllFromBar()}>{savingAll ? "Сохраняем…" : "Сохранить"}</button>
-      <button type="button" className="btn secondary" disabled={savingAll} onClick={discardFromBar}>Сбросить</button>
+      <button type="button" className="btn secondary" disabled={savingAll} onClick={() => void discardFromBar()}>Сбросить</button>
     </div>}
     <ConfirmHost/>
   </main>;

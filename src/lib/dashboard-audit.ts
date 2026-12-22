@@ -69,8 +69,8 @@ export function describeChanges(before: Record<string, unknown>, after: Record<s
 
 export function recordDashboardDiff(
   guildId: string, actor: AuditActor, section: string, prefix: string,
-  before: Record<string, unknown>, after: Record<string, unknown>, opaque?: Record<string, string>,
+  before: Record<string, unknown>, after: Record<string, unknown>, opaque?: Record<string, string>, strict = false,
 ): void {
   const changes = describeChanges(before, after, opaque);
-  if (changes) recordDashboardChange(guildId, actor, section, `${prefix}${changes}`);
+  if (changes) recordDashboardChange(guildId, actor, section, `${prefix}${changes}`, strict);
 }

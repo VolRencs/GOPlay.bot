@@ -233,11 +233,6 @@
   padding: 0;
 }
 
-.audit-list > p, .appeal-list > p {
-  margin: 0;
-  padding: 1rem 1.35rem;
-}
-
 .audit-list > .btn, .appeal-list > .btn {
   justify-self: start;
   margin: 1rem;

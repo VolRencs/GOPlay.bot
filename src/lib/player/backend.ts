@@ -78,11 +78,11 @@ export const probeMusicBackend = memoProbe(async () => {
     }
     lastProbeError = "";
     return true;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  } catch {
+    const message = "не удалось загрузить нативный модуль";
     if (message !== lastProbeError) {
       lastProbeError = message;
-      logger.warn("[MUSIC] ytrust недоступен", message.slice(0, 300));
+      logger.warn("[MUSIC] ytrust недоступен");
     }
     return false;
   }

@@ -31,6 +31,15 @@ export async function handleStopCommand(i: Interaction): Promise<boolean> {
   if (!i.isChatInputCommand() || i.commandName !== "stop") return false;
   const t = musicTFor(i.guildId ?? "");
   if (!i.inGuild() || !i.guildId) { await i.reply({ content: t("notInVoice"), flags: MessageFlags.Ephemeral }).catch(() => null); return true; }
+  const settings = musicSettingsFor(i.guildId);
+  if (settings.command_channel_id && i.channelId !== settings.command_channel_id) {
+    await i.reply({ content: t("wrongChannel", { channel: settings.command_channel_id }), flags: MessageFlags.Ephemeral }).catch(() => null);
+    return true;
+  }
+  if (settings.allowed_role_ids.length > 0 && !isAdminInteraction(i) && (!i.member || !memberHasAllowedRole(i.member, settings.allowed_role_ids))) {
+    await i.reply({ content: t("noRoles"), flags: MessageFlags.Ephemeral }).catch(() => null);
+    return true;
+  }
   if (!playbackStateOf(i.guildId) && !getSessionTextChannelId(i.guildId)) { await i.reply({ content: t("playerGone"), flags: MessageFlags.Ephemeral }).catch(() => null); return true; }
   const ref = panels.get(i.guildId);
   forgetPanel(i.guildId);

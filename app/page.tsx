@@ -37,6 +37,7 @@ export default async function Home() {
           sizes="(max-width: 900px) 100vw, 460px"
           alt="Маскот GOPlay — аниме-котёнок в наушниках"
           preload
+          fetchPriority="high"
         />
       </div>
     </section>

@@ -34,7 +34,7 @@ function RoleOptionRow({ option, index, roles, emojis, style, onChange, onRemove
       {style !== "reaction" && (
         <label>
           Подпись
-          <input value={option.label} onChange={e => onChange({ label: e.target.value })} placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"}/>
+          <input value={option.label} maxLength={80} onChange={e => onChange({ label: e.target.value })} placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"}/>
         </label>
       )}
       <EmojiField value={option.emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis}/>
@@ -214,7 +214,7 @@ export function RoleSettings() {
                 ariaLabel="Режим выдачи"
                 options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}/></label>
               <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={notify => set({ notify })}/>
-              {notify && <label>Текст уведомления<input value={template} onChange={e => set({ template: e.target.value })}/></label>}
+              {notify && <label>Текст уведомления<input value={template} maxLength={500} onChange={e => set({ template: e.target.value })}/></label>}
           </WorkbenchEditorBody>
         </article>
       </Workbench>

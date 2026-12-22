@@ -1,4 +1,9 @@
 /* Forms and editors: choices, fields, media, colors, roles, embeds. */
+input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] {
+  border-color: var(--tone-err-text);
+  box-shadow: 0 0 0 3px var(--tone-err-bg);
+}
+
 .choice-list {
   display: grid;
   gap: var(--space-1);

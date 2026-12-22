@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appeals.ts";
+import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appeals.ts";
 import { SETTINGS_ENDPOINTS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
 import { toDto as toEmbed, sendingToDto } from "../src/contracts/embeds.ts";
 import { parseLoggingInput } from "../src/contracts/logging.ts";
@@ -104,6 +104,9 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseWelcomeInput({ ...welcomeDefaults, message: 1 }).ok, false);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345"], config: {} }] }).ok, true);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "", triggerChannelIds: [], config: {} }] }).ok, false);
+  assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345", "bad"], config: {} }] }).ok, false, "невалидный канал-триггер отклоняется");
   assert.equal(parseAppealReviewInput({ action: "approved", comment: " ok " }).ok, true);
   assert.equal(parseAppealReviewInput({ action: "deleted" }).ok, false);
+  assert.equal(parseAppealListQuery(new URL("https://example.test/api?status=unknown"), "g1").ok, false);
+  assert.equal(parseAppealListQuery(new URL("https://example.test/api?status=approved"), "g1").ok, true);
 });

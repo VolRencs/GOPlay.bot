@@ -36,11 +36,25 @@ export function parseEventEmbed(raw: string | null | undefined): EventEmbed {
 export function parseEventButtons(raw: string | null | undefined): EventButton[] {
   const parsed = safeJson<unknown>(raw, []);
   if (!Array.isArray(parsed)) return [];
-  return parsed.filter((b): b is EventButton => {
-    if (!b || typeof b !== "object") return false;
-    const key = (b as EventButton).key;
-    return key === "join" || key === "leave";
-  });
+  const result: EventButton[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") continue;
+    const value = entry as Record<string, unknown>;
+    if (value.key !== "join" && value.key !== "leave") continue;
+    const key = value.key;
+    const fallback = DEFAULT_EVENT_BUTTONS.find(button => button.key === key) ?? DEFAULT_EVENT_BUTTONS[0];
+    const style = eventButtonStyles.find(candidate => candidate === value.style) ?? fallback.style;
+    const order = typeof value.order === "number" && Number.isInteger(value.order) ? Math.max(1, Math.min(2, value.order)) : fallback.order;
+    result.push({
+      key,
+      label: typeof value.label === "string" ? value.label.slice(0, 80) : fallback.label,
+      emoji: typeof value.emoji === "string" ? value.emoji.slice(0, 64) : "",
+      style,
+      enabled: value.enabled !== false,
+      order,
+    });
+  }
+  return result;
 }
 export function sanitizeReminders(value: unknown): number[] {
   return Array.isArray(value) ? [...new Set(value.filter((v): v is number => Number.isInteger(v) && v > 0 && v <= MAX_REMINDER_MINUTES))].slice(0, 10) : [];

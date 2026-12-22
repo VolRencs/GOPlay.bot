@@ -18,7 +18,7 @@ export function MusicSettingsCard() {
   const { value, setValue, saved, loadError, reload } = useSettingsTab<MusicDto, MusicDto>({
     initial: musicDefaults,
     fromGet: normalize,
-    toBody: normalize,
+    toBody: value => value,
     afterSave: normalize,
     loadError: "Не удалось загрузить настройки музыки.",
     saveError: "Не удалось сохранить настройки музыки.",

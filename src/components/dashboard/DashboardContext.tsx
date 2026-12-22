@@ -101,12 +101,12 @@ export function DashboardProvider({ guildId, children }: { guildId: string; chil
     guildId, resources, resourcesError, reloadResources, notify, fail, isDirty, saveAll, discardAll, registerChanges,
   }), [guildId, resources, resourcesError, reloadResources, notify, fail, isDirty, saveAll, discardAll, registerChanges]);
 
-  return <DashboardContext.Provider value={value}>
+  return <DashboardContext value={value}>
     {children}
     <div className="toast-stack" role="region" aria-label="Уведомления">
       {toasts.map(toast => <div key={toast.id} className={`toast toast-${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"}><span className="toast-dot" aria-hidden="true"/><span className="toast-text">{toast.text}</span><button type="button" className="toast-close" aria-label="Закрыть уведомление" onClick={() => dismissToast(toast.id)}><X size={14}/></button></div>)}
     </div>
-  </DashboardContext.Provider>;
+  </DashboardContext>;
 }
 
 export function useDashboard(): DashboardContextValue {

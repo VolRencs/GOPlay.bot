@@ -1,11 +1,8 @@
 import NextLink from "next/link.js";
 import NextImage from "next/image.js";
-import type { ComponentProps, ComponentType } from "react";
 
-// Next 16 + TS 7 resolve the default Link import as a namespace; keep the runtime
-// component with an anchor-compatible type until the upstream typings are fixed.
-export const AppLink = NextLink as unknown as ComponentType<ComponentProps<"a">>;
-export const AppImage = NextImage as unknown as ComponentType<ComponentProps<"img"> & { preload?: boolean; sizes?: string }>;
+export const AppLink = NextLink;
+export const AppImage = NextImage;
 
 export function Brand({ href = "/" }: { href?: string }) {
   return <AppLink className="brand" href={href}>

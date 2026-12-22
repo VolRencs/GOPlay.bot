@@ -17,7 +17,8 @@ export function parseAppealReviewInput(body: { action?: unknown; comment?: unkno
 
 export function parseAppealListQuery(url: URL, guildId: string): ParseResult<AppealListQuery> {
   const rawStatus = url.searchParams.get("status") ?? "all";
-  const status: AppealStatus | "all" = appealStatuses.find(value => value === rawStatus) ?? "all";
+  if (rawStatus !== "all" && !appealStatuses.some(value => value === rawStatus)) return { ok: false, error: "Некорректный статус апелляции." };
+  const status: AppealStatus | "all" = rawStatus === "all" ? "all" : appealStatuses.find(value => value === rawStatus)!;
   const userId = url.searchParams.get("userId")?.trim() || undefined;
   const moderatorId = url.searchParams.get("moderatorId")?.trim() || undefined;
   if ((userId !== undefined && !isSnowflake(userId)) || (moderatorId !== undefined && !isSnowflake(moderatorId)))

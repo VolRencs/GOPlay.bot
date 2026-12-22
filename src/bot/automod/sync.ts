@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { Events, PermissionFlagsBits, type AutoModerationActionExecution, type AutoModerationRule, type AutoModerationRuleCreateOptions, type AutoModerationRuleEditOptions, type AutoModerationRuleEventType, type AutoModerationRuleTriggerType, type AutoModerationActionType, type AutoModerationTriggerMetadataOptions, type Client, type Guild } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
@@ -101,7 +101,6 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
     return;
   }
   const rules = getNativeRules(guild.id);
-  if (!rules.length) return;
   const me = guild.members.me;
   if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
     for (const rule of rules) markNativeSyncError(guild.id, rule.kind, "Нет прав Manage Server для управления AutoMod", rule.updatedAt);
@@ -202,7 +201,7 @@ async function retryFailed(client: Client): Promise<void> {
 }
 
 function eventKey(event: AutoModerationActionExecution): string {
-  const fingerprint = event.messageId ?? createHash("sha1").update(event.content ?? "").digest("hex");
+  const fingerprint = event.messageId ?? hash("sha1", event.content ?? "", "hex");
   return `${event.guild.id}:${event.ruleId}:${event.userId}:${fingerprint}`;
 }
 
@@ -277,6 +276,13 @@ export function registerAutomodNative(client: Client): void {
   on(client, Events.ClientReady, "AUTOMOD:SYNC_READY", () => syncAll(client));
   runtime.timer("automod:sync", 5_000, "AUTOMOD:SYNC", () => syncPending(client));
   runtime.timer("automod:retry", 60_000, "AUTOMOD:RETRY", () => retryFailed(client));
+}
+
+export async function flushPendingNativeEvents(): Promise<void> {
+  const entries = [...pending.values()];
+  pending.clear();
+  for (const entry of entries) clearTimeout(entry.timer);
+  await Promise.allSettled(entries.map(entry => flushNative(entry)));
 }
 
 export function stopPendingNativeEvents(): void {

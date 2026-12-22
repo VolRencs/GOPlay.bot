@@ -6,7 +6,7 @@ import { applyLevelUps, flushLevels, flushRewards, stopLevels } from "./levels/i
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { flushLogs } from "./logging/index.ts";
 import { stopEvents } from "./events/index.ts";
-import { stopPendingNativeEvents } from "./automod/sync.ts";
+import { flushPendingNativeEvents, stopPendingNativeEvents } from "./automod/sync.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
 import { runtime } from "./runtime/registry.ts";
@@ -36,14 +36,15 @@ async function runShutdown(client: Client, exitCode: number): Promise<void> {
   await stopHeartbeat();
   stopMetrics();
   stopLevels();
-  stopEvents();
+  try { await stopEvents(); } catch (error) { logger.warn("[EVENTS] Не удалось завершить обновления событий", error); }
+  try { await flushPendingNativeEvents(); } catch (error) { logger.warn("[AUTOMOD] Не удалось обработать отложенные события", error); }
   stopPendingNativeEvents();
   stopMusic();
   stopTempChannels();
   stopMessageCache();
   let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");
-  try { await flushLogs(2_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
+  try { await flushLogs(5_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
   levelUps = levelUps.concat(flushBuffers("после отправки логов"));
   if (levelUps.length) {
     try { await applyLevelUps(client, levelUps); } catch (error) { logger.warn("[LEVELS] Не удалось обработать повышения при остановке", error); }

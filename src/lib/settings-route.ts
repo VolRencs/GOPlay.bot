@@ -3,9 +3,8 @@ import { createKeyedLock } from "./cache.ts";
 import { withTransaction } from "../db/database.ts";
 import { guildRoute } from "./guild-access.ts";
 import { readJson } from "./http.ts";
-import { jsonError } from "./json.ts";
+import { jsonError, stableJson, type ParseResult } from "./json.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
-import { stableJson, type ParseResult } from "./json.ts";
 import { bumpSettingsVersion } from "./settings-version.ts";
 
 type Loaded<T> = { state: T; exists: boolean };
@@ -34,10 +33,14 @@ export function settingsGetRoute<T>(config: SettingsGetConfig<T>) {
 }
 
 const settingsLocks = createKeyedLock();
+export function withSettingsLock<T>(guildId: string, section: string, fn: () => Promise<T> | T): Promise<T> {
+  return settingsLocks(`${guildId}:${section}`, async () => fn());
+}
+
 export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
   return guildRoute(async (request, { guildId, user }) => {
     const body = await readJson<unknown>(request);
-    return settingsLocks(`${guildId}:${config.section}`, async () => {
+    return withSettingsLock(guildId, config.section, async () => {
       const current = config.load(guildId);
       const parsed = config.parse(body, guildId, current.state);
       if (!parsed.ok) return jsonError(parsed.error);
@@ -52,7 +55,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
       return withTransaction(() => {
         config.save(guildId, next);
         bumpSettingsVersion(guildId);
-        recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque);
+        recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque, true);
         return NextResponse.json({ ok: true, ...config.respond?.(guildId, next) });
       });
     });

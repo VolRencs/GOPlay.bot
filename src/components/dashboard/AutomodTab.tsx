@@ -116,7 +116,7 @@ function RuleRow({ def, rule, active, onSelect }: { def: RuleDefinition; rule: R
         <strong>{def.title.ru}</strong>
         <small>{summaryOf(rule)}</small>
       </span>
-      {rule.engine === "discord" && rule.syncState === "error" && <span className="pill pill-err">!</span>}
+      {rule.engine === "discord" && rule.syncState === "error" && <span className="pill pill-err" aria-label="Ошибка синхронизации">!</span>}
     </button>
   );
 }
@@ -198,7 +198,7 @@ export function AutomodTab() {
   const ruleDirty = (kind: string, source: AutomodDraftState = draft) => source.saved !== null && (source.saved.rules[kind] === undefined || stableJson(source.saved.rules[kind], true) !== stableJson(source.value.rules[kind], true));
   const settingsDirty = (source: AutomodDraftState = draft) => source.saved !== null && stableJson(source.saved.settings, true) !== stableJson(source.value.settings, true);
   const dirty = draft.dirty;
-  const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState !== "synced");
+  const needsSync = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "pending");
   const hasSyncError = Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error");
 
   useEffect(() => {
@@ -257,6 +257,7 @@ export function AutomodTab() {
   const selectedRule = rules[selectedKind] ?? defaultRule(selectedKind);
   return (
     <section className="panel-stack">
+      {loadError && <p className="error-note" role="alert">⚠ {loadError}</p>}
       <article className="card settings-card">
         <CardHeader
           title="Автомодерация"

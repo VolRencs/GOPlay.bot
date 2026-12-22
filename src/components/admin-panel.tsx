@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { apiGet, apiJson } from "./dashboard/api.ts";
 import { useApiResource } from "./dashboard/hooks.ts";
-import { CardHeader, ConfirmHost, confirmAction, ModalShell, StatCard, useAsyncAction } from "./dashboard/ui.tsx";
+import { CardHeader, ConfirmHost, confirmAction, ModalShell, SettingsSkeleton, StatCard, useAsyncAction } from "./dashboard/ui.tsx";
 import { formatNumber } from "../lib/format.ts";
 import type { AdminDataDto, AdminGuildDto } from "#contracts/dashboard.ts";
 
@@ -51,7 +51,7 @@ export function AdminPanel() {
     {error && <p className="error-note" role="alert">⚠ {error} <button type="button" className="btn secondary small" onClick={retry}>Повторить</button></p>}
     {notice && <p className="notice" role="status">✓ {notice}</p>}
     <section className="panel-stack">
-      {data === null ? null : (
+      {data === null ? (!loadError && <SettingsSkeleton/>) : (
         <>
           <article className="card settings-card">
             <CardHeader title={<>Статус бота <span className={`pill ${data.online ? "pill-ok" : "pill-err"}`}>{data.online ? "онлайн" : "оффлайн"}</span></>}

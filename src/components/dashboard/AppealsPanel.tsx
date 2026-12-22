@@ -15,6 +15,7 @@ export function AppealsPanel() {
   const { guildId, notify, fail } = useDashboard();
   const [appeals,setAppeals]=useState<AppealDto[]|null>(null),[filters,setFilters]=useState({status:"all",userId:"",moderatorId:"",from:"",to:""}),[expanded,setExpanded]=useState<number|null>(null),[comment,setComment]=useState("");
   const [error, setError] = useState("");
+  const [moreError, setMoreError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const loadGen = useRef(0);
@@ -27,8 +28,8 @@ export function AppealsPanel() {
   const { busy: moreBusy, run: runMore } = useAsyncAction();
   const query=(nextOffset:number, f = debouncedFilters)=>{const params=new URLSearchParams({status:f.status,limit:"100",offset:String(nextOffset)});if(f.userId.trim())params.set("userId",f.userId.trim());if(f.moderatorId.trim())params.set("moderatorId",f.moderatorId.trim());if(f.from)params.set("from",String(new Date(`${f.from}T00:00:00`).getTime()));if(f.to)params.set("to",String(new Date(`${f.to}T23:59:59`).getTime()));return params;};
   const loadPage=(nextOffset:number, signal?: AbortSignal, f = debouncedFilters)=>apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset, f)}`), signal);
-  useEffect(()=>{if(!guildId)return;let active=true;const controller=new AbortController();const gen=++loadGen.current;setAppeals(null);setError("");setExpanded(null);setComment("");setHasMore(false);void loadPage(0, controller.signal).then(result=>{if(!active||gen!==loadGen.current)return;if(!result.ok){setError(result.error);setAppeals([]);return;}const rows=result.data.appeals;setAppeals(rows);setHasMore(rows.length>=100);});return()=>{active=false;controller.abort();};},[guildId,debouncedFilters,refresh]);
-  const more=()=>{const gen=loadGen.current;void runMore(async()=>{const result=await loadPage(appeals?.length ?? 0);if(gen!==loadGen.current)return;if(!result.ok){setError(result.error);return;}const rows=result.data.appeals;if(!rows.length){setHasMore(false);return;}setAppeals(value=>[...(value??[]),...rows]);setHasMore(rows.length>=100);});};
+  useEffect(()=>{if(!guildId)return;let active=true;const controller=new AbortController();const gen=++loadGen.current;setAppeals(null);setError("");setMoreError("");setExpanded(null);setComment("");setHasMore(false);void loadPage(0, controller.signal).then(result=>{if(!active||gen!==loadGen.current)return;if(!result.ok){setError(result.error);setAppeals([]);return;}const rows=result.data.appeals;setAppeals(rows);setHasMore(rows.length>=100);});return()=>{active=false;controller.abort();};},[guildId,debouncedFilters,refresh]);
+  const more=()=>{const gen=loadGen.current;setMoreError("");void runMore(async()=>{const result=await loadPage(appeals?.length ?? 0);if(gen!==loadGen.current)return;if(!result.ok){setMoreError(result.error);return;}const rows=result.data.appeals;if(!rows.length){setHasMore(false);return;}setAppeals(value=>[...(value??[]),...rows]);setHasMore(rows.length>=100);});};
   const review=(row:AppealDto,action:string)=>{const submittedComment=comment;return run(
     () => apiJson<{appeal?:{status:string};notified?:boolean;reversal?:{failed:boolean;label:string}}>(guildEndpoint(guildId, `appeals/${row.id}`),"POST",{action,comment:submittedComment.trim()||undefined},"Не удалось изменить статус апелляции."),
     data => {
@@ -83,7 +84,7 @@ export function AppealsPanel() {
                 </span>
                 <span className="appeal-punishment">{punishmentLabel("ru",row.type)} · {(row.punishmentReason??row.reason).slice(0,60)}</span>
                 <time dateTime={new Date(row.createdAt).toISOString()}>{formatTime(row.createdAt)}</time>
-                <span className="appeal-expand">{expanded===row.id?"▲":"▼"}</span>
+                <span className="appeal-expand" aria-hidden="true">{expanded===row.id?"▲":"▼"}</span>
               </button>
               {expanded===row.id&&<div className="appeal-detail">
                 <div className="appeal-grid">
@@ -123,6 +124,7 @@ export function AppealsPanel() {
             </div>
           );
         })}
+        {moreError&&<p className="error-note" role="alert">⚠ {moreError}</p>}
         {appeals&&hasMore&&<button type="button" className="btn secondary" disabled={moreBusy} onClick={more}>{moreBusy?"Загружаем…":"Показать ещё"}</button>}
         </AsyncContent>
       </article>

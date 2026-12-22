@@ -80,11 +80,12 @@ async function recoverMessages(client: Client): Promise<void> {
 
 let stopping = false;
 
-export function stopEvents(): void {
+export async function stopEvents(): Promise<void> {
   stopping = true;
   if (eventsTimer) { clearInterval(eventsTimer); eventsTimer = null; }
   for (const timer of refreshRetries.values()) clearTimeout(timer);
   refreshRetries.clear();
+  await Promise.allSettled([...queues.values()]);
   queues.clear();
   pendingRefresh.clear();
 }
@@ -242,7 +243,12 @@ async function publishEventMessage(event: EventRow) {
     if (!channel) { logger.warn("[EVENTS] Канал недоступен, сообщение события не опубликовано:", event.channel_id); return; }
     const { embed, components, files } = await buildEventMessage(event);
     const message = await channel.send({ embeds: [embed], components, files, allowedMentions: { parse: [] } });
-    updateEventMessage(event.id, message.id);
+    try {
+      updateEventMessage(event.id, message.id);
+    } catch (error) {
+      await message.delete().catch(() => null);
+      throw error;
+    }
   } catch (error) {
     logger.warn("[EVENTS] Не удалось опубликовать сообщение события:", event.id, error);
   }

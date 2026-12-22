@@ -5,8 +5,7 @@ import { isSnowflake } from "#lib/ids.ts";
 import { jsonError } from "#lib/json.ts";
 import { readJson } from "#lib/http.ts";
 import { withTransaction } from "#db/database.ts";
-import { stmt } from "#db/statements.ts";
-import { embedsQueries, rolesQueries } from "#db/statements.ts";
+import { embedsQueries, rolesQueries, stmt } from "#db/statements.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { logger } from "#lib/logger.ts";
@@ -84,9 +83,11 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const reactionEmojis = options.map(o => toDiscordReaction(o.emoji || "✅"));
     if (new Set(reactionEmojis).size !== reactionEmojis.length) return jsonError("Эмодзи реакций должны быть уникальными.");
   }
-  if (value.roleLimit !== undefined && value.roleLimit !== null && !Number.isInteger(Number(value.roleLimit))) return jsonError("Некорректный лимит ролей.");
+  if (value.roleLimit !== undefined && value.roleLimit !== null && (typeof value.roleLimit !== "number" || !Number.isInteger(value.roleLimit))) return jsonError("Некорректный лимит ролей.");
+  if (value.notifyEnabled !== undefined && typeof value.notifyEnabled !== "boolean") return jsonError("Некорректная настройка уведомлений.");
   if (value.notifyTemplate !== undefined && value.notifyTemplate !== null && typeof value.notifyTemplate !== "string") return jsonError("Некорректный шаблон уведомления.");
-  const roleLimit = Math.max(0, Math.min(SELECT_OPTION_LIMIT, Number(value.roleLimit) || 0));
+  const roleLimit = Math.max(0, Math.min(SELECT_OPTION_LIMIT, typeof value.roleLimit === "number" ? value.roleLimit : 0));
+  const notifyEnabled = value.notifyEnabled === true;
   const roleMode = value.roleMode === undefined ? "toggle" : value.roleMode;
   if (!ROLE_MODES.includes(roleMode)) return jsonError("Некорректный режим выдачи ролей.");
   const template = (typeof value.notifyTemplate === "string" ? value.notifyTemplate.slice(0, 500) : "") || DEFAULT_NOTIFY_TEMPLATE;
@@ -107,7 +108,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     if (existing) return jsonError("На этом сообщении уже есть панель самовыдачи. Откройте её в списке и сохраните изменения.", 409);
     try {
       panelId = withTransaction(() => {
-        const id = Number(rolesQueries.insert.run(guildId, embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now()).lastInsertRowid);
+        const id = Number(rolesQueries.insert.run(guildId, embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +notifyEnabled, template, Date.now()).lastInsertRowid);
         for (const option of options) {
           rolesQueries.optionInsert.run(id, option.roleId, (option.label || embed.name).slice(0, 80), option.emoji || null, option.buttonColor);
         }
@@ -123,7 +124,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const persistOptions = () => {
     if (created) return;
     withTransaction(() => {
-      if (rolesQueries.update.run(embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +Boolean(value.notifyEnabled), template, Date.now(), panelId, guildId).changes === 0)
+      if (rolesQueries.update.run(embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +notifyEnabled, template, Date.now(), panelId, guildId).changes === 0)
         throw new Error("panel deleted concurrently");
       rolesQueries.optionsDelete.run(panelId);
       for (const option of options) {
@@ -203,7 +204,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   if (beforePanel) {
     recordDashboardDiff(guildId, user, AUDIT_SECTION.roles, `Панель «${embed.name}»: `,
       panelAuditView(beforePanel.title, beforeRoleIds, beforePanel.style, beforePanel.role_limit, beforePanel.role_mode, Boolean(beforePanel.notify_enabled), beforePanel.notify_template),
-      panelAuditView(embed.name, options.map(o => o.roleId), style, roleLimit, roleMode, Boolean(value.notifyEnabled), template));
+      panelAuditView(embed.name, options.map(o => o.roleId), style, roleLimit, roleMode, notifyEnabled, template));
   } else {
     recordDashboardChange(guildId, user, AUDIT_SECTION.roles, `Создана панель «${embed.name}» · ${options.length} ${styleLabel}`);
   }

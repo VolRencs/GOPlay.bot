@@ -122,7 +122,7 @@ function attachmentMediaType(contentType: string | null, extension: string): "im
   return null;
 }
 
-export type FeatureNeeds = {
+type FeatureNeeds = {
   links?: boolean;
   emoji?: boolean;
   caps?: boolean;

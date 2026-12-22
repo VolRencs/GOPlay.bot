@@ -52,7 +52,7 @@ export function ServerStatistics() {
     <section className="panel-stack">
       <div className="period-switch" role="group" aria-label="Период">
         {PERIODS.map(([key, label]) => (
-          <button type="button" key={key} className={period === key ? "active" : ""} onClick={() => setPeriod(key)}>{label}</button>
+          <button type="button" key={key} className={period === key ? "active" : ""} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>
         ))}
       </div>
       <AsyncContent loading={loading} error={error} onRetry={reload} empty={data === null} emptyText="Нет данных за период">

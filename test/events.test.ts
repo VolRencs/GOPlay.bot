@@ -25,6 +25,12 @@ test("insertEvent stores the row and creates a series root for recurring events"
   assert.equal(row.message_id, null);
   assert.equal(parseEventEmbed(row.embed_json).title, "Киновечер");
   assert.equal(parseEventButtons(row.buttons_json).length, 2);
+  const sanitized = parseEventButtons(JSON.stringify([{ key: "join", order: "bad", style: "unknown", enabled: false, label: 42 }]));
+  assert.equal(sanitized.length, 1);
+  assert.equal(sanitized[0]?.style, "primary");
+  assert.equal(sanitized[0]?.order, 1);
+  assert.equal(sanitized[0]?.enabled, false);
+  assert.equal(sanitized[0]?.label, "Участвовать");
   assert.equal(row.series_id, null, "без повторения серия не нужна");
   const recurring = insertEvent("g1", { ...baseInput(), recurrence: { freq: "weekly", interval: 1 } });
   assert.equal(recurring.series_id, recurring.id, "повторяющееся событие — корень своей серии");
@@ -39,6 +45,8 @@ test("clampEventInput validates and normalizes", () => {
   assert.ok("error" in clampEventInput({ ...baseInput(), channelId: "abc" }), "плохой канал");
   assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: 0 }), "нет даты");
   assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: 1e20 }), "дата за пределами Date");
+  assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: "1700000000000" }), "строка вместо даты отклоняется");
+  assert.ok("error" in clampEventInput({ ...baseInput(), registrationEnabled: "false" }), "строка вместо boolean отклоняется");
   assert.ok("error" in clampEventInput({ ...baseInput(), payload: { title: "   " } }), "пустой embed");
   const ok = clampEventInput({ ...baseInput(), maxParticipants: 9999999, reminders: [0, 60, 60, 999999999, -5, 1440], payload: { title: "Киновечер", timestamp: true }, recurrence: { freq: "custom", interval: 42 } });
   assert.ok(!("error" in ok));

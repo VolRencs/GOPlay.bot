@@ -28,6 +28,6 @@ export const tempchannelsSection: SettingsSection<TempPutBody> = {
   },
   respond: guildId => ({ presets: stmt.tempPresets.all(guildId).map(toTempPresetDto) }),
   section: AUDIT_SECTION.tempchannels,
-  sortArrays: true,
+  sortArrays: false,
   prefix: "Шаблоны: ",
 };

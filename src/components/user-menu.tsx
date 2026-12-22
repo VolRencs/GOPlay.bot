@@ -1,7 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
 import { ArrowRight, Check, LogOut, ShieldCheck, X } from "lucide-react";
-import { authClient } from "../lib/auth-client.ts";
 import { useAsyncAction, useDismissOnOutside } from "./dashboard/actions.ts";
 import type { AccountAccess } from "../lib/access.ts";
 import { AppLink } from "./brand.tsx";
@@ -12,6 +11,7 @@ function UserAvatar({ src, large = false }: { src: string | null | undefined; la
 
 export default function UserMenu({ access }: { access: AccountAccess }) {
   const [open, setOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const { busy, run } = useAsyncAction();
 
@@ -22,9 +22,15 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
   }
 
   async function signOut() {
+    setSignOutError("");
     const result = await run(async () => {
-      const response = await authClient.signOut().catch(() => null);
-      if (response && typeof response === "object" && "error" in response && response.error) return false;
+      try {
+        const { authClient } = await import("../lib/auth-client.ts");
+        const response = await authClient.signOut();
+        if (response && typeof response === "object" && "error" in response && response.error) return false;
+      } catch {
+        return false;
+      }
       try {
         for (let index = sessionStorage.length - 1; index >= 0; index--) {
           const key = sessionStorage.key(index);
@@ -34,6 +40,7 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
       return true;
     });
     if (result === true) window.location.assign("/");
+    else if (result === false) setSignOutError("Не удалось выйти из аккаунта. Попробуйте ещё раз.");
   }
 
   return <div className="user-menu" ref={root}>
@@ -60,6 +67,7 @@ export default function UserMenu({ access }: { access: AccountAccess }) {
       </div>
       {access.isAdmin && <AppLink className="btn" href="/admin">Админ панель <ShieldCheck size={15} /></AppLink>}
       {access.allowed && access.canManage && <AppLink className="btn" href="/dashboard">Панель управления <ArrowRight size={15} /></AppLink>}
+      {signOutError && <p className="error-note" role="alert">⚠ {signOutError}</p>}
       <button type="button" className="btn danger" onClick={() => void signOut()} disabled={busy}>
         <LogOut size={15} />{busy ? "Выход…" : "Выйти из аккаунта"}
       </button>

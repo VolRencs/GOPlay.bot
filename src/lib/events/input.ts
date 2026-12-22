@@ -9,10 +9,12 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   if (!input || typeof input !== "object") return { error: "Некорректные данные события." };
   const channelId = typeof input.channelId === "string" ? input.channelId : "";
   if (!isSnowflake(channelId)) return { error: "Выберите канал для события." };
-  const scheduledAt = Number(input.scheduledAt);
-  if (!Number.isSafeInteger(scheduledAt) || scheduledAt <= 0 || scheduledAt > 8_640_000_000_000_000) return { error: "Укажите дату и время события." };
+  const scheduledAt = input.scheduledAt;
+  if (typeof scheduledAt !== "number" || !Number.isSafeInteger(scheduledAt) || scheduledAt <= 0 || scheduledAt > 8_640_000_000_000_000) return { error: "Укажите дату и время события." };
   const status: EventStatus | undefined = input.status === undefined ? "scheduled" : eventStatuses.find(value => value === input.status);
   if (!status) return { error: "Некорректный статус события." };
+  if (input.maxParticipants !== undefined && typeof input.maxParticipants !== "number") return { error: "Некорректный лимит участников." };
+  if ((input.registrationEnabled !== undefined && typeof input.registrationEnabled !== "boolean") || (input.waitlistEnabled !== undefined && typeof input.waitlistEnabled !== "boolean")) return { error: "Некорректные настройки регистрации." };
   const maxParticipants = clampNumber(input.maxParticipants, 0, 0, MAX_PARTICIPANTS_LIMIT, "integer");
   const eventRoleId = input.eventRoleId === undefined || input.eventRoleId === null || input.eventRoleId === ""
     ? null

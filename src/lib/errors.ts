@@ -14,7 +14,7 @@ function errorObject(error: unknown): DiscordErrorLike | null {
   return error as DiscordErrorLike;
 }
 
-export function discordErrorCodes(error: unknown): number[] {
+function discordErrorCodes(error: unknown): number[] {
   const e = errorObject(error);
   if (!e) return [];
   return [e.code, e.rawError?.code].map(value => Number(value)).filter(Number.isFinite);

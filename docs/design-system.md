@@ -9,7 +9,7 @@
 - Поверхности: `--ink` (фон), `--panel-solid`, `--panel-inset`, `--field`, `--grad-panel`, `--glass-bg`.
 - Текст: `--text` (основной), `--muted`, `--label`, `--soft`, `--code`.
 - Акцент: `--violet`, `--accent-2`, `--grad`; градиент — только primary-действие и акценты.
-- Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`, `--tone-neutral-*`.
+- Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`, `--tone-neutral-bg`.
 - Отступы: `--space-1..5`, `--space-7` (4–40 px), базовый ритм 4 px.
 - Семантика отступов: `--pad-card`, `--gap-stack`, `--gap-grid`, `--gap-field`, `--gap-label`.
 - Контролы: `--control-md`.
@@ -76,7 +76,7 @@ app/styles/
 
 ## Адаптивность
 
-Брейкпоинты: `1200 / 900 / 640 / 420`.
+Брейкпоинты (фактические в CSS): `1200 / 1100 / 1024 / 900 / 820 / 768 / 640 / 480`.
 - Stat cards: 4 → 2 → 1.
 - Workbench: 2 колонки → 1.
 - Sidebar: сайдбар → мобильный select.

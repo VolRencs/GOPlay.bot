@@ -42,7 +42,7 @@ export default async function Dashboard() {
       </>}
     />
     {!access.allowed && <p className="error-note" role="alert">⚠ У этого аккаунта нет доступа к панели.</p>}
-    {loadError && <p className="error-note" role="alert">⚠ {loadError}</p>}
+    {loadError && <p className="error-note" role="alert">⚠ {loadError} <a href="/dashboard" className="btn secondary small">Повторить</a></p>}
     {access.allowed && !loadError && (guilds.length ? (
       <section className="guild-grid">
         {guilds.map(guild => {

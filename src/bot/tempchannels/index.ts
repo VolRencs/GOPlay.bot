@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ChannelType, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
-import { stmt } from "../../db/statements.ts";
+import { isUniqueConstraintError, stmt } from "../../db/statements.ts";
+import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
@@ -203,16 +204,27 @@ async function createTempChannel(guild: Guild, member: GuildMember, settings: Te
     return;
   }
   // UNIQUE(guild_id, owner_id) makes concurrent room creation safe; the loser is deleted.
+  const insertRow = () => stmt.tempInsert.run(guild.id, channel.id, member.id, null, JSON.stringify(settings), Date.now());
   try {
-    stmt.tempInsert.run(guild.id, channel.id, member.id, null, JSON.stringify(settings), Date.now());
-  } catch (error) {
-    await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить дубликат канала", guild.id, deleteError));
-    const winner = stmt.tempByOwner.get(guild.id, member.id);
-    if (winner) {
-      const target = guild.channels.cache.get(winner.channel_id);
-      if (target?.type === ChannelType.GuildVoice && member.voice.channelId !== winner.channel_id) await member.voice.setChannel(target as VoiceChannel).catch(() => null);
+    try {
+      insertRow();
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить дубликат канала", guild.id, deleteError));
+        const winner = stmt.tempByOwner.get(guild.id, member.id);
+        if (winner) {
+          const target = guild.channels.cache.get(winner.channel_id);
+          if (target?.type === ChannelType.GuildVoice && member.voice.channelId !== winner.channel_id) await member.voice.setChannel(target as VoiceChannel).catch(() => null);
+        }
+        logger.warn("[TEMP] Не удалось записать временный канал", guild.id, error);
+        return;
+      }
+      await sleep(50);
+      insertRow();
     }
-    logger.warn("[TEMP] Не удалось записать временный канал", guild.id, error);
+  } catch (error) {
+    await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить канал после ошибки БД", guild.id, deleteError));
+    logger.error("[TEMP] Не удалось записать временный канал", guild.id, error);
     return;
   }
   const panel = await sendPanel(guild, channel);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { avatarSizeBounds, clampAvatarSize, parseImageConfig, type WelcomeImageConfig } from "#lib/welcome.ts";
+import { avatarSizeBounds, clampAvatarSize, parseImageConfig, WELCOME_BACKGROUND_MIME_TYPES, WELCOME_DESIGN, WELCOME_IMAGE_LIMITS, type WelcomeImageConfig } from "#lib/welcome.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { WelcomePreview } from "./WelcomePreview.tsx";
@@ -15,12 +15,14 @@ import { guildEndpoint } from "#contracts/dashboard.ts";
 
 type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 const welcomeVariables: [string, string][] = [["{user}", "упоминание"], ["{username}", "имя пользователя"], ["{displayName}", "имя на сервере"], ["{server}", "сервер"], ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"]];
-const ALLOWED_BACKGROUND_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_BACKGROUND_TYPES = new Set<string>(WELCOME_BACKGROUND_MIME_TYPES);
 const megabyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
 const kilobyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 });
-const formatBytes = (bytes: number) => bytes >= 1024 * 1024
-  ? megabyteFormat.format(bytes / (1024 * 1024))
-  : kilobyteFormat.format(Math.max(1, Math.round(bytes / 1024)));
+const formatBytes = (bytes: number) => bytes <= 0
+  ? "0 Б"
+  : bytes >= 1024 * 1024
+    ? megabyteFormat.format(bytes / (1024 * 1024))
+    : kilobyteFormat.format(Math.max(1, Math.round(bytes / 1024)));
 
 export function WelcomeSettings() {
   const { guildId, resources, notify, fail } = useDashboard();
@@ -132,7 +134,7 @@ function MemberEvent({ title, event, channels, value, onChange, onUpload, onRemo
               <span className="field-label">Фон картинки</span>
               <div className="file-actions">
                 <label className={uploading ? "file-pick is-busy" : "file-pick"}>
-                  <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading || removing} onChange={e => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = ""; }}/>
+                  <input type="file" accept={WELCOME_BACKGROUND_MIME_TYPES.join(",")} disabled={uploading || removing} onChange={e => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = ""; }}/>
                   <span className="btn secondary small">{uploading ? "Загрузка…" : "Выбрать файл"}</span>
                 </label>
                 {(rawBackground || previewBackground) && <button type="button" className="btn danger small" disabled={uploading || removing} onClick={onRemove}>{removing ? "Удаляем…" : "Удалить фон"}</button>}
@@ -167,29 +169,29 @@ function ImageEditor({value,onChange}:{value:WelcomeImageConfig;onChange:(value:
   return <div className="image-editor">
     <h3>Редактор картинки</h3>
     <EditorGroup title="Текст на картинке">
-      <label>Ник<input value={value.title} maxLength={120} onChange={e=>onChange({...value,title:e.target.value})}/></label>
-      <label>Нижний текст<input value={value.subtitle} maxLength={180} onChange={e=>onChange({...value,subtitle:e.target.value})}/></label>
+      <label>Ник<input value={value.title} maxLength={WELCOME_IMAGE_LIMITS.titleMax} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+      <label>Нижний текст<input value={value.subtitle} maxLength={WELCOME_IMAGE_LIMITS.subtitleMax} onChange={e=>onChange({...value,subtitle:e.target.value})}/></label>
       <div className="image-editor-colors"><ColorRow label="Цвет ника" color={value.titleColor} onChange={titleColor=>onChange({...value,titleColor})} presets={false}/><ColorRow label="Цвет нижнего текста" color={value.subtitleColor} onChange={subtitleColor=>onChange({...value,subtitleColor})} presets={false}/></div>
     </EditorGroup>
     <EditorGroup title="Положение и размер аватара">
       <div className="coordinate-grid">
         <EditorNumber label="Размер" field="avatarWidth" value={value} min={avatarBounds.min} max={avatarBounds.max} onChange={setAvatarSize}/>
-        <EditorNumber label="Слева (px)" field="avatarX" value={value} min={0} max={900} onChange={onChange}/>
-        <EditorNumber label="Сверху (px)" field="avatarY" value={value} min={0} max={480} onChange={onChange}/>
+        <EditorNumber label="Слева (px)" field="avatarX" value={value} min={0} max={WELCOME_DESIGN.width} onChange={onChange}/>
+        <EditorNumber label="Сверху (px)" field="avatarY" value={value} min={0} max={WELCOME_DESIGN.height} onChange={onChange}/>
       </div>
     </EditorGroup>
     <EditorGroup title="Положение и размер ника">
       <div className="coordinate-grid">
-        <EditorNumber label="Слева (px)" field="titleX" value={value} min={0} max={900} onChange={onChange}/>
-        <EditorNumber label="Сверху (px)" field="titleY" value={value} min={0} max={480} onChange={onChange}/>
-        <EditorNumber label="Размер шрифта" field="titleSize" value={value} min={12} max={96} onChange={onChange}/>
+        <EditorNumber label="Слева (px)" field="titleX" value={value} min={0} max={WELCOME_DESIGN.width} onChange={onChange}/>
+        <EditorNumber label="Сверху (px)" field="titleY" value={value} min={0} max={WELCOME_DESIGN.height} onChange={onChange}/>
+        <EditorNumber label="Размер шрифта" field="titleSize" value={value} min={WELCOME_IMAGE_LIMITS.titleSize.min} max={WELCOME_IMAGE_LIMITS.titleSize.max} onChange={onChange}/>
       </div>
     </EditorGroup>
     <EditorGroup title="Положение и размер нижнего текста">
       <div className="coordinate-grid">
-        <EditorNumber label="Слева (px)" field="subtitleX" value={value} min={0} max={900} onChange={onChange}/>
-        <EditorNumber label="Сверху (px)" field="subtitleY" value={value} min={0} max={480} onChange={onChange}/>
-        <EditorNumber label="Размер шрифта" field="subtitleSize" value={value} min={10} max={72} onChange={onChange}/>
+        <EditorNumber label="Слева (px)" field="subtitleX" value={value} min={0} max={WELCOME_DESIGN.width} onChange={onChange}/>
+        <EditorNumber label="Сверху (px)" field="subtitleY" value={value} min={0} max={WELCOME_DESIGN.height} onChange={onChange}/>
+        <EditorNumber label="Размер шрифта" field="subtitleSize" value={value} min={WELCOME_IMAGE_LIMITS.subtitleSize.min} max={WELCOME_IMAGE_LIMITS.subtitleSize.max} onChange={onChange}/>
       </div>
     </EditorGroup>
   </div>;

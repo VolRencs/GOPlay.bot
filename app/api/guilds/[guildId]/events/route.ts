@@ -179,6 +179,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
 
   let saved: EventRow;
   let warning: string | null = null;
+  const roleAssignments: { userId: string; roleId: string; add: boolean }[] = [];
   const counts = current ? eventCounts(current.id) : { joined: 0, waitlist: 0 };
   const renderable: RenderableEvent = { status: input.status, scheduledAt: input.scheduledAt, maxParticipants: input.maxParticipants, registrationEnabled: input.registrationEnabled, waitlistEnabled: input.waitlistEnabled };
   const rendered = renderEventEmbed(lang, renderable, embed, counts);
@@ -191,10 +192,13 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const updated = updateEvent(guildId, current.id, { ...input, messageId: sync.messageId });
     if (!updated) return jsonError("Событие было удалено во время сохранения.", 409);
     saved = updated;
-    if ((input.status === "completed" || input.status === "cancelled") && current.status !== input.status && current.event_role_id) {
-      const roleId = current.event_role_id;
-      const userIds = eventParticipants(current.id).map(participant => participant.user_id);
-      if (userIds.length) after(async () => { await Promise.allSettled(userIds.map(userId => applyEventRole(guildId, userId, roleId, false))); });
+    const active = input.status !== "completed" && input.status !== "cancelled";
+    const participants = eventParticipants(current.id);
+    if (current.event_role_id && (!active || input.eventRoleId !== current.event_role_id)) {
+      for (const participant of participants) roleAssignments.push({ userId: participant.user_id, roleId: current.event_role_id, add: false });
+    }
+    if (active && input.eventRoleId && (input.eventRoleId !== current.event_role_id || current.status === "completed" || current.status === "cancelled")) {
+      for (const participant of participants) if (!participant.waitlist) roleAssignments.push({ userId: participant.user_id, roleId: input.eventRoleId, add: true });
     }
   } else {
     const id = crypto.randomUUID();
@@ -209,6 +213,11 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
   }
   after(() => cleanupUnusedEventImages(guildId));
+  if (roleAssignments.length) {
+    after(async () => {
+      await Promise.allSettled(roleAssignments.map(item => applyEventRole(guildId, item.userId, item.roleId, item.add)));
+    });
+  }
   const title = embed.title ?? "без названия";
   if (current) {
     recordDashboardDiff(guildId, user, AUDIT_SECTION.events, `Событие «${title}»: `,

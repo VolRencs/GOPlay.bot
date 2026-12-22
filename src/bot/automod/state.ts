@@ -5,6 +5,7 @@ const nativeSeen = new Map<string, number>();
 const enforcedSeen = new Map<string, number>();
 const punishmentSeen = new Map<string, number>();
 const MAX_BUCKET = 500;
+const MAX_BUCKETS = 20_000;
 const MAX_AGE_MS = 61 * 60_000;
 const NATIVE_TTL_MS = 10_000;
 const ENFORCEMENT_TTL_MS = 30_000;
@@ -19,6 +20,7 @@ export function recordWindow(key: string, entry: WindowEntry, windowSeconds: num
   const values = (buckets.get(key) ?? []).filter(value => value.at >= cutoff);
   values.push(entry);
   if (values.length > MAX_BUCKET) values.splice(0, values.length - MAX_BUCKET);
+  if (!buckets.has(key) && buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value!);
   buckets.set(key, values);
   return values;
 }

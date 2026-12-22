@@ -116,8 +116,8 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 function sameOriginUrl(value: string, request: Request): boolean {
   try {
     const actual = new URL(value).origin;
-    return actual === new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
-      || actual === new URL(request.url).origin;
+    const canonical = new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
+    return actual === canonical;
   } catch { return false; }
 }
 
@@ -155,7 +155,7 @@ function rateLimit(key: string, limit = 120, windowMs = 60_000): Response | null
   bucket.updatedAt = now;
   if (bucket.tokens < 1) {
     rateBuckets.set(key, bucket);
-    return Response.json({ error: "Слишком много запросов. Подождите минуту." }, { status: 429, headers: { "retry-after": "60" } });
+    return jsonError("Слишком много запросов. Подождите минуту.", 429, "rate_limited", { "retry-after": "60" });
   }
   bucket.tokens -= 1;
   rateBuckets.set(key, bucket);
@@ -270,7 +270,7 @@ async function authorize(guildId: string): Promise<AuthorizeResult> {
     }
     const guild = remote.find(x => x.id === guildId);
     if (!guild || !canManageGuild(guild)) return { ok: false as const, error: "У вас нет права «Управление сервером» на этом сервере.", status: 403 };
-    if (!guildExists.get(guildId)) return { ok: false as const, error: "Guild is not configured", status: 404 };
+    if (!guildExists.get(guildId)) return { ok: false as const, error: "Сервер не настроен.", status: 404 };
     try {
       const botGuilds = await botGuildsCache.get("bot");
       if (!botGuilds.has(guildId)) return { ok: false as const, error: "Бот не находится на этом сервере.", status: 404 };

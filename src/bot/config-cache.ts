@@ -7,6 +7,7 @@ import { invalidateLevelSettings } from "../lib/levels-store.ts";
 import { invalidateWelcomeSettings } from "./welcome.ts";
 import { invalidateLoggingSettings } from "./logging/index.ts";
 import { invalidateTempChannels } from "./tempchannels/index.ts";
+import { invalidateAutomodSnapshot } from "./automod/index.ts";
 
 const guildOfPanelKey = (key: string) => key.slice(0, key.indexOf(":"));
 
@@ -65,4 +66,5 @@ export function purgeConfigCaches(guildId: string): void {
   invalidateLoggingSettings(guildId);
   invalidateTempChannels(guildId);
   invalidateWelcomeSettings(guildId);
+  invalidateAutomodSnapshot(guildId);
 }

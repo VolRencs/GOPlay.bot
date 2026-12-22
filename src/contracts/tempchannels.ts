@@ -45,7 +45,10 @@ export function parseTempchannelsInput(body: unknown): ParseResult<TempPutBody> 
     const v = raw as Record<string, unknown>;
     const name = typeof v.name === "string" ? v.name.trim().slice(0, 100) : "";
     if (!name.length) return { ok: false, error: "Укажите название шаблона." };
-    const triggers = Array.isArray(v.triggerChannelIds) ? v.triggerChannelIds.filter((id): id is string => typeof id === "string" && isSnowflake(id)).slice(0, 50) : [];
+    const rawTriggers = v.triggerChannelIds;
+    if (!Array.isArray(rawTriggers) || rawTriggers.length > 50) return { ok: false, error: "Некорректный список каналов-триггеров." };
+    if (!rawTriggers.every((id): id is string => typeof id === "string" && isSnowflake(id))) return { ok: false, error: "Некорректный канал-триггер." };
+    const triggers = [...new Set(rawTriggers)];
     if (!triggers.length) return { ok: false, error: "Выберите хотя бы один канал-триггер." };
     presets.push({ name, triggerChannelIds: triggers, config: configToDto(tempConfigFromValue(v.config)) });
   }
