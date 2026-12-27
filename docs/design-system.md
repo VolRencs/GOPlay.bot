@@ -4,7 +4,7 @@
 
 ## Токены
 
-Все значения — в `app/styles/tokens.css`.
+Все значения — в `src/styles/tokens.css`.
 
 - Поверхности: `--ink` (фон), `--panel-solid`, `--panel-inset`, `--field`, `--grad-panel`, `--glass-bg`.
 - Текст: `--text` (основной), `--muted`, `--label`, `--soft`, `--code`.
@@ -21,7 +21,7 @@
 ## CSS
 
 ```text
-app/styles/
+src/styles/
   tokens.css     токены, шрифты, база
   shared.css     общие элементы сайта (header, user menu, btn, card, поля)
   app.css        манифест дашборда (@import)
@@ -39,14 +39,15 @@ app/styles/
 
 ## Компоненты
 
-`src/components/dashboard/ui.tsx` — публичный barrel. Реализация:
+Компоненты — Svelte 5 (`.svelte`, runes) и реактивные модули `.svelte.ts`:
 
-- `ui/primitives.tsx` — карточки, поля, workbench, select, skeleton;
-- `ui/overlays.tsx` — emoji picker, modal, confirm, `useFloatingPopover` и `placeSelectPopover`;
-- `ui/editor.tsx` — embed composer, media и `EmojiField`;
-- `actions.ts` — async/object-url/outside-dismiss хуки;
-- `hooks.ts` — загрузка API-ресурсов, config draft, media field, panel actions и tracking сохранений;
-- `drafts.ts` — session draft и парсинг полей.
+- `ui/*.svelte` — карточки, поля, workbench, select, skeleton, модалки и общие примитивы;
+- `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker, `popover.ts` — позиционирование;
+- `ui/EmbedComposer.svelte`, `ui/EmbedFieldsEditor.svelte`, `ui/FieldsEditor.svelte`, `ui/MediaField.svelte`, `ui/EmojiField.svelte` — редактор embeds;
+- `ui/confirm.svelte.ts`, `ui/ModalShell.svelte`, `ui/ConfirmHost.svelte` — подтверждения и модалки;
+- `actions.svelte.ts` — async/object-url/media field и tracking сохранений;
+- `hooks.svelte.ts` — загрузка API-ресурсов, config draft и panel actions;
+- `drafts.svelte.ts` — session draft и парсинг полей.
 
 Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmojiField`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
 

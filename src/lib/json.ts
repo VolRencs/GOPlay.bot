@@ -12,6 +12,10 @@ const DEFAULT_ERROR_CODES: Record<number, string> = {
   503: "unavailable",
 };
 
+export function json<T>(data: T, init?: ResponseInit): Response {
+  return Response.json(data, init);
+}
+
 export const jsonError = (message: string, status = 400, code = DEFAULT_ERROR_CODES[status] ?? "error", headers: Record<string, string> = {}): Response =>
   Response.json({ error: message, code }, { status, headers: { "cache-control": "no-store", ...headers } });
 

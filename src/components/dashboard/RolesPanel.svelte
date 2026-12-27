@@ -1,0 +1,245 @@
+<script lang="ts">
+  import { Trash2 } from "@lucide/svelte";
+  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto, RolePanelRowDto, SavedRolePanel } from "./types.ts";
+  import { roleStyleLabels } from "../../lib/labels.ts";
+  import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
+  import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
+  import CardHeader from "./ui/CardHeader.svelte";
+  import RangeField from "./ui/RangeField.svelte";
+  import SaveButton from "./ui/SaveButton.svelte";
+  import SectionError from "./ui/SectionError.svelte";
+  import Select from "./ui/Select.svelte";
+  import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
+  import ToggleRow from "./ui/ToggleRow.svelte";
+  import Workbench from "./ui/Workbench.svelte";
+  import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
+  import WorkbenchItem from "./ui/WorkbenchItem.svelte";
+  import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
+  import RoleOptionRow from "./RoleOptionRow.svelte";
+  import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
+  import { formatTime } from "../../lib/format.ts";
+  import { apiGet, apiJson, apiSend } from "./api.ts";
+  import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
+  import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
+  import { stableJson } from "../../lib/json.ts";
+  import { guildEndpoint } from "#contracts/dashboard.ts";
+
+  type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
+  type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: "buttons" | "select" | "reaction"; limit: number; mode: string; notify: boolean; template: string };
+  const defaultPanelOption = { roleId: "", label: "", emoji: "", buttonColor: "primary" };
+  const emptyPanelDraft = (): PanelDraft => ({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
+
+  const dash = useDashboard();
+  const guildId = $derived(dash.guildId);
+  const resources = $derived(dash.resources);
+  const roles = $derived(resources?.roles ?? []);
+  const emojis = $derived(resources?.emojis ?? []);
+  const channels = $derived(resources?.channels ?? []);
+
+  const resource = createApiResource(
+    async (signal: AbortSignal) => {
+      const [embedResult, rowsResult] = await Promise.all([
+        apiGet<EmbedsGetDto>(guildEndpoint(guildId, "embeds"), signal),
+        apiGet<RolePanelRowDto[]>(guildEndpoint(guildId, "roles"), signal),
+      ]);
+      if (!embedResult.ok) return { ok: false as const, error: embedResult.error };
+      if (!rowsResult.ok) return { ok: false as const, error: rowsResult.error };
+      const map = new Map<number, SavedRolePanel>();
+      for (const row of rowsResult.data) {
+        const panel = map.get(row.id) ?? (() => {
+          const created: SavedRolePanel = { id: row.id, channelId: row.channelId ?? "", messageId: row.messageId ?? "", title: row.title ?? "", style: row.style === "reaction" || row.style === "select" ? row.style : "buttons", roleLimit: row.roleLimit, roleMode: ROLE_MODES.includes(row.roleMode as RoleMode) ? row.roleMode as RoleMode : "toggle", notifyEnabled: row.notifyEnabled, notifyTemplate: row.notifyTemplate ?? "", options: [] };
+          map.set(row.id, created);
+          return created;
+        })();
+        if (row.roleId) panel.options.push({ roleId: row.roleId, label: row.label ?? null, emoji: row.emoji ?? null, buttonColor: row.buttonColor ?? "primary" });
+      }
+      return { ok: true as const, data: { embeds: embedResult.data.embeds, sendings: embedResult.data.sendings, panels: [...map.values()] } };
+    },
+    () => [guildId],
+    { embeds: [] as EmbedDto[], sendings: [] as EmbedSendingDto[], panels: [] as SavedRolePanel[] },
+  );
+  const data = $derived(resource.data);
+  const embeds = $derived(data.embeds);
+  const sendings = $derived(data.sendings);
+  const panels = $derived(data.panels);
+  const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
+  const busy = $derived(panelAction.busy);
+  const draft = createConfigDraft<PanelDraft>(emptyPanelDraft, true);
+  const form = $derived(draft.value);
+  const dirty = $derived(draft.dirty);
+  const panelId = $derived(form.panelId);
+  const sendingId = $derived(form.sendingId);
+  const options = $derived(form.options);
+  const style = $derived(form.style);
+  const limit = $derived(form.limit);
+  const mode = $derived(form.mode);
+  const notify = $derived(form.notify);
+  const template = $derived(form.template);
+
+  const set = (patch: Partial<PanelDraft>) => draft.setValue(current => ({ ...current, ...patch }));
+  const updateOption = (index: number, change: Partial<PanelOptionInput>) => set({ options: options.with(index, { ...options[index]!, ...change }) });
+
+  async function edit(panel: SavedRolePanel) {
+    if (!(await confirmDiscard(dirty))) return;
+    const matched = sendings.find(s => s.channelId === panel.channelId && s.messageId === panel.messageId);
+    const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor })) : [defaultPanelOption];
+    const nextSending = matched ? String(matched.id) : "";
+    draft.commit({ panelId: panel.id, sendingId: nextSending, options: nextOptions, style: panel.style, limit: panel.roleLimit, mode: panel.roleMode, notify: panel.notifyEnabled, template: panel.notifyTemplate });
+  }
+
+  async function reset(force = false) {
+    if (!force && !(await confirmDiscard(dirty))) return;
+    draft.commit(emptyPanelDraft());
+  }
+
+  function restoreSaved() {
+    draft.reset();
+  }
+
+  async function remove(panel: SavedRolePanel) {
+    if (!(await confirmAction(`Удалить панель «${panel.title}»? Бот постарается снять кнопки и реакции с сообщения в Discord.`, "Удалить", "danger"))) return;
+    await panelAction.run(
+      () => apiSend<{ warning?: string }>(guildEndpoint(guildId, `roles?id=${panel.id}`), { method: "DELETE" }, "Не удалось удалить панель."),
+      data => {
+        if (draft.value.panelId === panel.id) void reset(true);
+        return { message: data.warning ?? "Панель самовыдачи удалена.", ...(data.warning ? { tone: "warn" as const } : {}) };
+      },
+      resource.reload,
+    );
+  }
+
+  async function publish(report = true): Promise<boolean> {
+    if (panelAction.busy) return false;
+    const sending = sendings.find(x => x.id === Number(form.sendingId));
+    if (!sending) { dash.fail("Выберите отправленное сообщение."); return false; }
+    if (!form.options.some(o => o.roleId)) { dash.fail("Добавьте хотя бы одну роль."); return false; }
+    const requestValue = draft.value;
+    const requestSnapshot = stableJson(requestValue);
+    const ok = await panelAction.run(
+      () => apiJson<{ panelId?: number }>(guildEndpoint(guildId, "roles"), "POST", { panelId: requestValue.panelId, embedId: sending.embedId, channelId: sending.channelId, messageId: sending.messageId, style: requestValue.style, roleLimit: requestValue.limit, roleMode: requestValue.mode, notifyEnabled: requestValue.notify, notifyTemplate: requestValue.template, options: requestValue.options }, "Не удалось сохранить панель."),
+      data => {
+        const message = report ? { message: requestValue.panelId ? "Панель самовыдачи обновлена." : "Панель самовыдачи сохранена." } : undefined;
+        if (draft.value.panelId !== requestValue.panelId) return message;
+        const changed = stableJson(draft.value) !== requestSnapshot;
+        const next = { ...requestValue, panelId: requestValue.panelId ?? data.panelId };
+        if (!changed && draft.value === requestValue) {
+          draft.commit(next);
+        } else {
+          draft.markSaved(next);
+          if (requestValue.panelId === undefined && data.panelId) {
+            draft.setValue(current => current.panelId === undefined ? { ...current, panelId: data.panelId } : current);
+          }
+        }
+        return message;
+      },
+      resource.reload,
+    );
+    return ok === true;
+  }
+
+  useRegisterChanges("roles", () => ({ dirty, save: publish, discard: restoreSaved }));
+
+  const error = $derived(resource.error);
+  const loading = $derived(resource.loading);
+</script>
+
+{#if error}
+  <SectionError message={error} onRetry={resource.reload} />
+{:else if loading && !panels.length}
+  <SettingsSkeleton label="Загрузка панелей" />
+{:else}
+  <section class="panel-stack">
+    <article class="card settings-card">
+      <CardHeader title="Панели самовыдачи" note={`${panels.length} панелей`}>
+        {#snippet action()}
+          <SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"} />
+        {/snippet}
+      </CardHeader>
+    </article>
+    <Workbench>
+      {#snippet list()}
+        <WorkbenchSideHead label="Панели">
+          {#snippet action()}
+            <button type="button" class="btn secondary small" disabled={busy} onclick={() => void reset()}>Новая</button>
+          {/snippet}
+        </WorkbenchSideHead>
+        {#if panels.length}
+          {#each panels as panel (panel.id)}
+            <WorkbenchItem active={panelId === panel.id} onClick={() => void edit(panel)}>
+              {#snippet title()}{panel.title}{/snippet}
+              {#snippet meta()}{roleStyleLabels[panel.style]} · {panel.options.length} ролей{/snippet}
+              {#snippet actions()}
+                <button type="button" class="btn danger small icon-only" disabled={busy} onclick={() => void remove(panel)} aria-label={`Удалить панель ${panel.title}`}><Trash2 size={14} /></button>
+              {/snippet}
+            </WorkbenchItem>
+          {/each}
+        {:else}
+          <p class="muted">Панелей пока нет.</p>
+        {/if}
+      {/snippet}
+      <article class="card workbench-editor">
+        <div class="workbench-editor-head">
+          <h2>{panelId ? "Редактирование панели" : "Новая панель самовыдачи"}</h2>
+          {#if panelId}<button type="button" class="btn secondary small" disabled={busy} onclick={() => void reset()}>Новая</button>{/if}
+        </div>
+        <WorkbenchEditorBody>
+          <label>Отправленное сообщение<Select
+            value={sendingId}
+            onChange={sendingId => set({ sendingId })}
+            ariaLabel="Отправленное сообщение"
+            placeholder="Выберите сообщение"
+            options={[{ value: "", label: "Выберите сообщение" }, ...sendings.map(s => {
+              const embed = embeds.find(e => e.id === s.embedId);
+              const ch = channels.find(c => c.id === s.channelId);
+              return { value: String(s.id), label: `${embed?.name ?? "Embed"} · #${ch?.name ?? s.channelId} · ${formatTime(s.sentAt)}` };
+            })]}
+          /></label>
+          <label>Тип<Select
+            value={style}
+            onChange={value => set({ style: value as PanelDraft["style"] })}
+            ariaLabel="Тип панели"
+            options={[{ value: "buttons", label: "Кнопка" }, { value: "select", label: "Меню выбора" }, { value: "reaction", label: "Реакция" }]}
+          /></label>
+          <div class="field-wide">
+            <span class="field-label">Роли</span>
+            <div class="role-options">
+              {#each options as option, index (index)}
+                <RoleOptionRow
+                  {option}
+                  {index}
+                  {roles}
+                  {emojis}
+                  {style}
+                  onChange={change => updateOption(index, change)}
+                  onRemove={() => set({ options: options.filter((_, n) => n !== index) })}
+                  removable={options.length > 1}
+                />
+              {/each}
+            </div>
+            <button type="button" class="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onclick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
+          </div>
+          <RangeField
+            className="field-wide"
+            label="Лимит ролей"
+            value={limit}
+            min={0}
+            max={SELECT_OPTION_LIMIT}
+            formatValue={value => value ? `${value}` : "Без лимита"}
+            minLabel="0"
+            maxLabel={String(SELECT_OPTION_LIMIT)}
+            hint="Сколько ролей участник может выбрать в этой панели одновременно."
+            onChange={value => set({ limit: value })}
+          />
+          <label>Режим<Select
+            value={mode}
+            onChange={mode => set({ mode })}
+            ariaLabel="Режим выдачи"
+            options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}
+          /></label>
+          <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={notify => set({ notify })} />
+          {#if notify}<label>Текст уведомления<input value={template} maxlength={500} oninput={e => set({ template: e.currentTarget.value })} /></label>{/if}
+        </WorkbenchEditorBody>
+      </article>
+    </Workbench>
+  </section>
+{/if}

@@ -6,12 +6,12 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 
 ## Stack and commands
 
-- Node ≥ 26.13.1, pnpm 12.30.1, ffmpeg with libopus. `ytrust 1.6.0` is installed as a native pnpm dependency.
+- Node ≥ 26.13.1, pnpm 12.31.0, ffmpeg with libopus. `ytrust 1.6.0` is installed as a native pnpm dependency.
 - `pnpm i --frozen-lockfile` — install.
 - `cp .env.example .env` — fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — run (bot + web together, `http://localhost:3000`).
-- `pnpm check` (`next typegen && tsc --noEmit`) and `pnpm test` (`node --test test/*.test.ts`) —
+- `pnpm check` (`svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`) and `pnpm test` (`node --test test/*.test.ts`) —
   required before every PR. CI runs the same plus `pnpm test:coverage` and `pnpm build`.
 
 ## How to format changes
@@ -21,7 +21,7 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 - PR: what was done, why, how it was verified (`check`/`test` output). The template
   is applied automatically (`.github/PULL_REQUEST_TEMPLATE.md`).
 - Never commit: `.env`, `cookies.txt`, `*.pem`/`*.key`, `data/*.sqlite*`,
-  `data/logs/`, `data/uploads/`, `.next/`, `*.tsbuildinfo`.
+  `data/logs/`, `data/uploads/`, `.svelte-kit/`, `build/`, `*.tsbuildinfo`.
 
 ## Where to change what
 
@@ -38,12 +38,12 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
   in the same transaction. Bot-side reads must use `createGuildSettingsCache`
   from `src/lib/settings-cache.ts`; do not add another TTL/`data_version` cache.
   See `docs/architecture.md`.
-- Dashboard API: `app/api/guilds/[guildId]/*/route.ts`. Every new endpoint must
+- Dashboard API: `src/routes/api/guilds/[guildId]/*/+server.ts`. Every new endpoint must
   go through the public wrappers in `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
   and validate every channel/role/message ID from the request via
   `src/lib/guild-resources.ts` before saving or sending.
   Write to the audit log via `src/lib/dashboard-audit.ts` where applicable.
-- Dashboard panels: `src/components/dashboard/*.tsx` + types in `types.ts`.
+- Dashboard panels: `src/components/dashboard/*.svelte` + types in `types.ts`.
 - Embed fields/limits: `src/contracts/embeds.ts`; message and event composers share this model.
 - Music (`src/lib/player/`): the resolver never leaves the YouTube domain allowlist;
   new sources only with equivalent restrictions (see the SSRF comments).

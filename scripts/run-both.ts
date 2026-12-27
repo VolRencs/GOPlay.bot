@@ -5,9 +5,20 @@ const mode = process.argv[2];
 if (mode !== "dev" && mode !== "start") throw new Error("run-both: expected dev|start");
 
 const root = join(import.meta.dirname, "..");
-const nextArgs = [mode, "-H", "127.0.0.1"];
+try { process.loadEnvFile(join(root, ".env")); } catch { /* .env is optional */ }
+
+const serverArgs = mode === "dev"
+  ? [join(root, "node_modules", "vite", "bin", "vite.js"), "dev", "--host", "127.0.0.1", "--port", "3000"]
+  : [join(root, "build", "index.js")];
+const serverEnv = {
+  ...process.env,
+  HOST: "127.0.0.1",
+  PORT: "3000",
+  PROTOCOL_HEADER: "x-forwarded-proto",
+  BODY_SIZE_LIMIT: "64M",
+};
 const children: ChildProcess[] = [
-  spawn(join(root, "node_modules", ".bin", "next"), nextArgs, { stdio: "inherit", cwd: root }),
+  spawn(process.execPath, serverArgs, { stdio: "inherit", cwd: root, env: serverEnv }),
   spawn(process.execPath, ["--env-file-if-exists=.env", join(root, "src", "bot", "index.ts")], { stdio: "inherit", cwd: root }),
 ];
 

@@ -1,8 +1,6 @@
 node_modules/
-.next/
 .env*
 !.env.example
-next-env.d.ts
 cookies.txt
 *.pem
 *.key
@@ -14,3 +12,5 @@ data/*
 *.tsbuildinfo
 TODO.md
 .directory
+.svelte-kit/
+build/

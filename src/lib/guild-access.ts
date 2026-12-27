@@ -1,4 +1,4 @@
-import { headers } from "next/headers.js";
+import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
 import { hash } from "node:crypto";
 import { auth } from "./auth.ts";
 import { read, type ReadStatement } from "../db/typed.ts";
@@ -175,20 +175,21 @@ function noStore(response: Response): Response {
   return response;
 }
 
-export async function authorizeUpload(guildId: string): Promise<Response | null> {
-  const access = await authorize(guildId);
+export async function authorizeUpload(guildId: string, requestHeaders: Headers): Promise<Response | null> {
+  const access = await authorize(guildId, requestHeaders);
   return access.ok ? null : jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
 }
 
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
   handler: (request: Request, ctx: { guildId: string; user: SessionUser; discordAccount: DiscordAccount; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
-) {
-  return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
+): RequestHandler {
+  return async (event: RequestEvent) => {
+    const request = event.request;
     try {
-      const { guildId, ...rest } = await context.params;
+      const { guildId, ...rest } = event.params as unknown as P;
       const gate = mutationGate(request);
       if (gate) return noStore(gate);
-      const access = await authorize(guildId);
+      const access = await authorize(guildId, request.headers);
       if (!access.ok) return noStore(jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {}));
       return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
     } catch (error) {
@@ -200,17 +201,18 @@ export function guildRoute<P extends { guildId: string } = { guildId: string }>(
 
 export function adminRoute<P extends Record<string, string> = Record<string, never>>(
   handler: (request: Request, params: P) => Response | Promise<Response>,
-) {
-  return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
+): RequestHandler {
+  return async (event: RequestEvent) => {
+    const request = event.request;
     try {
-      const gate = await requireAdmin();
+      const gate = await requireAdmin(request.headers);
       if (gate) return noStore(gate);
       const mutation = mutationGate(request);
       if (mutation) return noStore(mutation);
       const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
       const limited = rateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
       if (limited) return noStore(limited);
-      return noStore(await handler(request, await context.params));
+      return noStore(await handler(request, event.params as unknown as P));
     } catch (error) {
       logger.error("[API] Необработанная ошибка admin-маршрута", error);
       return noStore(jsonError("Внутренняя ошибка сервера.", 500, "internal"));
@@ -218,23 +220,22 @@ export function adminRoute<P extends Record<string, string> = Record<string, nev
   };
 }
 
-export async function resolveSession() {
-  const requestHeaders = await headers();
+export async function resolveSession(requestHeaders: Headers) {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session?.user) return null;
   return { requestHeaders, user: session.user, discordAccount: discordAccountOf(session.user.id) };
 }
 
-async function requireUser() {
-  const resolved = await resolveSession();
+async function requireUser(requestHeaders: Headers) {
+  const resolved = await resolveSession(requestHeaders);
   if (!resolved) return { ok: false as const, error: "Требуется авторизация.", status: 401 };
-  const { user, discordAccount, requestHeaders } = resolved;
+  const { user, discordAccount, requestHeaders: sessionHeaders } = resolved;
   if (!isAllowedAccount(discordAccount)) return { ok: false as const, error: "У этого аккаунта нет доступа к панели.", status: 403 };
-  return { ok: true as const, user, discordAccount, requestHeaders };
+  return { ok: true as const, user, discordAccount, requestHeaders: sessionHeaders };
 }
 
-async function requireAdmin(): Promise<Response | null> {
-  const resolved = await resolveSession();
+async function requireAdmin(requestHeaders: Headers): Promise<Response | null> {
+  const resolved = await resolveSession(requestHeaders);
   if (!resolved) return jsonError("Требуется авторизация.", 401);
   const accountId = resolved.discordAccount?.accountId;
   if (!allowedAdminIds().includes(accountId ?? "")) return jsonError("Админ-панель доступна только владельцу бота.", 403);
@@ -251,8 +252,8 @@ type DiscordAccount = NonNullable<ReturnType<typeof discordAccountOf>>;
 type AuthorizeResult = { ok: true; user: SessionUser; discordAccount: DiscordAccount } | { ok: false; error: string; status: number; retryAfter?: number };
 const authorizePending = new Map<string, Promise<AuthorizeResult>>();
 
-async function authorize(guildId: string): Promise<AuthorizeResult> {
-  const gate = await requireUser();
+async function authorize(guildId: string, requestHeaders: Headers): Promise<AuthorizeResult> {
+  const gate = await requireUser(requestHeaders);
   if (!gate.ok) return gate;
   if (!isSnowflake(guildId)) return { ok: false as const, error: "Некорректный сервер.", status: 404 };
   const key = `${gate.user.id}:${guildId}`;

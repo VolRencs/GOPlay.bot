@@ -33,15 +33,9 @@ export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSess
   return { authenticated: true, name: user.name, discordId: discordAccount?.accountId ?? "", image: freshImage, allowed, canManage, isAdmin };
 }
 
-function isDynamicServerUsage(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "digest" in error
-    && (error as { digest?: unknown }).digest === "DYNAMIC_SERVER_USAGE";
-}
-
-export async function accountAccess(): Promise<AccountAccess> {
-  try { return accessFrom(await resolveSession()); }
+export async function accountAccess(requestHeaders: Headers): Promise<AccountAccess> {
+  try { return accessFrom(await resolveSession(requestHeaders)); }
   catch (error) {
-    if (isDynamicServerUsage(error)) throw error;
     logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
     return { authenticated: false, allowed: false, canManage: false, isAdmin: false };
   }

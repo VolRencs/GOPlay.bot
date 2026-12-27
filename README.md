@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.30.1-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
-two processes (Next.js + bot) sharing one SQLite database. Stack
+two processes (SvelteKit + bot) sharing one SQLite database. Stack
 (versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.30.1**, Next.js **16.5.3**, React **19.3.1**, TypeScript **7.1.2**,
+pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
 
@@ -80,7 +80,7 @@ pnpm dev
 Pre-commit checks:
 
 ```bash
-pnpm check   # next typegen && tsc --noEmit
+pnpm check   # svelte-kit sync && svelte-check
 pnpm test    # node --test test/*.test.ts
 ```
 
@@ -113,22 +113,22 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | `migrate:auth` + `next dev` and the bot (`src/bot/index.ts`) via `scripts/run-both.ts`, log at `data/logs/bot.log` |
-| `pnpm build` | `next build` |
-| `pnpm start` | `migrate:auth` + `next start` and the bot via `scripts/run-both.ts`, log at `data/logs/bot.log` |
+| `pnpm dev` | `migrate:auth` + `vite dev` and the bot (`src/bot/index.ts`) via `scripts/run-both.ts`, log at `data/logs/bot.log` |
+| `pnpm build` | `vite build` (SvelteKit + adapter-node) |
+| `pnpm start` | `migrate:auth` + `node build` and the bot via `scripts/run-both.ts`, log at `data/logs/bot.log` |
 | `pnpm migrate:auth` | better-auth table schema sync in the same SQLite |
 | `pnpm logs:rotate` | moves `data/logs/bot.log` to a timestamped archive when it exceeds 5 MB and keeps 7 days |
 | `pnpm test` | `node --test test/*.test.ts` |
 | `pnpm test:coverage` | same suite with `--experimental-test-coverage` and thresholds (used by CI) |
-| `pnpm check` | `next typegen` + `tsc --noEmit` |
+| `pnpm check` | `svelte-kit sync` + `svelte-check --tsconfig ./tsconfig.json` |
 
 ## Project structure
 
 ```
-app/                  Next.js App Router: landing, /dashboard, /admin,
-                      /login, API (/api/guilds, /api/admin, /api/auth),
-                      upload serving (/uploads/...); styles/ — design tokens
-                      and page/component CSS
+src/routes/           SvelteKit: landing, /login, /dashboard, /admin,
+                      API (/api/guilds, /api/admin, /api/auth) and upload serving
+                      (/uploads/...) in +server.ts
+src/styles/           CSS tokens, shared styles and page styles
 src/bot/              Bot entry point (index.ts), runtime/ (event + timer registry)
                       and modules: commands, moderation, automod, appeals, logging,
                       tempchannels, music, events, levels, welcome, self-roles,
@@ -138,14 +138,14 @@ src/settings/         Settings registry: one definition per section + route adap
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n
-src/components/       React: user-menu + dashboard/* (tab panels)
+src/components/       Svelte: user-menu + dashboard/* (tab panels)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)
 docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (reverse-proxy example)
 test/                 *.test.ts (node --test)
 data/                 SQLite, logs, uploads (not in git, except .gitkeep)
 assets/               README screenshots
-public/               bot-logo.avif, bot-avatar.avif, mascot.avif, fonts/
+static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, fonts/
 ```
 
 ## Production
@@ -157,7 +157,7 @@ pnpm start
 ```
 
 - In the Discord Portal, add the prod redirect `https://YOUR_DOMAIN/api/auth/callback/discord`.
-- Keep Next bound only to `127.0.0.1:3000`, expose via nginx
+- Keep the SvelteKit server bound only to `127.0.0.1:3000`, expose via nginx
   (example: [`deploy/nginx-ip-https.conf`](deploy/nginx-ip-https.conf),
   `client_max_body_size 34m`).
 - Back up `data/bot.sqlite` (plus `-wal`/`-shm` alongside while running).
@@ -189,6 +189,6 @@ pnpm start
 Licensed under **GPL-3.0-only** — see [`LICENSE`](LICENSE).
 Copyright (C) 2026 VolRen.
 
-- Fonts in `public/fonts/` — Onest 2.001 and Geist Mono, both under the SIL Open Font License.
-- `public/bot-logo.avif`, `app/icon.png` — original project assets.
+- Fonts in `static/fonts/` — Onest 2.001 and Geist Mono, both under the SIL Open Font License.
+- `static/bot-logo.avif`, `static/icon.png` — original project assets.
 - `ytrust` (YouTube resolver) — GPL-3.0.

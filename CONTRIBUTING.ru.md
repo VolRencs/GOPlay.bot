@@ -6,12 +6,12 @@
 
 ## Стек и команды
 
-- Node ≥ 26.13.1, pnpm 12.30.1, ffmpeg с libopus. `ytrust 1.6.0` ставится как нативная зависимость pnpm.
+- Node ≥ 26.13.1, pnpm 12.31.0, ffmpeg с libopus. `ytrust 1.6.0` ставится как нативная зависимость pnpm.
 - `pnpm i --frozen-lockfile` — установка.
 - `cp .env.example .env` — заполнить `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
   `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — запуск (бот + веб вместе, `http://localhost:3000`).
-- `pnpm check` (`next typegen && tsc --noEmit`) и `pnpm test` (`node --test test/*.test.ts`) —
+- `pnpm check` (`svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`) и `pnpm test` (`node --test test/*.test.ts`) —
   обязательны перед каждым PR. CI выполняет то же самое плюс `pnpm test:coverage` и `pnpm build`.
 
 ## Как оформлять изменения
@@ -21,7 +21,7 @@
 - PR: что сделано, зачем, как проверено (`check`/`test` вывод). Шаблон подставится
   автоматически (`.github/PULL_REQUEST_TEMPLATE.md`).
 - Не коммитьте: `.env`, `cookies.txt`, `*.pem`/`*.key`, `data/*.sqlite*`,
-  `data/logs/`, `data/uploads/`, `.next/`, `*.tsbuildinfo`.
+  `data/logs/`, `data/uploads/`, `.svelte-kit/`, `build/`, `*.tsbuildinfo`.
 
 ## Где что менять
 
@@ -38,12 +38,12 @@
   `bumpSettingsVersion(guildId)` в той же транзакции. Чтение в боте — только
   через `createGuildSettingsCache` из `src/lib/settings-cache.ts`; не добавляйте
   новый TTL/`data_version`-кеш. Подробности — `docs/architecture.md`.
-- API дашборда: `app/api/guilds/[guildId]/*/route.ts`. Любая новая точка обязана
+- API дашборда: `src/routes/api/guilds/[guildId]/*/+server.ts`. Любая новая точка обязана
   идти через публичные обёртки из `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
   и проверять все channel/role/message ID из запроса через
   `src/lib/guild-resources.ts` до сохранения или отправки.
   Писать в журнал через `src/lib/dashboard-audit.ts`, где это уместно.
-- Панели дашборда: `src/components/dashboard/*.tsx` + типы в `types.ts`.
+- Панели дашборда: `src/components/dashboard/*.svelte` + типы в `types.ts`.
 - Поля и лимиты embed: `src/contracts/embeds.ts`; композеры сообщений и событий используют общую модель.
 - Музыка (`src/lib/player/`): резолвер не выходит за allowlist YouTube-доменов;
   новые источники — только с аналогичными ограничениями (см. SSRF-комментарии).

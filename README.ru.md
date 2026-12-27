@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D26-green)
-![pnpm](https://img.shields.io/badge/pnpm-12.30.1-orange)
+![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
-процессах (Next.js + бот) с одной SQLite-базой. Стек
+процессах (SvelteKit + бот) с одной SQLite-базой. Стек
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.13.1**,
-pnpm **12.30.1**, Next.js **16.5.3**, React **19.3.1**, TypeScript **7.1.2**,
+pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
 > Полная английская версия: [README.md](README.md).
@@ -81,7 +81,7 @@ pnpm dev
 Проверка перед коммитом:
 
 ```bash
-pnpm check   # next typegen && tsc --noEmit
+pnpm check   # svelte-kit sync && svelte-check
 pnpm test    # node --test test/*.test.ts
 ```
 
@@ -114,21 +114,22 @@ pnpm test    # node --test test/*.test.ts
 
 | Команда | Что делает |
 |---|---|
-| `pnpm dev` | `migrate:auth` + `next dev` и бот (`src/bot/index.ts`) через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
-| `pnpm build` | `next build` |
-| `pnpm start` | `migrate:auth` + `next start` и бот через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
+| `pnpm dev` | `migrate:auth` + `vite dev` и бот (`src/bot/index.ts`) через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
+| `pnpm build` | `vite build` (SvelteKit + adapter-node) |
+| `pnpm start` | `migrate:auth` + `node build` и бот через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
 | `pnpm migrate:auth` | Синхронизация таблиц better-auth в той же SQLite |
 | `pnpm logs:rotate` | Переносит `data/logs/bot.log` в архив с меткой времени при превышении 5 МБ и хранит 7 дней |
 | `pnpm test` | `node --test test/*.test.ts` |
 | `pnpm test:coverage` | Тот же набор с `--experimental-test-coverage` и порогами (используется в CI) |
-| `pnpm check` | `next typegen` + `tsc --noEmit` |
+| `pnpm check` | `svelte-kit sync` + `svelte-check --tsconfig ./tsconfig.json` |
 
 ## Структура проекта
 
 ```
-app/                  Next.js App Router: лендинг, /dashboard, /admin,
-                      /login, API (/api/guilds, /api/admin, /api/auth),
-                      раздача загрузок (/uploads/...); styles/ — токены и CSS
+src/routes/           SvelteKit: лендинг, /login, /dashboard, /admin,
+                      API (/api/guilds, /api/admin, /api/auth) и раздача загрузок
+                      (/uploads/...) в +server.ts
+src/styles/           CSS-токены, общие стили и стили страниц
 src/bot/              Точка входа бота (index.ts), runtime/ (регистрация событий
                       и таймеров) и модули: commands, moderation, automod, appeals,
                       logging, tempchannels, music, events, levels, welcome, self-roles,
@@ -138,14 +139,14 @@ src/settings/         Реестр настроек: одно определен
 src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg стек), i18n
-src/components/       React: user-menu + dashboard/* (панели вкладок)
+src/components/       Svelte: user-menu + dashboard/* (панели вкладок)
 scripts/              migrate-auth.ts, run-both.ts (запуск бота и веба)
 docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (пример reverse-proxy)
 test/                 *.test.ts (node --test)
 data/                 SQLite, логи, загрузки (не в git, кроме .gitkeep)
 assets/               скриншоты для README
-public/               bot-logo.avif, bot-avatar.avif, mascot.avif, fonts/
+static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, fonts/
 ```
 
 ## Продакшн
@@ -157,7 +158,7 @@ pnpm start
 ```
 
 - В Discord Portal добавьте прод-redirect `https://ВАШ_ДОМЕН/api/auth/callback/discord`.
-- Next держите только на `127.0.0.1:3000`, наружу — nginx
+- SvelteKit-сервер держите только на `127.0.0.1:3000`, наружу — nginx
   (пример: [`deploy/nginx-ip-https.conf`](deploy/nginx-ip-https.conf),
   `client_max_body_size 34m`).
 - Бекапьте `data/bot.sqlite` (и `-wal`/`-shm` рядом при работе).
@@ -189,6 +190,6 @@ pnpm start
 Проект под лицензией **GPL-3.0-only** — см. [`LICENSE`](LICENSE).
 Copyright (C) 2026 VolRen.
 
-- Шрифты в `public/fonts/` — Onest 2.001 и Geist Mono под SIL Open Font License.
-- `public/bot-logo.avif`, `app/icon.png` — собственные ассеты проекта.
+- Шрифты в `static/fonts/` — Onest 2.001 и Geist Mono под SIL Open Font License.
+- `static/bot-logo.avif`, `static/icon.png` — собственные ассеты проекта.
 - `ytrust` (резолвер YouTube) — GPL-3.0.

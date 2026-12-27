@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server.js";
 import { createKeyedLock } from "./cache.ts";
 import { withTransaction } from "../db/database.ts";
 import { guildRoute } from "./guild-access.ts";
@@ -29,7 +28,7 @@ type SettingsGetConfig<T> = {
 };
 
 export function settingsGetRoute<T>(config: SettingsGetConfig<T>) {
-  return guildRoute((_, { guildId }) => NextResponse.json(config.get ? config.get(guildId) : config.load(guildId).state));
+  return guildRoute((_, { guildId }) => Response.json(config.get ? config.get(guildId) : config.load(guildId).state));
 }
 
 const settingsLocks = createKeyedLock();
@@ -48,7 +47,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
       const before = config.view(current.state);
       const after = config.view(next);
       if ((current.exists || !config.saveMissing) && stableJson(before, config.sortArrays) === stableJson(after, config.sortArrays)) {
-        return NextResponse.json({ ok: true, unchanged: true, ...config.respond?.(guildId, next) });
+        return Response.json({ ok: true, unchanged: true, ...config.respond?.(guildId, next) });
       }
       const invalid = config.validate ? await config.validate(guildId, next) : null;
       if (invalid) return invalid;
@@ -56,7 +55,7 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
         config.save(guildId, next);
         bumpSettingsVersion(guildId);
         recordDashboardDiff(guildId, user, config.section, config.prefix, before, after, config.opaque, true);
-        return NextResponse.json({ ok: true, ...config.respond?.(guildId, next) });
+        return Response.json({ ok: true, ...config.respond?.(guildId, next) });
       });
     });
   });

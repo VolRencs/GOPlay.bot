@@ -5,26 +5,26 @@
 ## Процессы
 
 - `src/bot/index.ts` — Discord-бот (один процесс).
-- `app/` — Next.js: лендинг, дашборд, admin, API.
+- `src/routes/` — SvelteKit: лендинг, дашборд, admin, API (`+server.ts`).
 - Оба процесса используют один SQLite-файл (`DATABASE_PATH`, по умолчанию `data/bot.sqlite`).
 - WAL включён; запись из веб-процесса и бота сериализуется SQLite.
 
 ## Слои
 
 ```text
-src/contracts/   DTO и парсеры входных данных (без Next и discord.js)
+src/contracts/   DTO и парсеры входных данных (без SvelteKit и discord.js)
 src/db/          подключение, миграции, подготовленные запросы, строки
 src/lib/         доменная логика и интеграции
 src/bot/         Discord-рантайм и модули
-src/components/  React-компоненты
-app/             маршруты Next.js
+src/components/  Svelte-компоненты и *.svelte.ts
+src/routes/      маршруты SvelteKit (+page.svelte, +server.ts)
 ```
 
 Правила импорта:
 
 - `contracts` не импортирует `db`, `bot`, `app`.
-- `client`-компоненты не импортируют `node:*`, `db`, `bot`.
-- `bot` не импортирует `next/*`.
+- UI-компоненты и `*.svelte.ts` не импортируют `node:*`, `db`, `bot`.
+- `bot` не импортирует `svelte`, `@sveltejs/kit`, `$app/*`.
 - `web`-маршруты не импортируют `bot/*`.
 
 ## Настройки
@@ -32,7 +32,7 @@ app/             маршруты Next.js
 - Одна секция = одно определение в `src/settings/definitions/<key>.ts`:
   `load`, `parse`, `validate`, `view`, `save`, аудит-секция и префикс.
 - Роуты используют только `settingsGetRoute(section)` и `settingsPutRoute(section)`.
-  Логика секции не должна жить в `app/api/**`.
+  Логика секции не должна жить в `src/routes/api/**`.
 - Реестр `src/settings/index.ts` (`SETTINGS_SECTIONS`) проверяется тестом:
   ключи обязаны совпадать с `SETTINGS_ENDPOINTS` из `#contracts/dashboard.ts`.
 - Все настройки сохраняются через `settingsPutRoute` (`src/lib/settings-route.ts`):
@@ -94,7 +94,7 @@ app/             маршруты Next.js
 
 ## UI
 
-- Общие токены: `app/styles/tokens.css`.
+- Общие токены: `src/styles/tokens.css`.
 - Простые настройки сохраняются глобальной панелью несохранённых изменений;
   отдельная пустая карточка с кнопкой «Сохранить» в панели не нужна.
 - Опасные действия подтверждаются с явным `tone: "danger"`.
@@ -103,6 +103,6 @@ app/             маршруты Next.js
 ## Проверки
 
 ```bash
-pnpm check # next typegen + tsc
+pnpm check # svelte-kit sync + svelte-check
 pnpm test  # node --test
 ```

@@ -1,9 +1,9 @@
-import type { ServerEmoji as GoEmoji } from "goemoji";
+import type { CustomEmoji } from "goemoji/discord";
 import type { ParseResult } from "../lib/json.ts";
 
 export type Channel = { id: string; name: string };
 export type Role = { id: string; name: string };
-export type ServerEmoji = GoEmoji & { value: string };
+export type ServerEmoji = CustomEmoji & { value: string };
 type ServerStats = { members: number | null; online: number | null };
 type ServerIdentity = { name: string; icon: string | null };
 
