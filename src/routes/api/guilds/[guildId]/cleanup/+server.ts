@@ -13,17 +13,12 @@ import { recordDashboardChange } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { runCleanupTarget } from "#lib/server-cleanup.ts";
 import { bumpSettingsVersion } from "#lib/settings-version.ts";
-import { eventUploadPrefix, eventUploadsDir, extractFilenames } from "#lib/uploads.ts";
+import { eventUploadsDir } from "#lib/uploads.ts";
+import { eventImageNames } from "#lib/assets.ts";
 import { applyEventRole } from "#lib/events/store.ts";
-import { parseEventEmbed } from "#lib/events/embed.ts";
 
 const targetKeys = cleanupTargetsM.map(target => target.key);
 const targetLabel = (target: CleanupTarget) => cleanupTargetsM.find(t => t.key === target)!.label.ru;
-
-function eventImageNames(embedJson: string, guildId: string): string[] {
-  const embed = parseEventEmbed(embedJson);
-  return extractFilenames(eventUploadPrefix(guildId), [embed.thumbnail?.url, embed.image?.url]);
-}
 
 export const POST = guildRoute(async (request, { guildId, user }) => {
   const body = await readJsonRecord(request);

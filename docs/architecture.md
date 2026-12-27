@@ -18,6 +18,10 @@ src/lib/         доменная логика и интеграции
 src/bot/         Discord-рантайм и модули
 src/components/  Svelte-компоненты и *.svelte.ts
 src/routes/      маршруты SvelteKit (+page.svelte, +server.ts)
+src/settings/    реестр секций настроек
+src/styles/      CSS-токены и тематические стили
+scripts/         миграция auth и запуск веба + бота
+test/            node:test тесты
 ```
 
 Правила импорта:

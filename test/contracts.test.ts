@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appeals.ts";
 import { SETTINGS_ENDPOINTS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
@@ -47,7 +47,6 @@ test("music DTO converts snake_case settings", () => {
 
 test("embed and sending DTOs expose camelCase", () => {
   const embed = toEmbed({ id: 1, name: "E", payload_json: '{"title":"T"}', mode: "embed", updated_at: 10, channel_id: "2", message_id: "3" });
-  assert.equal(embed.updatedAt, 10);
   assert.equal(embed.payload.title, "T");
   assert.equal(embed.channelId, "2");
   const sending = sendingToDto({ id: 1, embed_id: 2, channel_id: "3", message_id: "4", sent_at: 5 });
@@ -63,7 +62,7 @@ test("role, appeal, audit and temp DTOs expose camelCase", () => {
   assert.equal(appeal.createdAt, 6);
   assert.equal(appeal.userName, "Участник");
   assert.equal(appeal.reviewerName, "Модератор");
-  const audit = toAudit({ id: 1, user_name: "U", actor_account_id: null, section: "S", summary: "M", created_at: 9 });
+  const audit = toAudit({ id: 1, user_name: "U", section: "S", summary: "M", created_at: 9 });
   assert.equal(audit.userName, "U");
   assert.equal(audit.createdAt, 9);
   const preset = toTempPreset({ id: 1, name: "P", trigger_channel_ids_json: '["2"]', category_id: null, name_template: "T", user_limit: 0, can_rename: 1, can_manage_access: 0, can_close: 1 });

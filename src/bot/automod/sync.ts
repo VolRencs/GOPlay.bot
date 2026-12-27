@@ -241,7 +241,7 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
     existing.timeout ||= event.action.type === NATIVE_ACTION.timeout;
     return;
   }
-  if (!claimNative(key, 10_000)) return;
+  if (!claimNative(key)) return;
   const settings = getAutomodSettings(event.guild.id);
   const entry = {
     client,

@@ -19,12 +19,12 @@ const configuredPath = process.env.DATABASE_PATH ?? "data/bot.sqlite";
 const path = isAbsolute(configuredPath) ? configuredPath : join(projectRoot, configuredPath);
 mkdirSync(dirname(path), { recursive: true });
 // WAL lets dashboard reads run while the bot writes.
-export const db = new DatabaseSync(path, { timeout: 5000, enableForeignKeyConstraints: true });
+export const db = new DatabaseSync(path, { timeout: 5000 });
 try { chmodSync(path, 0o600); } catch {  }
 db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -8192;");
 // better-auth owns its own transactions; a separate connection prevents it from
 // interleaving with the bot's BEGIN IMMEDIATE on the shared singleton.
-export const authDb = new DatabaseSync(path, { timeout: 5000, enableForeignKeyConstraints: true });
+export const authDb = new DatabaseSync(path, { timeout: 5000 });
 authDb.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
 for (const suffix of ["-wal", "-shm"]) { try { chmodSync(path + suffix, 0o600); } catch {  } }
 db.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");

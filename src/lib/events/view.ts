@@ -7,14 +7,12 @@ import type { EventViewDto } from "../../contracts/events.ts";
 
 function toEventViewBase(row: EventRow): Omit<EventViewDto, "counts" | "participants"> {
   return {
-    id: row.id, guildId: row.guild_id, channelId: row.channel_id, messageId: row.message_id,
+    id: row.id, channelId: row.channel_id,
     embed: parseEventEmbed(row.embed_json), buttons: parseEventButtons(row.buttons_json),
     scheduledAt: row.scheduled_at, maxParticipants: row.max_participants,
     registrationEnabled: Boolean(row.registration_enabled), waitlistEnabled: Boolean(row.waitlist_enabled),
     status: row.status, eventRoleId: row.event_role_id,
     reminders: parseEventReminders(row.reminders_json), recurrence: parseEventRecurrence(row.recurrence_json),
-    createdAt: row.created_at, updatedAt: row.updated_at, startedAt: row.started_at,
-    completedAt: row.completed_at, cancelledAt: row.cancelled_at,
     stats: safeJson<Record<string, unknown> | null>(row.stats_json, null),
   };
 }
@@ -28,10 +26,6 @@ function assembleEventViews(rows: EventRow[], participantRows: EventGuildPartici
     for (const participant of participants) { if (participant.waitlist) counts.waitlist++; else counts.joined++; }
     return { ...toEventViewBase(row), counts, participants };
   });
-}
-
-export function listEvents(guildId: string): EventViewDto[] {
-  return assembleEventViews(stmt.eventList.all(guildId), stmt.eventParticipantsByGuild.all(guildId));
 }
 
 export function listEventsPage(guildId: string, limit: number, offset: number): { events: EventViewDto[]; total: number } {

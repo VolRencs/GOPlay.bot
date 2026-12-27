@@ -5,11 +5,17 @@ type Threshold = Level | "silent";
 
 const LEVEL_ORDER: Record<Level, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
+let cachedEnv = "";
+let cachedThreshold: Threshold = "info";
 function threshold(): Threshold {
+  const envKey = `${process.env.LOG_LEVEL ?? ""}\0${process.env.DEBUG ?? ""}`;
+  if (envKey === cachedEnv) return cachedThreshold;
   const configured = process.env.LOG_LEVEL?.toLowerCase();
-  if (configured === "silent") return "silent";
-  if (configured === "debug" || configured === "info" || configured === "warn" || configured === "error") return configured;
-  return process.env.DEBUG === "1" ? "debug" : "info";
+  cachedEnv = envKey;
+  if (configured === "silent") cachedThreshold = "silent";
+  else if (configured === "debug" || configured === "info" || configured === "warn" || configured === "error") cachedThreshold = configured;
+  else cachedThreshold = process.env.DEBUG === "1" ? "debug" : "info";
+  return cachedThreshold;
 }
 
 const LEVELS: Record<Level, { color: "cyan" | "yellow" | "red" | "gray"; label: string }> = {
@@ -21,10 +27,10 @@ const LEVELS: Record<Level, { color: "cyan" | "yellow" | "red" | "gray"; label: 
 
 const colorEnabled = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 
+const pad = (n: number, length = 2) => String(n).padStart(length, "0");
 function timestamp() {
   const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${pad(d.getFullYear())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${pad(d.getFullYear())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 }
 
 function safeString(value: unknown): string {

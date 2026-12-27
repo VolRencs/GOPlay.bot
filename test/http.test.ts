@@ -1,4 +1,4 @@
-import { strict as assert } from "node:assert";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const { readFormDataJson, readJson, readJsonRecord, MAX_JSON_BYTES } = await import("../src/lib/http.ts");

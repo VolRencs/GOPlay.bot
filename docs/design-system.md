@@ -81,12 +81,12 @@ src/styles/
 - Stat cards: 4 → 2 → 1.
 - Workbench: 2 колонки → 1.
 - Sidebar: сайдбар → мобильный select.
-- Минимальная интерактивная цель — 40–44 px.
+- Минимальная интерактивная цель — 30–44 px (компактные `.small`/`.icon-only` — 30 px, основные контролы — 38–44 px).
 
 ## Доступность
 
 - `:focus-visible` обязателен.
-- Модалка: `role="dialog"`, `aria-modal`, начальный фокус, возврат фокуса, Escape.
+- Модалка: нативный `<dialog>` (`showModal()`), `aria-labelledby`, начальный фокус, возврат фокуса, Escape.
 - Select: `aria-haspopup="listbox"`, `aria-controls`, клавиатура, typeahead, закрытие по Tab.
 - Toast: `role="status"`/`alert`, автоскрытие, ошибки живут дольше.
 - Цветовые пресеты: `aria-pressed`.

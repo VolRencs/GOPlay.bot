@@ -14,7 +14,6 @@ export type TempChannelRow = {
   owner_id: string;
   panel_message_id: string | null;
   config_json: string;
-  created_at: number;
 };
 
 export type SelfRolePanelReadRow = {
@@ -65,17 +64,14 @@ export type LevelRankRow = { rank: number };
 export type LevelTopRow = { user_id: string; xp: number };
 
 export type AppealPunishmentRow = {
-  id: number;
   guild_id: string;
   user_id: string;
   type: string;
-  reason: string | null;
-  created_at: number;
 };
 
 export type AppealRow = AppealFields;
 
-export type AppealExistingRow = { id: number; number: number; status: AppealStatus };
+export type AppealExistingRow = { number: number; status: AppealStatus };
 export type AppealCounterRow = { appeal_counter: number };
 export type WarnRow = { reason: string | null; created_at: number };
 export type EventNextSeriesRow = { id: string };

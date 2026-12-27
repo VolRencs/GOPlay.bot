@@ -193,15 +193,15 @@
     config: live,
   }) : "");
 
+  const RESIZE_STYLE_BASE = "position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--violet); border-radius: 2px;";
+  const RESIZE_CURSOR: Record<ResizeDir, string> = {
+    ne: "top: -5px; right: -5px; cursor: nesw-resize;",
+    nw: "top: -5px; left: -5px; cursor: nwse-resize;",
+    se: "bottom: -5px; right: -5px; cursor: nwse-resize;",
+    sw: "bottom: -5px; left: -5px; cursor: nesw-resize;",
+  };
   function handleStyle(dir: ResizeDir): string {
-    const base = "position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--violet); border-radius: 2px;";
-    const map: Record<ResizeDir, string> = {
-      ne: "top: -5px; right: -5px; cursor: nesw-resize;",
-      nw: "top: -5px; left: -5px; cursor: nwse-resize;",
-      se: "bottom: -5px; right: -5px; cursor: nwse-resize;",
-      sw: "bottom: -5px; left: -5px; cursor: nesw-resize;",
-    };
-    return `${base} ${map[dir]}`;
+    return `${RESIZE_STYLE_BASE} ${RESIZE_CURSOR[dir]}`;
   }
 
   const scaleX = $derived(size.width / DESIGN_W);

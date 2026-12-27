@@ -19,17 +19,15 @@ const commonMessages = {
 type CommonKey = keyof typeof commonMessages;
 type TrKeys<M> = (keyof M & string) | CommonKey;
 
-type Translator<M> = ((lang: Locale, key: TrKeys<M>, vars?: Record<string, string | number>) => string) & { messages: M };
+type Translator<M> = (lang: Locale, key: TrKeys<M>, vars?: Record<string, string | number>) => string;
 
 export function makeTr<M extends Record<string, Bi>>(messages: M): Translator<M> {
-  const translate = ((lang, key, vars) => {
+  return (lang, key, vars) => {
     const entry = messages[key as keyof M] ?? (commonMessages as Record<string, Bi>)[key as CommonKey];
     let text = entry?.[lang] ?? entry?.ru ?? key;
     if (vars) for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, () => String(v));
     return text;
-  }) as Translator<M>;
-  translate.messages = messages;
-  return translate;
+  };
 }
 
 type Tr<K extends string> = (key: K, vars?: Record<string, string | number>) => string;

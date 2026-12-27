@@ -43,7 +43,7 @@ async function runShutdown(client: Client, exitCode: number): Promise<void> {
   stopMessageCache();
   let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");
-  try { await flushLogs(5_000); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
+  try { await flushLogs(); } catch (error) { logger.warn("[LOG] Не удалось слить логи при остановке", error); }
   levelUps = levelUps.concat(flushBuffers("после отправки логов"));
   if (levelUps.length) {
     try { await applyLevelUps(client, levelUps); } catch (error) { logger.warn("[LEVELS] Не удалось обработать повышения при остановке", error); }

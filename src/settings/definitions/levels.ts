@@ -7,8 +7,8 @@ import type { SettingsSection } from "../types.ts";
 
 export const levelsSection: SettingsSection<LevelsDto> = {
   key: "levels",
-  load: guildId => levelsState(guildId),
-  parse: body => parseLevelsInput(body),
+  load: levelsState,
+  parse: parseLevelsInput,
   validate: async (guildId, value) => {
     const notify = value.settings.notifyMode === "channel"
       ? await validateResources(guildId, { channels: { ids: [value.settings.notifyChannelId], types: CHANNEL_TYPES.text } })

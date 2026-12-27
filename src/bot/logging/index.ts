@@ -201,8 +201,9 @@ export function emitLog(event: LogEvent): void {
   enqueueLog(settings.channelId, embed, event.type === "automod" || event.type.startsWith("member_"));
 }
 
-export async function flushLogs(timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+const FLUSH_LOGS_TIMEOUT_MS = 5_000;
+export async function flushLogs(): Promise<void> {
+  const deadline = Date.now() + FLUSH_LOGS_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (editLogs.size) flushEditLogs();
     for (const channelId of queues.keys()) void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов при остановке", channelId, error));

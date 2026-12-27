@@ -67,7 +67,6 @@ async function recoverMessages(client: Client): Promise<void> {
     const guildIds = [...client.guilds.cache.keys()];
     await publishMissingEvents(client, new Set(), Date.now(), false);
     for (const event of eventsWithMessage(guildIds)) {
-      if (!event.message_id) continue;
       const channel = await resolveChannel(event.channel_id);
       if (!channel) continue;
       try { await channel.messages.fetch(event.message_id); }

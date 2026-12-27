@@ -55,6 +55,11 @@
   const data = $derived(resource.data);
   const items = $derived(data.embeds);
   const sendings = $derived(data.sendings);
+  const sendingCounts = $derived.by(() => {
+    const counts = new Map<number, number>();
+    for (const sending of sendings) counts.set(sending.embedId, (counts.get(sending.embedId) ?? 0) + 1);
+    return counts;
+  });
   const error = $derived(resource.error);
   const loading = $derived(resource.loading);
 
@@ -277,10 +282,9 @@
         </WorkbenchSideHead>
         {#if items.length}
           {#each items as item (item.id)}
-            {const count = $derived(sendings.filter(sending => sending.embedId === item.id).length)}
             <WorkbenchItem active={form.id === item.id} onClick={() => void editTemplate(item)}>
               {#snippet title()}{item.name}{/snippet}
-              {#snippet meta()}{item.messageId ? "Опубликовано" : "Черновик"}{count ? ` · отправлений: ${count}` : ""}{/snippet}
+              {#snippet meta()}{item.messageId ? "Опубликовано" : "Черновик"}{sendingCounts.get(item.id) ? ` · отправлений: ${sendingCounts.get(item.id)}` : ""}{/snippet}
               {#snippet actions()}
                 <button type="button" class="btn success small icon-only" disabled={panelAction.busy} onclick={() => void resend(item)} aria-label={`Отправить ${item.name}`}><Send size={13} /></button>
                 <button type="button" class="btn danger small icon-only" disabled={panelAction.busy} onclick={() => void remove(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={13} /></button>

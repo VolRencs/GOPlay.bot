@@ -8,7 +8,7 @@ import type { SettingsSection } from "../types.ts";
 export const tempchannelsSection: SettingsSection<TempPutBody> = {
   key: "tempchannels",
   load: tempchannelsState,
-  parse: body => parseTempchannelsInput(body),
+  parse: parseTempchannelsInput,
   validate: async (guildId, value) => {
     const categories = await validateResources(guildId, {
       channels: { ids: value.presets.map(preset => preset.config.categoryId), types: CHANNEL_TYPES.category },

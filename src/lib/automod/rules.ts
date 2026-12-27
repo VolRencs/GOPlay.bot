@@ -3,7 +3,7 @@ import type { Bi, Locale } from "../i18n/core.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
 import type { ParseResult } from "../json.ts";
-import { channelRef } from "../format.ts";
+import { channelRef, roleRef } from "../format.ts";
 import type { MessageFeatures } from "./text.ts";
 import { evaluateAttachments, evaluateCaps, evaluateChannelPolicy, evaluateLinks, MEDIA_LABELS } from "./evaluate.ts";
 
@@ -99,15 +99,14 @@ export type FieldSpec =
   | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "toggle"; key: string; label: Bi; default: boolean; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "textList"; key: string; label: Bi; default: string[]; maxItems: number; maxLength: number; normalize?: "domain" | "lower" | "extension" | "mime"; placeholder?: string; hint?: Bi; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "channelList"; key: string; label: Bi; default: string[]; maxItems: number; hint?: Bi; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "textList"; key: string; label: Bi; default: string[]; maxItems: number; maxLength: number; normalize?: "domain" | "lower" | "extension" | "mime"; placeholder?: string; showWhen?: (config: Record<string, unknown>) => boolean }
+  | { type: "channelList"; key: string; label: Bi; default: string[]; maxItems: number; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "presetList"; key: string; label: Bi; default: Preset[]; showWhen?: (config: Record<string, unknown>) => boolean };
 
 export type RuleDefinition = {
   kind: RuleKind;
   engine: Engine;
   title: Bi;
-  description: Bi;
   fields: readonly FieldSpec[];
   defaults: RuleConfig;
   defaultPunishment: Punishment;
@@ -117,7 +116,7 @@ export type RuleDefinition = {
 
 const int = (key: string, label: Bi, min: number, max: number, value: number, suffix?: string): FieldSpec => ({ type: "int", key, label, min, max, default: value, ...(suffix ? { suffix } : {}) });
 const toggle = (key: string, label: Bi, value: boolean): FieldSpec => ({ type: "toggle", key, label, default: value });
-const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "hint" | "showWhen"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
+const textList = (key: string, label: Bi, value: string[], maxItems: number, maxLength: number, extra: Pick<Extract<FieldSpec, { type: "textList" }>, "normalize" | "placeholder" | "showWhen"> = {}): FieldSpec => ({ type: "textList", key, label, default: value, maxItems, maxLength, ...extra });
 const channelList = (key: string, label: Bi, value: string[], maxItems: number): FieldSpec => ({ type: "channelList", key, label, default: value, maxItems });
 const presetList = (key: string, label: Bi, value: Preset[]): FieldSpec => ({ type: "presetList", key, label, default: value });
 
@@ -130,27 +129,16 @@ function defaultsFromFields(fields: readonly FieldSpec[]): RuleConfig {
 type RuleDefinitionInput = Omit<RuleDefinition, "defaults">;
 
 function defineRule(definition: RuleDefinitionInput): RuleDefinition {
-  return {
-    kind: definition.kind,
-    engine: definition.engine,
-    title: definition.title,
-    description: definition.description,
-    fields: definition.fields,
-    defaults: defaultsFromFields(definition.fields),
-    defaultPunishment: definition.defaultPunishment,
-    ...(definition.evaluate ? { evaluate: definition.evaluate } : {}),
-    ...(definition.validate ? { validate: definition.validate } : {}),
-  };
+  return { ...definition, defaults: defaultsFromFields(definition.fields) };
 }
 
 export const RULES: Record<RuleKind, RuleDefinition> = {
   presets: defineRule({
     kind: "presets", engine: "discord",
     title: { ru: "Готовые списки Discord", en: "Discord preset lists" },
-    description: { ru: "Мат, оскорбления и сексуальный контент по встроенным спискам Discord.", en: "Profanity, insults and sexual content from Discord's built-in lists." },
     fields: [
       presetList("presets", { ru: "Списки", en: "Lists" }, ["profanity", "sexual", "slurs"]),
-      textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 1000, 60, { hint: { ru: "Слова, которые не должны блокироваться.", en: "Words that should not be blocked." } }),
+      textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 1000, 60),
     ],
     defaultPunishment: "warn",
     validate: config => (config as NativeConfigs["presets"]).presets.length ? null : "Выберите хотя бы один готовый список.",
@@ -158,10 +146,9 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   keywords: defineRule({
     kind: "keywords", engine: "discord",
     title: { ru: "Свои слова и regex", en: "Custom words and regex" },
-    description: { ru: "Свои ключевые слова, фразы и регулярные выражения. Работает для любого языка.", en: "Custom keywords, phrases and regular expressions. Works for any language." },
     fields: [
-      textList("keywords", { ru: "Ключевые слова", en: "Keywords" }, [], 1000, 60, { placeholder: "например: *мат*", hint: { ru: "По одному слову или фразе в строке. Поддерживаются * в начале и конце.", en: "One word or phrase per line. Supports * at the start and end." } }),
-      textList("regex", { ru: "Regex-паттерны", en: "Regex patterns" }, [], 10, 260, { hint: { ru: "До 10 паттернов, Rust-синтаксис Discord. Ошибки покажет синхронизация.", en: "Up to 10 patterns, Discord's Rust syntax. Sync will report errors." } }),
+      textList("keywords", { ru: "Ключевые слова", en: "Keywords" }, [], 1000, 60, { placeholder: "например: *мат*" }),
+      textList("regex", { ru: "Regex-паттерны", en: "Regex patterns" }, [], 10, 260),
       textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 100, 60),
     ],
     defaultPunishment: "warn",
@@ -173,23 +160,20 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   spam: defineRule({
     kind: "spam", engine: "discord",
     title: { ru: "Спам-контент Discord", en: "Discord spam content" },
-    description: { ru: "ML-фильтр Discord против рекламы, скама и спама. Лучше всего работает на английском.", en: "Discord's ML filter for ads, scams and spam. Works best in English." },
     fields: [],
     defaultPunishment: "none",
   }),
   mentions: defineRule({
     kind: "mentions", engine: "discord",
     title: { ru: "Массовые упоминания", en: "Mass mentions" },
-    description: { ru: "Лимит упоминаний и защита от mention-рейдов на стороне Discord.", en: "Mention limit and mention-raid protection on Discord's side." },
     fields: [int("limit", { ru: "Лимит упоминаний", en: "Mention limit" }, 1, 50, 5), toggle("raidProtection", { ru: "Защита от mention-рейдов", en: "Mention raid protection" }, true)],
     defaultPunishment: "timeout",
   }),
   profiles: defineRule({
     kind: "profiles", engine: "discord",
     title: { ru: "Профиль участника", en: "Member profile" },
-    description: { ru: "Слова в нике и описании профиля. Discord блокирует взаимодействие до исправления.", en: "Words in nicknames and profile descriptions. Discord blocks interaction until fixed." },
     fields: [
-      textList("keywords", { ru: "Ключевые слова", en: "Keywords" }, [], 1000, 60, { hint: { ru: "Слова, запрещённые в имени и описании профиля.", en: "Words forbidden in names and profile descriptions." } }),
+      textList("keywords", { ru: "Ключевые слова", en: "Keywords" }, [], 1000, 60),
       textList("allowList", { ru: "Разрешённые слова", en: "Allowed words" }, [], 100, 60),
     ],
     defaultPunishment: "none",
@@ -198,7 +182,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   flood: defineRule({
     kind: "flood", engine: "bot",
     title: { ru: "Флуд и дубликаты", en: "Flood and duplicates" },
-    description: { ru: "Частота сообщений и повторяющийся текст за короткое время.", en: "Message rate and repeated text in a short period." },
     fields: [
       int("messages", { ru: "Сообщений в окне", en: "Messages in window" }, 2, 100, 5),
       int("duplicates", { ru: "Повторов", en: "Repeats" }, 2, 50, 3),
@@ -211,7 +194,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   caps: defineRule({
     kind: "caps", engine: "bot",
     title: { ru: "Caps Lock", en: "Caps Lock" },
-    description: { ru: "Слишком много заглавных букв в сообщении.", en: "Too many capital letters in a message." },
     fields: [int("minLetters", { ru: "Минимум букв", en: "Minimum letters" }, 1, 1000, 10), int("percent", { ru: "Заглавных, %", en: "Uppercase, %" }, 1, 100, 70, "%")],
     defaultPunishment: "warn",
     evaluate: evaluateCaps,
@@ -219,14 +201,12 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   emoji: defineRule({
     kind: "emoji", engine: "bot",
     title: { ru: "Эмодзи-спам", en: "Emoji spam" },
-    description: { ru: "Слишком много эмодзи в сообщении или за короткое время.", en: "Too many emojis in a message or over a short period." },
     fields: [int("maxPerMessage", { ru: "Эмодзи в сообщении", en: "Emojis per message" }, 1, 100, 8), int("maxInWindow", { ru: "Эмодзи в окне", en: "Emojis in window" }, 1, 1000, 20), int("windowSeconds", { ru: "Окно, сек", en: "Window, sec" }, 1, 3600, 10)],
     defaultPunishment: "warn",
   }),
   links: defineRule({
     kind: "links", engine: "bot",
     title: { ru: "Ссылки и инвайты", en: "Links and invites" },
-    description: { ru: "Домены, поддомены и Discord-инвайты.", en: "Domains, subdomains and Discord invites." },
     fields: [
       toggle("blockLinks", { ru: "Обычные ссылки", en: "Regular links" }, true),
       toggle("blockInvites", { ru: "Инвайты", en: "Invites" }, true),
@@ -246,7 +226,6 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   channelPolicy: defineRule({
     kind: "channelPolicy", engine: "bot",
     title: { ru: "Требования к каналам", en: "Channel requirements" },
-    description: { ru: "Каналы, где разрешены только ссылки или только медиа.", en: "Channels where only links or only media are allowed." },
     fields: [
       channelList("linkOnly", { ru: "Только ссылки", en: "Links only" }, [], 50),
       channelList("mediaOnly", { ru: "Только медиа", en: "Media only" }, [], 50),
@@ -264,9 +243,8 @@ export const RULES: Record<RuleKind, RuleDefinition> = {
   attachments: defineRule({
     kind: "attachments", engine: "bot",
     title: { ru: "Опасные вложения", en: "Dangerous attachments" },
-    description: { ru: "Блокирует исполняемые и подозрительные файлы.", en: "Blocks executable and suspicious files." },
     fields: [
-      textList("extensions", { ru: "Расширения", en: "Extensions" }, ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], 100, 20, { normalize: "extension", placeholder: "exe", hint: { ru: "Без точки, по одному в строке.", en: "No dot, one per line." } }),
+      textList("extensions", { ru: "Расширения", en: "Extensions" }, ["exe", "scr", "bat", "cmd", "com", "pif", "msi", "ps1", "vbs", "js", "jar", "lnk", "iso", "hta"], 100, 20, { normalize: "extension", placeholder: "exe" }),
       textList("mimeTypes", { ru: "MIME-типы", en: "MIME types" }, ["application/x-msdownload", "application/x-msdos-program", "application/x-executable", "application/java-archive"], 100, 100, { normalize: "mime", placeholder: "application/x-msdownload" }),
     ],
     defaultPunishment: "warn",
@@ -359,15 +337,15 @@ function parseField(field: FieldSpec, raw: unknown): ParseResult<unknown> {
     return { ok: true, value: [...new Set(raw as string[])] };
   }
   if (!Array.isArray(raw) || raw.some(value => typeof value !== "string")) return fail(`«${field.label.ru}»: ожидается список строк.`);
-  const values: string[] = [];
+  const values = new Set<string>();
   for (const item of raw as string[]) {
     const value = normalizeItem(item, field);
     if (!value) continue;
     if (value.length > field.maxLength) return fail(`«${field.label.ru}»: строка длиннее ${field.maxLength} символов.`);
-    if (!values.includes(value)) values.push(value);
+    values.add(value);
   }
-  if (values.length > field.maxItems) return fail(`«${field.label.ru}»: не больше ${field.maxItems} значений.`);
-  return { ok: true, value: values };
+  if (values.size > field.maxItems) return fail(`«${field.label.ru}»: не больше ${field.maxItems} значений.`);
+  return { ok: true, value: [...values] };
 }
 
 export function parseConfig<K extends RuleKind>(kind: K, raw: unknown): ParseResult<ConfigByKind[K]> {
@@ -453,11 +431,11 @@ export function describeRule(input: Pick<RuleInput, "kind" | "enabled" | "config
 
 export function describeSettings(settings: AutomodSettings): Record<string, unknown> {
   return {
-    "Роли-исключения": settings.exemptRoleIds.map(id => `<@&${id}>`).join(", "),
+    "Роли-исключения": settings.exemptRoleIds.map(roleRef).join(", "),
     "Каналы-исключения": settings.exemptChannelIds.map(channelRef).join(", "),
     "Trap-канал": settings.trapChannelId ? channelRef(settings.trapChannelId) : null,
     "Канал уведомлений": settings.alertChannelId ? channelRef(settings.alertChannelId) : null,
   };
 }
 
-export { escalatedTimeoutMs, escalationFactor, evaluateEmoji, evaluateFlood, punishmentRank, strongest } from "./evaluate.ts";
+export { escalatedTimeoutMs, evaluateEmoji, evaluateFlood, strongest } from "./evaluate.ts";

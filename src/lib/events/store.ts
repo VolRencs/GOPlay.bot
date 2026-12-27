@@ -125,14 +125,12 @@ export function dueReminders(at: number): { id: number; event_id: string }[] {
   return stmt.remindersDue.all(at);
 }
 
-export function eventsMissingMessage(guildIds?: readonly string[]): EventRow[] {
-  if (!guildIds) return stmt.eventsMissingMessage.all();
+export function eventsMissingMessage(guildIds: readonly string[]): EventRow[] {
   if (!guildIds.length) return [];
   return stmt.eventsMissingMessageForGuilds.all(JSON.stringify(guildIds));
 }
 
-export function eventsWithMessage(guildIds?: readonly string[]): EventRow[] {
-  if (!guildIds) return stmt.eventsWithMessage.all();
+export function eventsWithMessage(guildIds: readonly string[]): (EventRow & { message_id: string })[] {
   if (!guildIds.length) return [];
   return stmt.eventsWithMessageForGuilds.all(JSON.stringify(guildIds));
 }
@@ -216,7 +214,7 @@ export function detachEventMessage(messageId: string) {
   stmt.eventDetachByMessage.run(Date.now(), messageId);
 }
 
-export { listEvents, listEventsPage } from "./view.ts";
+export { listEventsPage } from "./view.ts";
 
 export async function applyEventRole(guildId: string, userId: string, roleId: string | null, add: boolean): Promise<void> {
   if (!roleId) return;

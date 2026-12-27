@@ -59,12 +59,12 @@ export async function deletePanelMessage(ref: PanelRef): Promise<void> {
   await channel.messages.delete(ref.messageId).catch(() => null);
 }
 
-function schedulePanelRetry(guildId: string, delayMs = 30_000): void {
+function schedulePanelRetry(guildId: string): void {
   if (stopped || panelTimers.has(guildId)) return;
   panelTimers.set(guildId, setTimeout(() => {
     panelTimers.delete(guildId);
     refreshPanel(guildId);
-  }, delayMs).unref());
+  }, 30_000).unref());
 }
 
 async function refreshPanelNow(guildId: string): Promise<void> {

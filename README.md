@@ -56,7 +56,6 @@ Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.31.0*
 # 1. System dependencies (Debian/Ubuntu)
 sudo apt install ffmpeg
 ffmpeg -encoders | grep opus        # must find libopus
-# yt-dlp is no longer required: ytrust is a native pnpm dependency
 
 # 2. Project dependencies
 pnpm i --frozen-lockfile
@@ -138,7 +137,7 @@ src/settings/         Settings registry: one definition per section + route adap
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n
-src/components/       Svelte: общие компоненты, dashboard/* (оболочка и панели), dashboard/ui/* (примитивы)
+src/components/       Svelte: shared components, dashboard/* (shell and panels), dashboard/ui/* (primitives)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)
 docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (reverse-proxy example)

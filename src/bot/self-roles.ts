@@ -16,18 +16,19 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
     const fresh = await fetchMemberFresh(guild, userId, guild.members.cache.get(userId) ?? null);
     const panel = cachedPanel(guildId, panelId);
     const role = fresh?.guild.roles.cache.get(roleId);
-    if (!fresh || !panel || !role || role.managed || !role.editable) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
+    const lang = guildLang(guildId);
+    if (!fresh || !panel || !role || role.managed || !role.editable) return { text: selfRolesTr(lang, "roleUnavailable"), notify: true };
     const options = panel.options;
-    if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(guildLang(guildId), "roleUnavailable"), notify: true };
+    if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(lang, "roleUnavailable"), notify: true };
     const has = fresh.roles.cache.has(roleId);
     const action = panel.role_mode === "add" ? "add" : panel.role_mode === "remove" ? "remove" : has ? "remove" : "add";
     if ((action === "add" && has) || (action === "remove" && !has)) return { text: "", notify: false };
     if (action === "add" && !has && panel.role_limit > 0) {
-      if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(guildLang(guildId), "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
+      if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(lang, "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
     }
     await fresh.roles[action](role);
     const text = action === "remove"
-      ? selfRolesTr(guildLang(guildId), "roleRemoved", { role: role.name })
+      ? selfRolesTr(lang, "roleRemoved", { role: role.name })
       : panel.notify_template.replaceAll("{role}", () => role.name);
     return { text, notify: Boolean(panel.notify_enabled) };
   });

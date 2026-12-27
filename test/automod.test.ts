@@ -1,11 +1,12 @@
-import test from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  RULES, defaultRule, describeRule, escalatedTimeoutMs, escalationFactor, evaluateEmoji, evaluateFlood, parseConfig,
-  parseRuleInput, parseSettingsInput, punishmentRank, ruleChannelIds, ruleInput, strongest, type BotConfigs, type Rule,
+  RULES, defaultRule, describeRule, escalatedTimeoutMs, evaluateEmoji, evaluateFlood, parseConfig,
+  parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, strongest, type BotConfigs, type Rule,
 } from "../src/lib/automod/rules.ts";
 import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/text.ts";
 import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
+import { escalationFactor, punishmentRank } from "../src/lib/automod/evaluate.ts";
 import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
 
 const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0, mentionCount: 0, everyone: false };

@@ -7,8 +7,8 @@ import type { SettingsSection } from "../types.ts";
 
 export const loggingSection: SettingsSection<LoggingDto> = {
   key: "logging",
-  load: guildId => loggingState(guildId),
-  parse: body => parseLoggingInput(body),
+  load: loggingState,
+  parse: parseLoggingInput,
   validate: async (guildId, value) => {
     const result = await validateResources(guildId, {
       channels: { ids: [value.channelId], types: CHANNEL_TYPES.text },

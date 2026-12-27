@@ -47,12 +47,8 @@ function stripTrailing(value: string): string {
 
 function hostOf(value: string): string | null {
   const withProtocol = value.startsWith("www.") ? `https://${value}` : value;
-  try {
-    const host = new URL(withProtocol).hostname.toLowerCase().replace(/\.$/, "");
-    return host || null;
-  } catch {
-    return null;
-  }
+  const host = URL.parse(withProtocol)?.hostname.toLowerCase().replace(/\.$/, "");
+  return host || null;
 }
 
 function isLikelyDomain(host: string): boolean {
@@ -65,9 +61,7 @@ export function matchDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
-export function similarity(a: string, b: string): number {
-  const leftText = canonical(a);
-  const rightText = canonical(b);
+function similarityCanonical(leftText: string, rightText: string): number {
   if (leftText === rightText) return 1;
   if (leftText.length < 3 || rightText.length < 3) return 0;
   const grams = (value: string) => {
@@ -80,6 +74,10 @@ export function similarity(a: string, b: string): number {
   let shared = 0;
   for (const gram of left) if (right.has(gram)) shared++;
   return shared / (left.size + right.size - shared);
+}
+
+export function similarity(a: string, b: string): number {
+  return similarityCanonical(canonical(a), canonical(b));
 }
 
 function extensionOf(name: string): string {
@@ -134,14 +132,12 @@ export function extractFeatures(input: FeatureInput, needs: FeatureNeeds = {}): 
   const links = needs.links !== false;
   const media = needs.media !== false;
   const linkText = links ? deobfuscateLinks(input.content) : "";
-  const hosts: string[] = [];
+  const hostSet = new Set<string>();
   const invites: string[] = [];
   const inviteHosts: string[] = [];
   if (links) {
     const urls = [...linkText.matchAll(URL_RE)].map(match => stripTrailing(match[0]));
-    const addHost = (host: string | null) => {
-      if (host && !hosts.includes(host)) hosts.push(host);
-    };
+    const addHost = (host: string | null) => { if (host) hostSet.add(host); };
     for (const url of urls) addHost(hostOf(url));
     for (const match of linkText.matchAll(DOMAIN_RE)) {
       const host = hostOf(`https://${match[1]}`);
@@ -156,6 +152,7 @@ export function extractFeatures(input: FeatureInput, needs: FeatureNeeds = {}): 
     invites.push(...inviteMatches.map(match => match[1]!.toLowerCase()));
     inviteHosts.push(...new Set(inviteMatches.map(match => hostOf(`https://${match[0]}`)).filter((host): host is string => host !== null)));
   }
+  const hosts = [...hostSet];
   const attachments = media
     ? input.attachments.map(attachment => ({ name: attachment.name, extension: extensionOf(attachment.name), contentType: attachment.contentType }))
     : [];

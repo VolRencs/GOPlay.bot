@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, defaultLogCategories, logGroupEvents, type LogEvent } from "../src/lib/logging/registry.ts";
 import { renderLogEvent } from "../src/lib/logging/render.ts";

@@ -1,4 +1,5 @@
-import test from "node:test"; import assert from "node:assert/strict";
+import { test } from "node:test";
+import assert from "node:assert/strict";
 import { useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-player-");

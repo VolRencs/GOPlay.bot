@@ -1,13 +1,12 @@
 <script lang="ts">
   import { Image, User } from "@lucide/svelte";
   import { EMBED_LIMITS } from "#contracts/embeds.ts";
-  import type { EmbedField } from "../types.ts";
+  import type { EmbedFieldsValue } from "../types.ts";
   import ColorRow from "./ColorRow.svelte";
   import ToggleRow from "./ToggleRow.svelte";
   import EmbedFieldsEditor from "./EmbedFieldsEditor.svelte";
   import MediaField from "./MediaField.svelte";
 
-  type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
   type EmbedMediaSlot = {
     file: File | null;
     preview: string;

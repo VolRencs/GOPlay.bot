@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 
 export function useTempDb(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  process.on("exit", () => { try { rmSync(dir, { recursive: true, force: true }); } catch {  } });
   const path = join(dir, "bot.sqlite");
   process.env.DATABASE_PATH = path;
+  after(() => { try { rmSync(dir, { recursive: true, force: true }); } catch {  } });
   return path;
 }
 

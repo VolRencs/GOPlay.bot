@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
+import { cleanupUnusedUploads, embedUploadPrefix, embedUploadsDir, eventUploadPrefix, eventUploadsDir, extractFilenames, filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
+import { safeJson } from "./json.ts";
+import { parseEventEmbed } from "./events/embed.ts";
+import { embedsQueries, stmt } from "../db/statements.ts";
 
 const imageMimeTypes: readonly string[] = Object.keys(IMAGE_TYPE_BY_MIME);
 
@@ -119,4 +122,22 @@ export async function persistUploadedAssets<T extends string>(dir: string, prefi
     await writeFileAtomic(join(dir, asset.filename), asset.bytes);
     setAsset(asset.target, prefix + asset.filename);
   }
+}
+
+export function eventImageNames(embedJson: string, guildId: string): string[] {
+  const embed = parseEventEmbed(embedJson);
+  return extractFilenames(eventUploadPrefix(guildId), [embed.thumbnail?.url, embed.image?.url]);
+}
+
+export async function cleanupUnusedEventImages(guildId: string): Promise<void> {
+  await cleanupUnusedUploads(eventUploadsDir(guildId), stmt.eventEmbeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
+}
+
+function embedImageNames(payloadJson: string, guildId: string): string[] {
+  const payload = safeJson<{ author?: { iconUrl?: string }; thumbnail?: { url?: string }; image?: { url?: string } }>(payloadJson, {});
+  return extractFilenames(embedUploadPrefix(guildId), [payload.author?.iconUrl, payload.thumbnail?.url, payload.image?.url]);
+}
+
+export async function cleanupUnusedEmbedImages(guildId: string): Promise<void> {
+  await cleanupUnusedUploads(embedUploadsDir(guildId), embedsQueries.payloads.all(guildId), row => embedImageNames(row.payload_json, guildId), 60 * 60_000);
 }

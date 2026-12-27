@@ -57,7 +57,6 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 # 1. Системные зависимости (Debian/Ubuntu)
 sudo apt install ffmpeg
 ffmpeg -encoders | grep opus        # должен найти libopus
-# yt-dlp больше не нужен: ytrust — нативная зависимость pnpm
 
 # 2. Зависимости проекта
 pnpm i --frozen-lockfile

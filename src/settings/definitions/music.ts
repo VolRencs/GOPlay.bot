@@ -7,7 +7,7 @@ import type { SettingsSection } from "../types.ts";
 
 export const musicSection: SettingsSection<MusicDto> = {
   key: "music",
-  load: guildId => musicState(guildId),
+  load: musicState,
   parse: (body, _guildId, current) => parseMusicInput(body, current),
   validate: async (guildId, value) => {
     const channels = await validateResources(guildId, {

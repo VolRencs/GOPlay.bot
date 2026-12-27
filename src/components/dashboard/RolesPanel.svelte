@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
-  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto, RolePanelRowDto, SavedRolePanel } from "./types.ts";
+  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto, PanelOptionInput, RolePanelRowDto, SavedRolePanel } from "./types.ts";
   import { roleStyleLabels } from "../../lib/labels.ts";
   import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
   import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
@@ -24,7 +24,6 @@
   import { stableJson } from "../../lib/json.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
-  type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
   type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: "buttons" | "select" | "reaction"; limit: number; mode: string; notify: boolean; template: string };
   const defaultPanelOption = { roleId: "", label: "", emoji: "", buttonColor: "primary" };
   const emptyPanelDraft = (): PanelDraft => ({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
@@ -62,6 +61,12 @@
   const embeds = $derived(data.embeds);
   const sendings = $derived(data.sendings);
   const panels = $derived(data.panels);
+  const embedNameById = $derived(new Map(embeds.map(embed => [embed.id, embed.name])));
+  const channelNameById = $derived(new Map(channels.map(channel => [channel.id, channel.name])));
+  const sendingOptions = $derived([{ value: "", label: "Выберите сообщение" }, ...sendings.map(sending => ({
+    value: String(sending.id),
+    label: `${embedNameById.get(sending.embedId) ?? "Embed"} · #${channelNameById.get(sending.channelId) ?? sending.channelId} · ${formatTime(sending.sentAt)}`,
+  }))]);
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
   const busy = $derived(panelAction.busy);
   const draft = createConfigDraft<PanelDraft>(emptyPanelDraft, true);
@@ -188,11 +193,7 @@
             onChange={sendingId => set({ sendingId })}
             ariaLabel="Отправленное сообщение"
             placeholder="Выберите сообщение"
-            options={[{ value: "", label: "Выберите сообщение" }, ...sendings.map(s => {
-              const embed = embeds.find(e => e.id === s.embedId);
-              const ch = channels.find(c => c.id === s.channelId);
-              return { value: String(s.id), label: `${embed?.name ?? "Embed"} · #${ch?.name ?? s.channelId} · ${formatTime(s.sentAt)}` };
-            })]}
+            options={sendingOptions}
           /></label>
           <label>Тип<Select
             value={style}

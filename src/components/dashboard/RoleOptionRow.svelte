@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { buttonColorOptionsList, type Role, type ServerEmoji } from "./types.ts";
+  import { buttonColorOptionsList, type PanelOptionInput, type Role, type ServerEmoji } from "./types.ts";
   import EmojiField from "./ui/EmojiField.svelte";
   import Select from "./ui/Select.svelte";
 
-  type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
 
   let { option, index, roles, emojis, style, onChange, onRemove, removable }: {
     option: PanelOptionInput;

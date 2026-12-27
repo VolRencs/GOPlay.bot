@@ -9,8 +9,8 @@ import type { SettingsSection } from "../types.ts";
 
 export const autoroleSection: SettingsSection<AutoroleDto> = {
   key: "autorole",
-  load: guildId => autoroleState(guildId),
-  parse: body => parseAutoroleInput(body),
+  load: autoroleState,
+  parse: parseAutoroleInput,
   validate: async (guildId, value) => {
     if (!value.enabled) return null;
     if (!value.roleId) return jsonError("Выберите роль для автороли.");

@@ -10,24 +10,15 @@ import { json, jsonError, safeJson, stableJson } from "#lib/json.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { channelRef } from "#lib/format.ts";
-import { cleanupUnusedUploads, embedUploadPrefix, embedUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
+import { embedUploadPrefix, embedUploadsDir, rejectOversized } from "#lib/uploads.ts";
 import { logger } from "#lib/logger.ts";
 import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
-import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { bumpSettingsVersion } from "#lib/settings-version.ts";
 
 type RequestData = { id?: number; saveOnly?: boolean; updateMessage?: boolean; name: string; channelId?: string; mode?: "embed" | "text"; payload: EmbedContent };
-
-function draftImageNames(payloadJson:string,guildId:string) {
-  const payload=safeJson<{author?:{iconUrl?:string};thumbnail?:{url?:string};image?:{url?:string}}>(payloadJson,{});
-  return extractFilenames(embedUploadPrefix(guildId), [payload.author?.iconUrl, payload.thumbnail?.url, payload.image?.url]);
-}
-
-async function cleanupUnusedDraftImages(guildId:string) {
-  await cleanupUnusedUploads(embedUploadsDir(guildId), embedsQueries.payloads.all(guildId), row => draftImageNames(row.payload_json, guildId), 60 * 60_000);
-}
 
 function payloadDisplay(payloadJson: string): Record<string, unknown> {
   const p = safeJson<Record<string, unknown>>(payloadJson, {});
@@ -143,7 +134,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
     const before=data.id?embedsQueries.byId.get(data.id,guildId):undefined;
     if (data.id && !before) return jsonError("Шаблон не найден.", 404);
-    after(() => cleanupUnusedDraftImages(guildId));
+    after(() => cleanupUnusedEmbedImages(guildId));
     await persistAssets();
     const saved=JSON.stringify(payload), result=withTransaction(() => {
       const written=data.id
@@ -190,7 +181,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     if (!data.updateMessage) await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);
     throw error;
   }
-  after(() => cleanupUnusedDraftImages(guildId));
+  after(() => cleanupUnusedEmbedImages(guildId));
   if(current) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}» ${data.updateMessage ? "обновлён" : "отправлен заново"}: `,
     {"Название":current.name,"Режим":current.mode==="text"?"текст":"embed","Канал":current.channel_id?channelRef(current.channel_id):null,...payloadDisplay(current.payload_json)},
     {"Название":data.name.trim(),"Режим":mode==="text"?"текст":"embed","Канал":channelRef(channelId),...payloadDisplay(persisted)},
@@ -236,7 +227,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     embedsQueries.delete.run(id,guildId);
     bumpSettingsVersion(guildId);
   });
-  after(() => cleanupUnusedDraftImages(guildId));
+  after(() => cleanupUnusedEmbedImages(guildId));
   recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалён шаблон «${item.name}»${failed ? ` (не удалено сообщений: ${failed})` : ""}`);
   return json({ok:true, ...(failed ? { warning: `Не удалось удалить сообщений в Discord: ${failed}. Шаблон удалён из панели.` } : {})});
 });

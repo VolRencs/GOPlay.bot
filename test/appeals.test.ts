@@ -1,4 +1,5 @@
-import test from "node:test"; import assert from "node:assert/strict";
+import { test } from "node:test";
+import assert from "node:assert/strict";
 import type { Client } from "discord.js";
 import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
@@ -146,13 +147,13 @@ test("punishment reversal talks to Discord REST and swallows failures", async t 
     assert.equal(unban.ok, true);
     assert.match(calls[0]!.url, /\/guilds\/g1\/bans\/u1$/);
     assert.equal(calls[0]!.init.method, "DELETE");
-    const unbanHeaders = calls[0]!.init.headers as Record<string, string>;
-    assert.ok(!("content-type" in unbanHeaders) || !unbanHeaders["content-type"], "DELETE без тела не должен нести content-type");
+    const unbanHeaders = new Headers(calls[0]!.init.headers);
+    assert.ok(!unbanHeaders.has("content-type"), "DELETE без тела не должен нести content-type");
     const untimeout = await applyAppealReversal("ru", "g1", "u1", "untimeout");
     assert.equal(untimeout.ok, true);
     assert.match(calls[1]!.url, /\/guilds\/g1\/members\/u1$/);
     assert.equal(calls[1]!.init.method, "PATCH");
-    assert.ok(("content-type" in (calls[1]!.init.headers as Record<string, string>)), "PATCH с телом несёт content-type");
+    assert.ok(new Headers(calls[1]!.init.headers).has("content-type"), "PATCH с телом несёт content-type");
     failing = true;
     assert.equal((await applyAppealReversal("ru", "g1", "u1", "unban")).ok, false);
   });

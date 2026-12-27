@@ -1,7 +1,7 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr } from "../../lib/i18n/bot/automod.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodGet, type Punishment, type Rule, type WindowEntry } from "../../lib/automod/rules.ts";
+import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodGet, type Punishment, type Rule, type RuleKind, type WindowEntry } from "../../lib/automod/rules.ts";
 import { extractFeatures } from "../../lib/automod/text.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
 import { clearBotAction, markBotAction } from "../logging/index.ts";
@@ -24,10 +24,20 @@ const snapshotFor = createGuildSettingsCache<AutomodGet>(guildId => ({
 }));
 export const invalidateAutomodSnapshot = snapshotFor.deleteGuild;
 
+type FeatureNeedsCache = { kinds: Set<RuleKind>; needsLinks: boolean; needsMedia: boolean };
+const featureNeedsCache = new WeakMap<readonly Rule[], FeatureNeedsCache>();
+function featureNeeds(rules: readonly Rule[]): FeatureNeedsCache {
+  let cached = featureNeedsCache.get(rules);
+  if (!cached) {
+    const kinds = new Set(rules.map(rule => rule.kind));
+    cached = { kinds, needsLinks: kinds.has("links") || kinds.has("channelPolicy"), needsMedia: kinds.has("attachments") || kinds.has("channelPolicy") };
+    featureNeedsCache.set(rules, cached);
+  }
+  return cached;
+}
+
 function messageFeatures(message: Message<true>, rules: readonly Rule[]) {
-  const kinds = new Set(rules.map(rule => rule.kind));
-  const needsLinks = kinds.has("links") || kinds.has("channelPolicy");
-  const needsMedia = kinds.has("attachments") || kinds.has("channelPolicy");
+  const { kinds, needsLinks, needsMedia } = featureNeeds(rules);
   return extractFeatures({
     channelId: message.channelId,
     content: message.content,
@@ -64,11 +74,13 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
   const guild = message.guild;
   if (!message.author || message.author.bot || message.webhookId || message.system) return;
+  const { settings, rules } = snapshotFor.get(guild.id);
+  const trap = settings.trapChannelId === message.channelId;
+  if (!rules.length && !trap) return;
   const member = message.member ?? await guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
-  const { settings, rules } = snapshotFor.get(guild.id);
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
-  if (settings.trapChannelId === message.channelId) return handleTrap(client, message, member);
+  if (trap) return handleTrap(client, message, member);
   if (!rules.length) return;
   if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`)) return;
   const features = messageFeatures(message, rules);
@@ -132,13 +144,19 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
 export function registerAutomod(client: Client): void {
   if (registered) return;
   registered = true;
+  const active = (guildId: string, channelId: string) => {
+    const { settings, rules } = snapshotFor.get(guildId);
+    return rules.length > 0 || settings.trapChannelId === channelId;
+  };
   on(client, Events.MessageCreate, "AUTOMOD", message => {
-    if (!message.inGuild()) return;
+    if (!message.inGuild() || !message.author || message.author.bot || message.webhookId || message.system) return;
+    if (!active(message.guild.id, message.channelId)) return;
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, false)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки сообщения", message.guild?.id, message.id, error));
   });
   on(client, Events.MessageUpdate, "AUTOMOD:EDIT", (oldMessage, message) => {
     if (!message.inGuild() || !message.author || message.author.bot) return;
     if (!oldMessage.partial && oldMessage.content === message.content) return;
+    if (!active(message.guild.id, message.channelId)) return;
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));
   });
   runtime.timer("automod:prune", 10 * 60_000, "AUTOMOD:PRUNE", pruneAutomodState);

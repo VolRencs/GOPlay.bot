@@ -15,7 +15,7 @@ const serverEnv = {
   HOST: "127.0.0.1",
   PORT: "3000",
   PROTOCOL_HEADER: "x-forwarded-proto",
-  BODY_SIZE_LIMIT: "64M",
+  BODY_SIZE_LIMIT: "34M",
 };
 const children: ChildProcess[] = [
   spawn(process.execPath, serverArgs, { stdio: "inherit", cwd: root, env: serverEnv }),

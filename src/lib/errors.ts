@@ -1,7 +1,7 @@
 import { logger } from "./logger.ts";
 import type { Interaction, RepliableInteraction } from "discord.js";
 
-const EPHEMERAL_FLAG = 1 << 6;
+const EPHEMERAL_FLAG = 1 << 6; // discord.js MessageFlags.Ephemeral (kept local so web routes don't import discord.js)
 
 export function guard(scope: string, fn: () => unknown): void {
   void Promise.try(fn).catch((error: unknown) => logger.error(`[${scope}]`, error));

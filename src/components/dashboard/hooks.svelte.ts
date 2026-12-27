@@ -50,7 +50,7 @@ export function createApiLoad<T>(
   options: { request: (signal: AbortSignal) => Promise<ApiResult<T>>; onData: (data: T) => void },
   deps: () => readonly unknown[],
 ) {
-  const load = createApiRequest(options.request, deps, data => options.onData(data));
+  const load = createApiRequest(options.request, deps, options.onData);
   return { get error() { return load.error; }, reload: load.reload };
 }
 
@@ -99,7 +99,9 @@ export function createPanelAction(options: { onDone: PanelNotify; onError: Panel
 export function createConfigDraft<T>(initial: T | (() => T), initiallySaved: boolean, sortArrays = false) {
   let value = $state.raw<T>(typeof initial === "function" ? (initial as () => T)() : initial) as T;
   let saved = $state.raw<T | null>(initiallySaved ? value : null);
-  const dirty = $derived(saved !== null && stableJson(value, sortArrays) !== stableJson(saved, sortArrays));
+  const valueJson = $derived(stableJson(value, sortArrays));
+  const savedJson = $derived(saved === null ? null : stableJson(saved, sortArrays));
+  const dirty = $derived(savedJson !== null && valueJson !== savedJson);
 
   const setValue = (next: T | ((current: T) => T)): void => {
     value = typeof next === "function" ? (next as (current: T) => T)(value) : next;

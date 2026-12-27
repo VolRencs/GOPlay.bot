@@ -7,8 +7,8 @@ import type { SettingsSection } from "../types.ts";
 
 export const welcomeSection: SettingsSection<WelcomeDto> = {
   key: "welcome",
-  load: guildId => welcomeState(guildId),
-  parse: body => parseWelcomeInput(body),
+  load: welcomeState,
+  parse: parseWelcomeInput,
   validate: async (guildId, value) => {
     const result = await validateResources(guildId, {
       channels: { ids: [value.enabled ? value.channelId : null, value.goodbyeEnabled ? value.goodbyeChannelId : null], types: CHANNEL_TYPES.text },

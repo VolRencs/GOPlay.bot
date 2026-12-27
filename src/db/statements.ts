@@ -1,4 +1,4 @@
-import { read, upsert, write } from "./typed.ts";
+import { read, upsert, write, type ReadStatement } from "./typed.ts";
 import type {
   AppealCounterRow, AppealExistingRow, AppealPunishmentRow, AppealRow,
   AutoroleSettingsRow,
@@ -55,13 +55,13 @@ export const stmt = {
   cleanupUserStats: write("DELETE FROM guild_daily_user_stats WHERE day<?"),
   cleanupHourlyStats: write("DELETE FROM guild_hourly_messages WHERE day<?"),
   cleanupDailyStats: write("DELETE FROM guild_daily_metrics WHERE day<?"),
-  tempPresets: read<TempPresetRow>("SELECT * FROM temp_channel_presets WHERE guild_id=? ORDER BY id"),
-  tempAll: read<TempChannelRow>("SELECT * FROM temp_channels"),
-  tempAllByGuild: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=?"),
-  tempByOwner: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=? AND owner_id=?"),
+  tempPresets: read<TempPresetRow>("SELECT id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close FROM temp_channel_presets WHERE guild_id=? ORDER BY id"),
+  tempAll: read<TempChannelRow>("SELECT guild_id,channel_id,owner_id,panel_message_id,config_json FROM temp_channels"),
+  tempAllByGuild: read<TempChannelRow>("SELECT guild_id,channel_id,owner_id,panel_message_id,config_json FROM temp_channels WHERE guild_id=?"),
+  tempByOwner: read<TempChannelRow>("SELECT guild_id,channel_id,owner_id,panel_message_id,config_json FROM temp_channels WHERE guild_id=? AND owner_id=?"),
   tempOwners: read<{ owner_id: string }>("SELECT owner_id FROM temp_channels WHERE guild_id=?"),
-  tempByChannel: read<TempChannelRow>("SELECT * FROM temp_channels WHERE channel_id=?"),
-  tempByPanel: read<TempChannelRow>("SELECT * FROM temp_channels WHERE guild_id=? AND panel_message_id=?"),
+  tempByChannel: read<TempChannelRow>("SELECT guild_id,channel_id,owner_id,panel_message_id,config_json FROM temp_channels WHERE channel_id=?"),
+  tempByPanel: read<TempChannelRow>("SELECT guild_id,channel_id,owner_id,panel_message_id,config_json FROM temp_channels WHERE guild_id=? AND panel_message_id=?"),
   tempInsert: write("INSERT INTO temp_channels(guild_id,channel_id,owner_id,panel_message_id,config_json,created_at) VALUES(?,?,?,?,?,?)"),
   tempDelete: write("DELETE FROM temp_channels WHERE channel_id=?"),
   tempUpdateOwner: write("UPDATE temp_channels SET owner_id=? WHERE channel_id=?"),
@@ -123,9 +123,9 @@ export const stmt = {
   levelRewardsAll: read<LevelReward>("SELECT level,role_id FROM level_rewards WHERE guild_id=? ORDER BY level"),
   levelRewardsDelete: write("DELETE FROM level_rewards WHERE guild_id=?"),
   levelRewardsInsert: write("INSERT INTO level_rewards(guild_id,level,role_id) VALUES(?,?,?)"),
-  appealPunishment: read<AppealPunishmentRow>("SELECT id,guild_id,user_id,type,reason,created_at FROM moderation_actions WHERE id=?"),
+  appealPunishment: read<AppealPunishmentRow>("SELECT guild_id,user_id,type FROM moderation_actions WHERE id=?"),
   appealById: read<AppealRow>("SELECT * FROM appeals WHERE id=? AND guild_id=?"),
-  appealExisting: read<AppealExistingRow>("SELECT id,number,status FROM appeals WHERE punishment_id=?"),
+  appealExisting: read<AppealExistingRow>("SELECT number,status FROM appeals WHERE punishment_id=?"),
   appealInsert: write("INSERT INTO appeals(guild_id,user_id,punishment_id,type,reason,status,number,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)"),
   appealUpdate: write("UPDATE appeals SET status=?,moderator_comment=?,updated_at=?,reviewed_by=?,reviewed_at=? WHERE id=? AND guild_id=? AND status=?"),
   appealNextNumber: read<AppealCounterRow>("UPDATE guilds SET appeal_counter = appeal_counter + 1 WHERE id = ? RETURNING appeal_counter"),
@@ -145,10 +145,8 @@ export const stmt = {
   eventsByChannel: read<{ id: string; event_role_id: string | null }>("SELECT id,event_role_id FROM events WHERE guild_id=? AND channel_id=?"),
   eventEmbeds: read<{ embed_json: string }>("SELECT embed_json FROM events WHERE guild_id=?"),
   eventsDueLive: read<EventRow>("SELECT * FROM events WHERE status='scheduled' AND scheduled_at<=?"),
-  eventsMissingMessage: read<EventRow>("SELECT * FROM events WHERE message_id IS NULL AND status IN ('scheduled','live') ORDER BY scheduled_at LIMIT 50"),
   eventsMissingMessageForGuilds: read<EventRow>("SELECT * FROM events WHERE message_id IS NULL AND status IN ('scheduled','live') AND guild_id IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 50"),
-  eventsWithMessage: read<EventRow>("SELECT * FROM events WHERE message_id IS NOT NULL AND status IN ('scheduled','live') ORDER BY scheduled_at LIMIT 500"),
-  eventsWithMessageForGuilds: read<EventRow>("SELECT * FROM events WHERE message_id IS NOT NULL AND status IN ('scheduled','live') AND guild_id IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 500"),
+  eventsWithMessageForGuilds: read<EventRow & { message_id: string }>("SELECT * FROM events WHERE message_id IS NOT NULL AND status IN ('scheduled','live') AND guild_id IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 500"),
   eventsOfUserInGuild: read<{ event_id: string }>("SELECT p.event_id FROM event_participants p JOIN events e ON e.id=p.event_id WHERE e.guild_id=? AND p.user_id=?"),
   eventNextInSeries: read<EventNextSeriesRow>("SELECT id FROM events WHERE series_id=? AND status='scheduled' LIMIT 1"),
   eventFlipLive: write("UPDATE events SET status='live',started_at=COALESCE(started_at,?),updated_at=? WHERE id=? AND status='scheduled'"),
@@ -253,7 +251,7 @@ export const statsQueries = {
   peakHour: read<{ day: string; hour: number; messages: number }>("SELECT day,hour,messages FROM guild_hourly_messages WHERE guild_id=? AND day>=? ORDER BY messages DESC LIMIT 1"),
 };
 
-const auditBase = "SELECT id,user_name,actor_account_id,section,summary,created_at FROM dashboard_audit WHERE guild_id=?";
+const auditBase = "SELECT id,user_name,section,summary,created_at FROM dashboard_audit WHERE guild_id=?";
 export const auditQueries = {
   list: read<AuditEntrySource>(`${auditBase} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
   bySection: read<AuditEntrySource>(`${auditBase} AND section=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
@@ -296,3 +294,9 @@ export const tempchannelQueries = {
   delete: write("DELETE FROM temp_channel_presets WHERE guild_id=?"),
   insert: write("INSERT INTO temp_channel_presets(guild_id,name,trigger_channel_ids_json,category_id,name_template,user_limit,can_rename,can_manage_access,can_close) VALUES(?,?,?,?,?,?,?,?,?)"),
 };
+
+let discordAccountStmt: ReadStatement<{ id: string; accountId: string }> | null = null;
+export function discordAccountOf(userId: string) {
+  discordAccountStmt ??= read<{ id: string; accountId: string }>("SELECT id, accountId FROM account WHERE userId=? AND providerId='discord'");
+  return discordAccountStmt.get(userId);
+}

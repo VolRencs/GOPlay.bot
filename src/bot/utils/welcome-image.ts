@@ -90,8 +90,8 @@ async function fetchAvatar(url: string): Promise<Buffer | null> {
     markAvatarFailure(url);
     return null;
   };
-  let parsed: URL;
-  try { parsed = new URL(url); } catch { return reject("[WELCOME] Некорректный URL аватара", url); }
+  const parsed = URL.parse(url);
+  if (!parsed) return reject("[WELCOME] Некорректный URL аватара", url);
   if (parsed.protocol !== "https:" || !AVATAR_HOSTS.has(parsed.hostname.toLowerCase())) {
     return reject("[WELCOME] Недопустимый хост аватара", parsed.hostname);
   }

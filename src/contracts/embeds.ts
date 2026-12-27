@@ -123,7 +123,6 @@ export type EmbedDto = {
   name: string;
   payload: EmbedPayload;
   mode: "embed" | "text";
-  updatedAt: number;
   channelId: string | null;
   messageId: string | null;
 };
@@ -162,7 +161,6 @@ export function toDto(row: EmbedSource): EmbedDto {
     name: row.name,
     payload: parseEmbedJson(row.payload_json),
     mode: row.mode,
-    updatedAt: row.updated_at,
     channelId: row.channel_id,
     messageId: row.message_id,
   };

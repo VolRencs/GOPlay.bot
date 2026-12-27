@@ -55,7 +55,7 @@ export function parseTempchannelsInput(body: unknown): ParseResult<TempPutBody> 
   return { ok: true, value: { presets } };
 }
 
-export function toDto(row: Omit<TempPresetRow, "guild_id">): TempPresetDto {
+export function toDto(row: TempPresetRow): TempPresetDto {
   return {
     id: row.id,
     name: row.name,

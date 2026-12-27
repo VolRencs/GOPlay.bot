@@ -14,7 +14,8 @@ const kilobyte = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte
 export const formatTime = (timestamp: number): string =>
   Number.isFinite(timestamp) && Math.abs(timestamp) <= 8_640_000_000_000_000 ? dateTime.format(timestamp) : "—";
 
-export const isoDay = (at = Date.now()): string => new Date(at).toISOString().slice(0, 10);
+export const isoDayOf = (date: Date): string => date.toISOString().slice(0, 10);
+export const isoDay = (at = Date.now()): string => isoDayOf(new Date(at));
 
 export const normalizeReason = (reason: string | null | undefined): string => reason?.trim() || "—";
 

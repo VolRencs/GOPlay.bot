@@ -1,4 +1,5 @@
 import type { ButtonStyleName } from "../../lib/constants.ts";
+import type { EmbedField } from "../../contracts/embeds.ts";
 import type { RoleMode, RoleStyle } from "../../contracts/roles.ts";
 
 export {
@@ -19,6 +20,8 @@ export type { EmbedDto, EmbedField, EmbedPayload, EmbedSendingDto, EmbedsGetDto 
 export type { RolePanelRowDto } from "../../contracts/roles.ts";
 
 export type PanelNotify = (message: string, tone?: "ok" | "warn") => void;
+export type PanelOptionInput = { roleId: string; label: string; emoji: string; buttonColor: string };
+export type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
 export type PanelFail = (message: string) => void;
 export type SavedRolePanel = {
   id: number;

@@ -1,4 +1,5 @@
 import { createContext, untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { apiSend } from "./api.ts";
 import { createApiLoad } from "./hooks.svelte.ts";
 import { isSaveActive } from "./actions.svelte.ts";
@@ -17,8 +18,7 @@ export function createDashboardState(guildId: string) {
   let toasts = $state<Toast[]>([]);
   const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let toastSeq = 0;
-  let changesVersion = $state(0);
-  const changes = new Map<string, () => ChangeEntry>();
+  const changes = new SvelteMap<string, () => ChangeEntry>();
   let savingAll = false;
 
   $effect(() => () => {
@@ -62,17 +62,14 @@ export function createDashboardState(guildId: string) {
 
   function registerChanges(key: string, entry: () => ChangeEntry): () => void {
     changes.set(key, entry);
-    changesVersion++;
     return () => {
       untrack(() => {
         if (changes.get(key) === entry) changes.delete(key);
-        changesVersion++;
       });
     };
   }
 
   const isDirty = $derived.by(() => {
-    void changesVersion;
     for (const entry of changes.values()) if (entry().dirty) return true;
     return false;
   });
@@ -91,7 +88,6 @@ export function createDashboardState(guildId: string) {
         ok = await entry.save(false) && ok;
       }
       const clean = [...changes.values()].every(entryFn => !entryFn().dirty);
-      changesVersion++;
       if (ok && hadDirty && clean) notify("Все изменения сохранены.");
       return ok && clean;
     } finally {
@@ -102,7 +98,6 @@ export function createDashboardState(guildId: string) {
   function discardAll(): void {
     if (savingAll || isSaveActive()) { notify("Дождитесь завершения текущего сохранения.", "warn"); return; }
     for (const entryFn of [...changes.values()]) entryFn().discard();
-    changesVersion++;
   }
 
   return {

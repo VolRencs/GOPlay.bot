@@ -17,14 +17,8 @@ type EventContentDto = {
 
 export type EventInputDto = EventContentDto & { id?: string };
 
-export type EventViewDto = EventContentDto & {
+export type EventViewDto = Omit<EventContentDto, "messageId"> & {
   id: string;
-  guildId: string;
-  createdAt: number;
-  updatedAt: number;
-  startedAt: number | null;
-  completedAt: number | null;
-  cancelledAt: number | null;
   stats: Record<string, unknown> | null;
   counts: EventCounts;
   participants: { userId: string; joinedAt: number; waitlist: boolean }[];

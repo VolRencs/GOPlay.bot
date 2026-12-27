@@ -10,25 +10,15 @@ import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/format.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
-import { cleanupUnusedUploads, eventUploadPrefix, eventUploadsDir, extractFilenames, rejectOversized } from "#lib/uploads.ts";
-import { AssetError, collectFormAssets, discordMessageBody, persistUploadedAssets, reattachStoredAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
+import { eventUploadPrefix, eventUploadsDir, rejectOversized } from "#lib/uploads.ts";
+import { AssetError, cleanupUnusedEventImages, collectFormAssets, discordMessageBody, persistUploadedAssets, reattachStoredAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
 import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
 import type { EventInputDto, EventListDto } from "#contracts/events.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { stmt } from "#db/statements.ts";
 
 type EventImageTarget = "thumbnail" | "image";
-
-function eventImageNames(embedJson: string, guildId: string) {
-  const embed = parseEventEmbed(embedJson);
-  return extractFilenames(eventUploadPrefix(guildId), [embed.thumbnail?.url, embed.image?.url]);
-}
-
-async function cleanupUnusedEventImages(guildId: string) {
-  await cleanupUnusedUploads(eventUploadsDir(guildId), stmt.eventEmbeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
-}
 
 const statusLabel = (status: string) => eventStatusMeta[status]?.label.ru ?? status;
 

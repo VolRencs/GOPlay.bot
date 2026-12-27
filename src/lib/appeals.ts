@@ -39,7 +39,7 @@ function nextAppealNumber(guildId: string): number {
   return row.appeal_counter;
 }
 
-function existingError(lang: Locale, existing: { id: number; number: number; status: AppealStatus } | undefined) {
+function existingError(lang: Locale, existing: { number: number; status: AppealStatus } | undefined) {
   if (!existing) return trAppeals(lang, "createFail");
   if (existing.status === "declined") return trAppeals(lang, "alreadyDeclined");
   return trAppeals(lang, "duplicateShort", { n: String(existing.number) });

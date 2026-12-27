@@ -17,11 +17,17 @@ export function windowKey(guildId: string, userId: string, kind: string, scope: 
 
 export function recordWindow(key: string, entry: WindowEntry, windowSeconds: number): WindowEntry[] {
   const cutoff = entry.at - windowSeconds * 1000;
-  const values = (buckets.get(key) ?? []).filter(value => value.at >= cutoff);
+  let values = buckets.get(key);
+  if (!values) {
+    if (buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value!);
+    values = [];
+    buckets.set(key, values);
+  }
+  let drop = 0;
+  while (drop < values.length && values[drop]!.at < cutoff) drop++;
+  if (drop > 0) values.splice(0, drop);
   values.push(entry);
   if (values.length > MAX_BUCKET) values.splice(0, values.length - MAX_BUCKET);
-  if (!buckets.has(key) && buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value!);
-  buckets.set(key, values);
   return values;
 }
 

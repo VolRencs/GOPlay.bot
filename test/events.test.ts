@@ -1,11 +1,13 @@
-import test from "node:test"; import assert from "node:assert/strict";
-import { seedGuilds, useTempDb } from "./helpers.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-events-test-");
 import type { EventInputDto } from "../src/contracts/events.ts";
 const store = await import("../src/lib/events/store.ts");
 const embed = await import("../src/lib/events/embed.ts");
-const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEvents, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
+const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
+const listEvents = (guildId: string) => listEventsPage(guildId, 1000, 0).events;
 const { parseEventEmbed, parseEventButtons, renderEventEmbed, renderEventButtons, renderableOf } = embed;
 
 await seedGuilds(["g1", "g2", "g3"]);
@@ -256,8 +258,9 @@ test("listEventsPage отдаёт total и соблюдает limit/offset", () 
 });
 
 test("applyEventRole and sendReminderDm are no-ops without a token", async () => {
-  delete process.env.DISCORD_TOKEN;
-  const row = insertEvent("g1", baseInput());
-  await applyEventRole("g1", "u1", row.event_role_id, true);
-  assert.equal(await sendReminderDm("u1", row), false);
+  await withToken("", async () => {
+    const row = insertEvent("g1", baseInput());
+    await applyEventRole("g1", "u1", row.event_role_id, true);
+    assert.equal(await sendReminderDm("u1", row), false);
+  });
 });

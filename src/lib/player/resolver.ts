@@ -18,20 +18,16 @@ const ALLOWED_MEDIA_HOSTS = new Set([
 ]);
 
 export function isAllowedMediaUrl(query: string): boolean {
-  try {
-    const url = new URL(query);
-    return (url.protocol === "https:" || url.protocol === "http:") && ALLOWED_MEDIA_HOSTS.has(url.hostname.toLowerCase());
-  } catch { return false; }
+  const url = URL.parse(query);
+  return Boolean(url && (url.protocol === "https:" || url.protocol === "http:") && ALLOWED_MEDIA_HOSTS.has(url.hostname.toLowerCase()));
 }
 
 export function isAllowedStreamUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-    const host = url.hostname.toLowerCase();
-    if (host === "googlevideo.com" || host.endsWith(".googlevideo.com")) return true;
-    return ALLOWED_MEDIA_HOSTS.has(host);
-  } catch { return false; }
+  const url = URL.parse(value);
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) return false;
+  const host = url.hostname.toLowerCase();
+  if (host === "googlevideo.com" || host.endsWith(".googlevideo.com")) return true;
+  return ALLOWED_MEDIA_HOSTS.has(host);
 }
 
 // SSRF guard: only allowlisted YouTube hosts reach the resolver.
@@ -40,22 +36,21 @@ export const safeMediaTarget = (query: string): string | null => (isAllowedMedia
 /** Keep signed URLs and credentials out of logs and error details. */
 export function redactMediaUrl(value: string): string {
   return value.replace(/https?:\/\/[^\s"'<>]+/g, raw => {
-    try {
-      const url = new URL(raw);
-      const host = url.hostname.toLowerCase();
-      const sensitiveQuery = [...url.searchParams.keys()].some(key => /^(?:sig|signature|token|expires?|key|api_key|auth|password|secret|ip)$/i.test(key));
-      if (host === "googlevideo.com" || host.endsWith(".googlevideo.com") || url.username || url.password || sensitiveQuery) {
-        return `${url.protocol}//${host}/[redacted]`;
-      }
-    } catch {  }
+    const url = URL.parse(raw);
+    if (!url) return raw;
+    const host = url.hostname.toLowerCase();
+    const sensitiveQuery = [...url.searchParams.keys()].some(key => /^(?:sig|signature|token|expires?|key|api_key|auth|password|secret|ip)$/i.test(key));
+    if (host === "googlevideo.com" || host.endsWith(".googlevideo.com") || url.username || url.password || sensitiveQuery) {
+      return `${url.protocol}//${host}/[redacted]`;
+    }
     return raw;
   });
 }
 
 export function isSingleYouTubeVideoUrl(query: string): boolean {
   if (!/^https?:\/\//i.test(query)) return false;
-  let url: URL;
-  try { url = new URL(query); } catch { return false; }
+  const url = URL.parse(query);
+  if (!url) return false;
   const host = url.hostname.toLowerCase();
   if (!ALLOWED_MEDIA_HOSTS.has(host)) return false;
   if (url.searchParams.has("list")) return false;
@@ -110,8 +105,8 @@ function evictOldest<K, V>(map: Map<K, V>): void {
 export function normalizeTrackKey(query: string): string {
   const trimmed = query.trim();
   if (!/^https?:\/\//i.test(trimmed)) return trimmed.toLowerCase();
-  let url: URL;
-  try { url = new URL(trimmed); } catch { return trimmed.toLowerCase(); }
+  const url = URL.parse(trimmed);
+  if (!url) return trimmed.toLowerCase();
   url.hostname = url.hostname.replace(/^(?:www|m|music)\./i, "").toLowerCase();
   for (const junk of ["t", "si", "feature", "pp"]) url.searchParams.delete(junk);
   const list = url.searchParams.get("list");
@@ -445,8 +440,7 @@ async function refreshMedia(track: Track, key: string): Promise<MediaSourceResul
   const headers = formatHeaders(audio);
   const expiresAt = formatExpiresAt(audio) ?? Date.now() + MEDIA_URL_TTL_MS;
   if (!isAllowedStreamUrl(audio.url)) {
-    let host = "invalid";
-    try { host = new URL(audio.url).hostname; } catch {  }
+    const host = URL.parse(audio.url)?.hostname ?? "invalid";
     logger.warn("[MUSIC] ytrust вернул URL недопустимого хоста", host);
     return { ok: false, detail: "resolved URL is not an allowed media host", code: "UNSAFE_URL" };
   }

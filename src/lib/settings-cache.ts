@@ -1,10 +1,11 @@
 import { guildSettingsVersion } from "./settings-version.ts";
 
+const CACHE_TTL_MS = 10_000;
+const MAX_ENTRIES = 1_000;
+
 type VersionedCacheOptions<K, V> = {
   load: (key: K) => V;
   guildOf: (key: K) => string;
-  ttlMs?: number;
-  maxEntries?: number;
 };
 
 type Entry<V> = { value: V; version: number; expiresAt: number };
@@ -13,16 +14,17 @@ type Entry<V> = { value: V; version: number; expiresAt: number };
  * Cache that invalidates as soon as the guild settings generation changes.
  * The TTL is only a safety net for writes that bypass bumpSettingsVersion.
  */
-export function createVersionedCache<K, V>({ load, guildOf, ttlMs = 10_000, maxEntries = 1_000 }: VersionedCacheOptions<K, V>) {
+export function createVersionedCache<K, V>({ load, guildOf }: VersionedCacheOptions<K, V>) {
   const entries = new Map<K, Entry<V>>();
   return {
     get(key: K): V {
       const version = guildSettingsVersion(guildOf(key));
       const hit = entries.get(key);
-      if (hit && hit.version === version && hit.expiresAt > Date.now()) return hit.value;
+      const now = Date.now();
+      if (hit && hit.version === version && hit.expiresAt > now) return hit.value;
       const value = load(key);
-      entries.set(key, { value, version, expiresAt: Date.now() + ttlMs });
-      while (entries.size > maxEntries) {
+      entries.set(key, { value, version, expiresAt: now + CACHE_TTL_MS });
+      while (entries.size > MAX_ENTRIES) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) break;
         entries.delete(oldest);
@@ -38,6 +40,6 @@ export function createVersionedCache<K, V>({ load, guildOf, ttlMs = 10_000, maxE
   };
 }
 
-export function createGuildSettingsCache<V>(load: (guildId: string) => V, ttlMs = 10_000) {
-  return createVersionedCache<string, V>({ load, guildOf: guildId => guildId, ttlMs });
+export function createGuildSettingsCache<V>(load: (guildId: string) => V) {
+  return createVersionedCache<string, V>({ load, guildOf: guildId => guildId });
 }

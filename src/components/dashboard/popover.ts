@@ -1,3 +1,5 @@
+import { on } from "svelte/events";
+
 export type PopoverCoords = { left: number; width: number; top?: number; bottom?: number };
 
 export function listenPopoverDismiss(options: {
@@ -12,16 +14,13 @@ export function listenPopoverDismiss(options: {
     event.preventDefault();
     options.onDismiss();
   };
-  document.addEventListener("pointerdown", onPointerDown);
-  document.addEventListener("keydown", onKeyDown);
-  window.addEventListener("scroll", onScrollOrResize, true);
-  window.addEventListener("resize", onScrollOrResize);
-  return () => {
-    document.removeEventListener("pointerdown", onPointerDown);
-    document.removeEventListener("keydown", onKeyDown);
-    window.removeEventListener("scroll", onScrollOrResize, true);
-    window.removeEventListener("resize", onScrollOrResize);
-  };
+  const offs = [
+    on(document, "pointerdown", onPointerDown),
+    on(document, "keydown", onKeyDown),
+    on(window, "scroll", onScrollOrResize, { capture: true }),
+    on(window, "resize", onScrollOrResize),
+  ];
+  return () => { for (const off of offs) off(); };
 }
 
 export const placeEmojiPopover = (rect: DOMRect): PopoverCoords => {

@@ -1,7 +1,8 @@
 import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
 import { hash } from "node:crypto";
 import { auth } from "./auth.ts";
-import { read, type ReadStatement } from "../db/typed.ts";
+import { read } from "../db/typed.ts";
+import { discordAccountOf } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 import { createLimiter, ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR } from "./constants.ts";
@@ -33,12 +34,6 @@ type GuildCache = { guilds?: DiscordGuild[]; expiresAt: number; pending: Promise
 const guildCache = new Map<string, GuildCache>();
 const cacheKey = (token: string) => hash("sha256", token, "hex");
 const guildExists = read<Record<string, unknown>>("SELECT 1 FROM guilds WHERE id=?");
-let discordAccountStmt: ReadStatement<{ id: string; accountId: string }> | null = null;
-function discordAccountOf(userId: string) {
-  discordAccountStmt ??= read<{ id: string; accountId: string }>("SELECT id, accountId FROM account WHERE userId=? AND providerId='discord'");
-  return discordAccountStmt.get(userId);
-}
-
 class DiscordAuthError extends Error {}
 
 async function requestGuilds(accessToken: string, retry = true): Promise<DiscordGuild[]> {
@@ -84,7 +79,7 @@ export async function discordGuilds(requestHeaders: Headers, accountId?: string)
   const token = await discordAccessToken(requestHeaders, accountId);
   if (!token.accessToken) throw new DiscordAuthError("Discord access token missing");
   const key = cacheKey(token.accessToken), now = Date.now();
-  for (const [k, e] of guildCache) if (k !== key && !e.pending && e.expiresAt < now) guildCache.delete(k);
+  if (guildCache.size > 100) for (const [k, e] of guildCache) if (k !== key && !e.pending && e.expiresAt < now) guildCache.delete(k);
   const existing = guildCache.get(key);
   if (existing?.guilds && existing.expiresAt > now) return existing.guilds;
   if (existing?.pending) return existing.pending;
@@ -141,11 +136,9 @@ const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
 function sameOriginUrl(value: string, request: Request): boolean {
-  try {
-    const actual = new URL(value).origin;
-    const canonical = new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
-    return actual === canonical;
-  } catch { return false; }
+  const actual = URL.parse(value)?.origin;
+  const canonical = URL.parse(process.env.BETTER_AUTH_URL ?? request.url)?.origin;
+  return Boolean(actual && canonical && actual === canonical);
 }
 
 function sameOrigin(request: Request): boolean {
@@ -175,10 +168,12 @@ function mutationGate(request: Request): Response | null {
 }
 
 const rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
-function rateLimit(key: string, limit = 120, windowMs = 60_000): Response | null {
+const RATE_LIMIT = 120;
+const RATE_WINDOW_MS = 60_000;
+function rateLimit(key: string): Response | null {
   const now = Date.now();
-  const bucket = rateBuckets.get(key) ?? { tokens: limit, updatedAt: now };
-  bucket.tokens = Math.min(limit, bucket.tokens + ((now - bucket.updatedAt) / windowMs) * limit);
+  const bucket = rateBuckets.get(key) ?? { tokens: RATE_LIMIT, updatedAt: now };
+  bucket.tokens = Math.min(RATE_LIMIT, bucket.tokens + ((now - bucket.updatedAt) / RATE_WINDOW_MS) * RATE_LIMIT);
   bucket.updatedAt = now;
   if (bucket.tokens < 1) {
     rateBuckets.set(key, bucket);

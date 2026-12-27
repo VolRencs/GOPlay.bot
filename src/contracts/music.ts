@@ -1,4 +1,4 @@
-import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS, MAX_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
+import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS, MAX_MUSIC_LEAVE_SECONDS, MIN_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
 import { isSnowflake } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
 
@@ -72,7 +72,7 @@ export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<M
 
   const secondsRaw = value.leaveAfterSeconds === undefined ? current.leaveAfterSeconds : value.leaveAfterSeconds;
   if (typeof secondsRaw !== "number" || !Number.isInteger(secondsRaw)
-    || (secondsRaw !== 0 && (secondsRaw < 30 || secondsRaw > MAX_MUSIC_LEAVE_SECONDS))) {
+    || (secondsRaw !== 0 && (secondsRaw < MIN_MUSIC_LEAVE_SECONDS || secondsRaw > MAX_MUSIC_LEAVE_SECONDS))) {
     return { ok: false, error: "Некорректный таймаут." };
   }
   const leaveAfterSeconds = secondsRaw;

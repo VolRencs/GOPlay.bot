@@ -1,6 +1,5 @@
 import { withTransaction } from "../db/database.ts";
-import { stmt } from "../db/statements.ts";
-import { read, type ReadStatement } from "../db/typed.ts";
+import { discordAccountOf, stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 import { stableJson } from "./json.ts";
 
@@ -9,16 +8,11 @@ type AuditActor = { name: string; id?: string };
 const RETENTION = 1000;
 const PRUNE_EVERY = 25;
 const pendingPrune = new Map<string, number>();
-let discordAccountStmt: ReadStatement<{ accountId: string }> | null = null;
 
 function discordAccountId(userId: string | undefined): string | null {
   if (!userId) return null;
-  try {
-    discordAccountStmt ??= read<{ accountId: string }>("SELECT accountId FROM account WHERE userId=? AND providerId='discord'");
-    return discordAccountStmt.get(userId)?.accountId ?? null;
-  } catch {
-    return null;
-  }
+  try { return discordAccountOf(userId)?.accountId ?? null; }
+  catch { return null; }
 }
 
 export function recordDashboardChange(guildId: string, actor: AuditActor, section: string, summary: string, strict = false) {

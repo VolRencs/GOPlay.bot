@@ -97,7 +97,7 @@ async function callBackend<T>(run: (module: YtrustModule) => Promise<T>): Promis
   }
 }
 
-export function resolveMedia(input: string, options: ResolveOptions = backendOptions()): Promise<BackendResult<ResolveResult>> {
+export function resolveMedia(input: string, options: ResolveOptions): Promise<BackendResult<ResolveResult>> {
   return callBackend(module => module.resolve(input, options));
 }
 

@@ -1,10 +1,9 @@
 <script lang="ts">
   import { EMBED_LIMITS } from "#contracts/embeds.ts";
-  import type { EmbedField } from "../types.ts";
+  import type { EmbedFieldsValue } from "../types.ts";
   import FieldsEditor from "./FieldsEditor.svelte";
   import EmbedTextUsage from "./EmbedTextUsage.svelte";
 
-  type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
 
   let { value, onChange }: { value: EmbedFieldsValue; onChange: (patch: Partial<EmbedFieldsValue>) => void } = $props();
 </script>

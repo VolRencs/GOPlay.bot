@@ -4,7 +4,7 @@ import { logger } from "../lib/logger.ts";
 import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
 import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
-import { isoDay } from "../lib/format.ts";
+import { isoDay, isoDayOf } from "../lib/format.ts";
 import { DAY_MS } from "../lib/constants.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
@@ -44,7 +44,7 @@ function ensureTimer() {
 
 export function addMetric(guildId: string, metric: CounterMetric) {
   const date = new Date();
-  const day = isoDay(date.getTime());
+  const day = isoDayOf(date);
   countsFor(guildId, day)[metric] += 1;
   if (metric === "joins" || metric === "leaves") {
     const hours = hourlyCounts.getOrInsertComputed(`${guildId}:${day}`, () => new Map<number, HourlyCounts>());
@@ -55,7 +55,7 @@ export function addMetric(guildId: string, metric: CounterMetric) {
 
 export function addMessage(guildId: string, channelId: string, userId: string, at = Date.now()) {
   const date = new Date(at);
-  const day = isoDay(at);
+  const day = isoDayOf(date);
   const hour = date.getUTCHours();
   const key = `${guildId}:${day}`;
   countsFor(guildId, day).messages += 1;

@@ -98,7 +98,8 @@ function handleMessage(message: Message): void {
   if (!settings.enabled || settings.xp_per_message <= 0) return;
   if (settings.ignored_channel_ids.includes(message.channelId)) return;
   if (settings.ignored_role_ids.length && message.member?.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) return;
-  if (!message.content.trim() || message.content.trim().length < settings.min_message_length) return;
+  const content = message.content.trim();
+  if (!content || content.length < settings.min_message_length) return;
   const key = keyFor(message.guild.id, message.author.id);
   const now = Date.now();
   if (now - (messageCooldowns.get(key) ?? 0) < settings.message_cooldown_seconds * 1000) return;
@@ -120,6 +121,12 @@ function tickVoice(client: Client): void {
   const now = Date.now();
   for (const [key, at] of messageCooldowns) if (now - at > COOLDOWN_RETENTION_MS) messageCooldowns.delete(key);
   const humansByChannel = new Map<string, number>();
+  const settingsByGuild = new Map<string, ReturnType<typeof levelSettingsFor>>();
+  const settingsFor = (guildId: string) => {
+    let settings = settingsByGuild.get(guildId);
+    if (!settings) { settings = levelSettingsFor(guildId); settingsByGuild.set(guildId, settings); }
+    return settings;
+  };
   for (const [key, session] of voiceSessions) {
     const guild = client.guilds.cache.get(session.guildId);
     const channel = guild?.channels.cache.get(session.channelId);
@@ -138,7 +145,7 @@ function tickVoice(client: Client): void {
       humansByChannel.set(channelKey, humans);
     }
     if (humans < 2) continue;
-    const settings = levelSettingsFor(guild.id);
+    const settings = settingsFor(guild.id);
     if (!settings.enabled || settings.xp_per_voice_minute <= 0) continue;
     if (settings.ignored_channel_ids.includes(channel.id)) continue;
     if (settings.ignored_role_ids.length && member.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) continue;

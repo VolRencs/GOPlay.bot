@@ -45,7 +45,7 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
     const notified = await notifyAppealStatus(appeal, reversalResult);
     const statusLabel = (status: string) => appealStatusMeta[status]?.label.ru ?? status;
     recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(appeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
-    const responseAppeal: AppealReviewDto = { id: appeal.id, number: appeal.number, status: appeal.status, moderatorComment: appeal.moderator_comment, reviewedBy: appeal.reviewed_by, reviewedAt: appeal.reviewed_at, updatedAt: appeal.updated_at };
+    const responseAppeal: AppealReviewDto = { id: appeal.id, number: appeal.number, status: appeal.status };
 
     return json({ ok: true, appeal: responseAppeal, reversal: reversalResult ? { ...reversalResult, failed: !reversalResult.ok } : null, notified });
   });

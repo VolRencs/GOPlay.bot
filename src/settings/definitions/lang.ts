@@ -6,9 +6,9 @@ import type { SettingsSection } from "../types.ts";
 
 export const langSection: SettingsSection<string> = {
   key: "lang",
-  load: guildId => langState(guildId),
+  load: langState,
   get: guildId => ({ lang: langState(guildId).state }),
-  parse: body => parseLangInput(body),
+  parse: parseLangInput,
   view: langView,
   save: (guildId, lang) => {
     langQueries.update.run(lang, guildId, lang);

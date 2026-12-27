@@ -28,7 +28,9 @@ export async function discordFetch(path: string, init?: RequestInit, retry = tru
   if (!token) throw new Error("DISCORD_TOKEN missing");
   const timeout = AbortSignal.timeout(15_000);
   const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
-  const response = await fetch(`https://discord.com/api/v10${path}`, { ...init, signal, headers: { ...(init?.headers as Record<string, string> ?? {}), Authorization: `Bot ${token}` }, cache: "no-store" });
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bot ${token}`);
+  const response = await fetch(`https://discord.com/api/v10${path}`, { ...init, signal, headers, cache: "no-store" });
   return withRateLimitRetry(response, retry, (settled) => Promise.resolve(settled), () => discordFetch(path, init, false));
 }
 
