@@ -6,7 +6,7 @@ import { applyLevelUps, flushLevels, flushRewards, stopLevels } from "./levels/i
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { flushLogs } from "./logging/index.ts";
 import { stopEvents } from "./events/index.ts";
-import { flushPendingNativeEvents, stopPendingNativeEvents } from "./automod/sync.ts";
+import { flushPendingNativeEvents } from "./automod/sync.ts";
 import { destroyAllSessions } from "../lib/player/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
 import { runtime } from "./runtime/registry.ts";
@@ -38,7 +38,6 @@ async function runShutdown(client: Client, exitCode: number): Promise<void> {
   stopLevels();
   try { await stopEvents(); } catch (error) { logger.warn("[EVENTS] Не удалось завершить обновления событий", error); }
   try { await flushPendingNativeEvents(); } catch (error) { logger.warn("[AUTOMOD] Не удалось обработать отложенные события", error); }
-  stopPendingNativeEvents();
   stopMusic();
   stopTempChannels();
   stopMessageCache();
@@ -51,7 +50,6 @@ async function runShutdown(client: Client, exitCode: number): Promise<void> {
   }
   try { await flushRewards(); } catch (error) { logger.warn("[LEVELS] Не удалось дождаться наград при остановке", error); }
   destroyAllSessions();
-  stopMusic();
   try { await client.destroy(); } catch (error) { logger.warn("[BOT] Ошибка при закрытии клиента", error); }
   closeDatabase();
   process.exit(exitCode);

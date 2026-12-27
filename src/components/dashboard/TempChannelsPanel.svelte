@@ -11,7 +11,7 @@
   import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
+  import { confirmAction } from "./ui/confirm.svelte.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
   import { createSettingsTab } from "./settingsTab.svelte.ts";
 
@@ -40,7 +40,6 @@
   const value = $derived(tab.value);
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);
-  const dirty = $derived(tab.dirty);
 
   $effect(() => {
     if (editingId === null) return;
@@ -60,14 +59,12 @@
     if (change.name !== undefined) editingName = change.name;
     tab.setValue({ ...value, presets: value.presets.map(p => p.id === editingId ? { ...p, ...change } : p) });
   };
-  const editPreset = async (preset: TempPresetDto) => {
-    if (!(await confirmDiscard(dirty))) return;
+  const editPreset = (preset: TempPresetDto) => {
     editingName = preset.name;
     editingIndex = value.presets.findIndex(item => item.id === preset.id);
     editingId = preset.id;
   };
-  const newPreset = async () => {
-    if (!(await confirmDiscard(dirty))) return;
+  const newPreset = () => {
     const id = Math.min(0, ...value.presets.map(p => p.id)) - 1;
     editingName = "";
     editingIndex = value.presets.length;
@@ -92,13 +89,13 @@
       {#snippet list()}
         <WorkbenchSideHead label="Шаблоны">
           {#snippet action()}
-            <button type="button" class="btn secondary small" onclick={() => void newPreset()}>Новый</button>
+            <button type="button" class="btn secondary small" onclick={newPreset}>Новый</button>
           {/snippet}
         </WorkbenchSideHead>
         {#if value.presets.length}
           {#each value.presets as preset (preset.id)}
             {const active = $derived(preset.id === editingId)}
-            <button type="button" class={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onclick={() => void editPreset(preset)}>
+            <button type="button" class={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onclick={() => editPreset(preset)}>
               <span class="workbench-item-main">
                 <strong>{preset.name || "Без названия"}</strong>
                 <small>{preset.triggerChannelIds.length ? `${pluralLabel(preset.triggerChannelIds.length, "канал", "канала", "каналов")} · ${preset.config.nameTemplate}` : "Каналы не выбраны"}</small>

@@ -22,7 +22,7 @@ export const stmt = {
   guildInsert: write("INSERT OR IGNORE INTO guilds(id,name) VALUES(?,?)"),
   guildName: read<GuildNameRow>("SELECT name FROM guilds WHERE id=?"),
   guildLangUpdate: write("UPDATE guilds SET lang=? WHERE id=?"),
-  guildRefresh: write("UPDATE guilds SET name=? WHERE id=?"),
+  guildRefresh: write("UPDATE guilds SET name=? WHERE id=? AND name<>?"),
   moderationPrune: write("DELETE FROM moderation_actions WHERE created_at < ? AND id NOT IN(SELECT punishment_id FROM appeals)"),
   guildIds: read<GuildIdRow>("SELECT id FROM guilds"),
   welcomeSettings: read<WelcomeDomain>("SELECT * FROM welcome_settings WHERE guild_id=?"),
@@ -238,10 +238,10 @@ export const embedsQueries = {
   delete: write("DELETE FROM embeds WHERE id=? AND guild_id=?"),
 };
 
+const deleteEmbedSendingsStmt = write("DELETE FROM embed_sendings WHERE guild_id=? AND id IN (SELECT value FROM json_each(?))");
 export function deleteEmbedSendings(guildId: string, ids: readonly number[]) {
   if (!ids.length) return;
-  const placeholders = ids.map(() => "?").join(",");
-  write(`DELETE FROM embed_sendings WHERE guild_id=? AND id IN (${placeholders})`).run(guildId, ...ids);
+  deleteEmbedSendingsStmt.run(guildId, JSON.stringify(ids));
 }
 
 export const statsQueries = {

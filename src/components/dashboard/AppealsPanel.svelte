@@ -23,10 +23,12 @@
   let refresh = $state(0);
   let hasMore = $state(false);
   let loadGen = 0;
+  let moreController: AbortController | null = null;
   let debouncedFilters = $state({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
 
   $effect(() => {
-    const current = filters;
+    const current = { status: filters.status, userId: filters.userId, moderatorId: filters.moderatorId, from: filters.from, to: filters.to };
+    if (current.status === debouncedFilters.status && current.userId === debouncedFilters.userId && current.moderatorId === debouncedFilters.moderatorId && current.from === debouncedFilters.from && current.to === debouncedFilters.to) return;
     const timer = setTimeout(() => { debouncedFilters = current; }, 300);
     return () => clearTimeout(timer);
   });
@@ -66,21 +68,24 @@
       appeals = rows;
       hasMore = rows.length >= 100;
     });
-    return () => { active = false; controller.abort(); };
+    return () => { active = false; controller.abort(); moreController?.abort(); moreController = null; };
   });
 
   const more = () => {
     const gen = loadGen;
     moreError = "";
+    moreController?.abort();
+    const controller = new AbortController();
+    moreController = controller;
     void moreAction.run(async () => {
-      const result = await loadPage(appeals?.length ?? 0);
-      if (gen !== loadGen) return;
+      const result = await loadPage(appeals?.length ?? 0, controller.signal);
+      if (controller.signal.aborted || gen !== loadGen) return;
       if (!result.ok) { moreError = result.error; return; }
       const rows = result.data.appeals;
       if (!rows.length) { hasMore = false; return; }
       appeals = [...(appeals ?? []), ...rows];
       hasMore = rows.length >= 100;
-    });
+    }).finally(() => { if (moreController === controller) moreController = null; });
   };
 
   const review = (row: AppealDto, action: string) => {

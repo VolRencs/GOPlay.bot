@@ -142,6 +142,5 @@ export function registerAutomod(client: Client): void {
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));
   });
   runtime.timer("automod:prune", 10 * 60_000, "AUTOMOD:PRUNE", pruneAutomodState);
-  on(client, Events.GuildDelete, "AUTOMOD_PURGE", guild => snapshotFor.deleteGuild(guild.id));
   registerAutomodNative(client);
 }

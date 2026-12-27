@@ -48,7 +48,7 @@ export const WELCOME_CONTENT_TYPES: Record<string, string> = Object.fromEntries(
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, data);
+    await writeFile(temporary, data, { flush: true });
     await rename(temporary, path);
   } catch (error) {
     await unlink(temporary).catch(() => null);

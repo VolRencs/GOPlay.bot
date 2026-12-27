@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { beforeNavigate, goto } from "$app/navigation";
   import { untrack, type Component } from "svelte";
   import { Bot } from "@lucide/svelte";
   import Brand from "../Brand.svelte";
@@ -27,6 +27,7 @@
   let nudgeTimer: number | null = null;
   let allowLeave = false;
   let confirmingLeave = false;
+  let rootEl: HTMLElement;
   let barEl = $state<HTMLDivElement>();
   let ActivePanel = $state<Component | null>(null);
 
@@ -71,17 +72,23 @@
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   });
 
-  function switchTab(next: TabKey) {
+  async function switchTab(next: TabKey) {
+    if (next === tab || isDirty) return;
+    const previous = tab;
     tab = next;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
-    void goto(url, { shallow: true, replace: true });
+    try {
+      await goto(url, { shallow: true, replace: true });
+    } catch {
+      if (tab === next) tab = previous;
+    }
   }
 
   function selectTab(next: TabKey) {
     if (next === tab) return;
     if (isDirty) nudgeBar();
-    else switchTab(next);
+    else void switchTab(next);
   }
 
   async function saveAllFromBar() {
@@ -90,19 +97,15 @@
     try { await dash.saveAll(); } finally { savingAll = false; }
   }
 
-  async function discardFromBar() {
+  function discardFromBar() {
     if (savingAll) return;
-    if (!(await confirmAction("Сбросить все несохранённые изменения?", "Сбросить", "danger"))) return;
     dash.discardAll();
   }
 
-  afterNavigate(() => {
-    allowLeave = false;
-    confirmingLeave = false;
-  });
-
   beforeNavigate(navigation => {
-    if (!isDirty || allowLeave) return;
+    if (allowLeave) { allowLeave = false; return; }
+    if (document.activeElement instanceof HTMLElement && rootEl?.contains(document.activeElement)) document.activeElement.blur();
+    if (!isDirty) return;
     navigation.cancel();
     if (navigation.type === "leave") return;
     if (navigation.type !== "popstate") {
@@ -110,18 +113,20 @@
       return;
     }
     if (confirmingLeave) return;
-    confirmingLeave = true;
     const delta = navigation.delta;
+    if (!Number.isInteger(delta) || delta === 0) { nudgeBar(); return; }
+    confirmingLeave = true;
     void confirmAction("Есть несохранённые изменения. Покинуть страницу?", "Покинуть", "danger").then(confirmed => {
       confirmingLeave = false;
       if (!confirmed) { nudgeBar(); return; }
       allowLeave = true;
       window.history.go(delta);
+      window.setTimeout(() => { allowLeave = false; }, 1500);
     });
   });
 </script>
 
-<main class={isDirty ? "settings-shell is-dirty" : "settings-shell"}>
+<main bind:this={rootEl} class={isDirty ? "settings-shell is-dirty" : "settings-shell"}>
   <aside class="sidebar" aria-label="Настройки сервера">
     <Brand href="/dashboard" />
     <label class="mobile-section-picker">
@@ -181,7 +186,7 @@
       <span class="warn-dot" aria-hidden="true"></span>
       <span>Есть несохранённые изменения</span>
       <button type="button" class="btn success" disabled={savingAll} onclick={() => void saveAllFromBar()}>{savingAll ? "Сохраняем…" : "Сохранить"}</button>
-      <button type="button" class="btn secondary" disabled={savingAll} onclick={() => void discardFromBar()}>Сбросить</button>
+      <button type="button" class="btn secondary" disabled={savingAll} onclick={discardFromBar}>Сбросить</button>
     </div>
   {/if}
   <ConfirmHost />

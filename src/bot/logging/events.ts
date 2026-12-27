@@ -71,13 +71,11 @@ function auditActor(entry: { executorId?: string | null } | undefined): string |
 }
 
 function cleanupDeletedMessage(guildId: string, channelId: string, messageId: string): { content: string | null; panels: number } {
-  return withTransaction(() => {
-    const panels = Number(stmt.panelDelete.run(guildId, channelId, messageId).changes);
-    stmt.embedDetach.run(Date.now(), guildId, channelId, messageId);
-    stmt.sendingDeleteByMessage.run(guildId, channelId, messageId);
-    detachEventMessage(messageId);
-    return { content: forgetMessage(messageId), panels };
-  });
+  const panels = Number(stmt.panelDelete.run(guildId, channelId, messageId).changes);
+  stmt.embedDetach.run(Date.now(), guildId, channelId, messageId);
+  stmt.sendingDeleteByMessage.run(guildId, channelId, messageId);
+  detachEventMessage(messageId);
+  return { content: forgetMessage(messageId), panels };
 }
 
 function cleanupDeletedChannel(guildId: string, channelId: string): number {
@@ -202,7 +200,7 @@ export function registerLoggingEvents(client: Client): void {
     const guild = message.guild;
     const observedAt = Date.now();
     cancelEditLog(guild.id, message.channelId, message.id);
-    const { content: cachedContent, panels } = cleanupDeletedMessage(guild.id, message.channelId, message.id);
+    const { content: cachedContent, panels } = withTransaction(() => cleanupDeletedMessage(guild.id, message.channelId, message.id));
     if (panels > 0) invalidateReactionPanels(guild.id);
     if (isBotAction(guild.id, "message_delete", message.id)) return;
     if (!loggingCategoryEnabled(guild.id, "message_delete")) return;
@@ -228,11 +226,14 @@ export function registerLoggingEvents(client: Client): void {
     count("events.message_bulk_delete");
     const guild = channel.guild;
     const observedAt = Date.now();
-    let panels = 0;
-    for (const message of messages.values()) {
-      cancelEditLog(guild.id, message.channelId, message.id);
-      panels += cleanupDeletedMessage(guild.id, message.channelId, message.id).panels;
-    }
+    const panels = withTransaction(() => {
+      let changed = 0;
+      for (const message of messages.values()) {
+        cancelEditLog(guild.id, message.channelId, message.id);
+        changed += cleanupDeletedMessage(guild.id, message.channelId, message.id).panels;
+      }
+      return changed;
+    });
     if (panels > 0) invalidateReactionPanels(guild.id);
     if (!loggingCategoryEnabled(guild.id, "message_purge")) return;
     const deleted = [...messages.values()].filter(message => !message.author?.bot).length;

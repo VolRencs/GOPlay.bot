@@ -38,8 +38,10 @@
       } catch { /* ignore */ }
       return true;
     });
-    if (result === true) await goto("/", { refreshAll: true });
-    else if (result === false) signOutError = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
+    if (result === true) {
+      try { await goto("/", { refreshAll: true }); }
+      catch { signOutError = "Не удалось перейти на главную. Обновите страницу."; }
+    } else if (result === false) signOutError = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
   }
 </script>
 

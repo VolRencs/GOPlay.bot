@@ -350,7 +350,7 @@ async function handleIdle(s: Session, playedMs: number, generation: number, hand
   if (sessions.get(s.guildId) !== s || s.generation !== generation || s.handle !== handle) return;
   const finished = s.current;
   const playedSec = s.lastResumeSec + playedMs / 1000;
-  const outcome = await Promise.race([handle.outcome, delay(OUTCOME_RACE_MS, null)]);
+  const outcome = await Promise.race([handle.outcome, delay(OUTCOME_RACE_MS, null, { ref: false })]);
   if (sessions.get(s.guildId) !== s || s.generation !== generation || s.current !== finished || s.handle !== handle) return;
   s.handle = null;
   if (!outcome) handle.cancel();

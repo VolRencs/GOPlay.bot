@@ -16,10 +16,10 @@ function reportRoleHierarchy(guild: Guild) {
 export function onboardGuild(guild: Guild): void {
   const isNew = stmt.guildInsert.run(guild.id, guild.name).changes > 0;
   if (isNew) stmt.guildLangUpdate.run(localeFromDiscord(guild.preferredLocale), guild.id);
-  else stmt.guildRefresh.run(guild.name, guild.id);
+  else stmt.guildRefresh.run(guild.name, guild.id, guild.name);
   reportRoleHierarchy(guild);
 }
 
 export function syncGuildName(guild: Guild): void {
-  stmt.guildRefresh.run(guild.name, guild.id);
+  stmt.guildRefresh.run(guild.name, guild.id, guild.name);
 }

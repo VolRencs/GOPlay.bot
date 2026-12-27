@@ -143,6 +143,7 @@ async function drainChannel(channelId: string): Promise<void> {
         } catch (error) {
           if (isMissingDiscordResource(error, "channel") || isPermanentSendError(error)) {
             permanent = true;
+            invalidateLogChannel(channelId);
             logger.error("[LOG] Канал логов недоступен или нет прав, пакет отброшен.", channelId, batch.length, error);
           } else if (isEmbedLimitError(error)) {
             if (batch.length > 1) {

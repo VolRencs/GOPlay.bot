@@ -12,7 +12,15 @@ import { MAX_JSON_BYTES, parseContentLength } from "./http.ts";
 
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
 const manage=0x20n, admin=0x8n;
-function envIdList(name: string): string[] { return (process.env[name] ?? "").split(",").map(id => id.trim()).filter(Boolean); }
+const envCache = new Map<string, { raw: string; values: string[] }>();
+function envIdList(name: string): string[] {
+  const raw = process.env[name] ?? "";
+  const cached = envCache.get(name);
+  if (cached?.raw === raw) return cached.values;
+  const values = raw.split(",").map(id => id.trim()).filter(Boolean);
+  envCache.set(name, { raw, values });
+  return values;
+}
 // Single source of truth for dashboard access; every entry point uses this predicate.
 function allowedDiscordIds(): string[] { return envIdList("DASHBOARD_ALLOWED_DISCORD_IDS"); }
 export function allowedAdminIds(): string[] { return envIdList("ADMIN_DISCORD_IDS"); }
@@ -50,8 +58,27 @@ async function discordAccountId(headers: Headers) {
   if (!account) throw new Error("Discord account not linked");
   return account.id;
 }
-async function discordAccessToken(requestHeaders: Headers, accountId?: string) {
-  return auth.api.getAccessToken({ body: { accountId: accountId ?? await discordAccountId(requestHeaders) }, headers: requestHeaders });
+type AccessToken = Awaited<ReturnType<typeof auth.api.getAccessToken>>;
+const TOKEN_CACHE_MS = 30_000;
+const tokenCache = new Map<string, { promise: Promise<AccessToken>; expiresAt: number }>();
+async function discordAccessToken(requestHeaders: Headers, accountId?: string): Promise<AccessToken> {
+  const id = accountId ?? await discordAccountId(requestHeaders);
+  const now = Date.now();
+  const cached = tokenCache.get(id);
+  if (cached && cached.expiresAt > now) return cached.promise;
+  const promise = auth.api.getAccessToken({ body: { accountId: id }, headers: requestHeaders });
+  const entry = { promise, expiresAt: now + TOKEN_CACHE_MS };
+  tokenCache.set(id, entry);
+  if (tokenCache.size > 500) for (const [key, value] of tokenCache) if (value.expiresAt <= now) tokenCache.delete(key);
+  promise.then(token => {
+    if (!token.accessToken) { if (tokenCache.get(id) === entry) tokenCache.delete(id); return; }
+    const expires = token.accessTokenExpiresAt?.getTime();
+    if (typeof expires === "number") {
+      entry.expiresAt = Math.min(entry.expiresAt, expires - 5_000);
+      if (entry.expiresAt <= Date.now() && tokenCache.get(id) === entry) tokenCache.delete(id);
+    }
+  }, () => { if (tokenCache.get(id) === entry) tokenCache.delete(id); });
+  return promise;
 }
 export async function discordGuilds(requestHeaders: Headers, accountId?: string) {
   const token = await discordAccessToken(requestHeaders, accountId);

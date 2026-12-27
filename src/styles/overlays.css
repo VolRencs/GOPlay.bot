@@ -183,29 +183,33 @@
   font-size: .82rem;
 }
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: rgb(4 1 10 / 76%);
-  backdrop-filter: blur(8px) saturate(140%);
+body:has(dialog.modal[open]) {
+  overflow: hidden;
 }
 
-.modal {
-  display: grid;
-  gap: .9rem;
-  width: 100%;
-  max-width: 440px;
+dialog.modal {
+  width: min(440px, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
   padding: 1.35rem;
+  overflow: auto;
+  color: inherit;
   background: var(--grad-panel);
   border: 1px solid var(--line);
   border-radius: var(--r-4);
   box-shadow: 0 28px 90px rgb(0 0 0 / 62%);
+}
+
+dialog.modal[open] {
+  display: grid;
+  gap: .9rem;
   animation: rise-in .24s ease-out both;
+}
+
+dialog.modal::backdrop {
+  background: rgb(4 1 10 / 76%);
+  backdrop-filter: blur(8px) saturate(140%);
 }
 
 .modal h2 {

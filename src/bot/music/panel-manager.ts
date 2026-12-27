@@ -14,6 +14,7 @@ export const panels = new Map<string, PanelRef>();
 const panelTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const panelBusy = new Set<string>();
 const panelPending = new Set<string>();
+let stopped = false;
 
 function rememberPanel(guildId: string, channelId: string, messageId: string): void {
   try { stmt.musicSessionUpsert.run({ guild_id: guildId, channel_id: channelId, message_id: messageId }); }
@@ -26,6 +27,7 @@ export function forgetPanel(guildId: string): void {
 }
 
 export function refreshPanel(guildId: string): void {
+  if (stopped) return;
   if (panelBusy.has(guildId)) { panelPending.add(guildId); return; }
   if (panelTimers.has(guildId)) return;
   panelTimers.set(guildId, setTimeout(() => {
@@ -44,6 +46,7 @@ async function runPanelRefresh(guildId: string): Promise<void> {
 }
 
 export function stopPanelManager(): void {
+  stopped = true;
   for (const timer of panelTimers.values()) clearTimeout(timer);
   panelTimers.clear();
   panelBusy.clear();
@@ -57,7 +60,7 @@ export async function deletePanelMessage(ref: PanelRef): Promise<void> {
 }
 
 function schedulePanelRetry(guildId: string, delayMs = 30_000): void {
-  if (panelTimers.has(guildId)) return;
+  if (stopped || panelTimers.has(guildId)) return;
   panelTimers.set(guildId, setTimeout(() => {
     panelTimers.delete(guildId);
     refreshPanel(guildId);

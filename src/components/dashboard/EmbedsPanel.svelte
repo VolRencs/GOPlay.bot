@@ -209,7 +209,7 @@
     await panelAction.run(
       () => apiJson<{ messageId?: string }>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
       () => {
-        draft.markSaved(value => value.id === item.id ? { ...value, published: true } : value);
+        draft.patch(value => value.id === item.id ? { ...value, published: true } : value);
         return { message: "Шаблон отправлен." };
       },
       resource.reload,

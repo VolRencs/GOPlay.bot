@@ -1,6 +1,5 @@
 import { ActionRowBuilder, ChannelType, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
 import { isUniqueConstraintError, stmt } from "../../db/statements.ts";
-import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
@@ -83,7 +82,6 @@ async function handleOwnerLeave(guild: Guild, userId: string) {
 async function handleVoiceState(oldState: VoiceState, newState: VoiceState) {
   count("events.voice_state");
   const guild = newState.guild;
-  const config = configCache.get(guild.id);
   if (oldState.channelId && oldState.channelId !== newState.channelId) {
     const row = stmt.tempByChannel.get(oldState.channelId);
     if (row) scheduleEmptinessCheck(guild, oldState.channelId);
@@ -91,7 +89,7 @@ async function handleVoiceState(oldState: VoiceState, newState: VoiceState) {
   const member = newState.member ?? oldState.member;
   if (!member || member.user.bot) return;
 
-  if (newState.channelId && newState.channelId !== oldState.channelId && config.has(newState.channelId)) {
+  if (newState.channelId && newState.channelId !== oldState.channelId && configCache.get(guild.id).has(newState.channelId)) {
     await handleTriggerJoin(guild, member, newState.channelId);
   }
 }
@@ -219,8 +217,7 @@ async function createTempChannel(guild: Guild, member: GuildMember, settings: Te
         logger.warn("[TEMP] Не удалось записать временный канал", guild.id, error);
         return;
       }
-      await sleep(50);
-      insertRow();
+      throw error;
     }
   } catch (error) {
     await channel.delete().catch((deleteError) => logger.warn("[TEMP] Не удалось удалить канал после ошибки БД", guild.id, deleteError));

@@ -40,15 +40,15 @@
       const sent = await apiJson<{ leftOnDiscord?: boolean; wiped?: boolean; warning?: string }>(`/api/admin/guilds/${id}`, "POST", { wipe, confirm: true }, "Не удалось выполнить выход.");
       if (!sent.ok) { leaveTarget = null; actionError = sent.error; return; }
       const result = sent.data;
-      if (!result.leftOnDiscord && !wipe && !(await confirmAction("Бот уже не на этом сервере. Стереть оставшиеся данные?", "Стереть", "danger"))) { leaveTarget = null; return; }
+      leaveTarget = null;
       if (!result.leftOnDiscord && !wipe) {
+        if (!(await confirmAction("Бот уже не на этом сервере. Стереть оставшиеся данные?", "Стереть", "danger"))) return;
         const wiped = await apiJson<{ wiped?: boolean; warning?: string }>(`/api/admin/guilds/${id}`, "POST", { wipe: true, confirm: true }, "Не удалось стереть данные.");
-        if (!wiped.ok) { leaveTarget = null; actionError = wiped.error; return; }
+        if (!wiped.ok) { actionError = wiped.error; return; }
         notice = wiped.data.wiped === false ? (wiped.data.warning ?? "Данные стёрты не полностью.") : `Данные сервера «${target.name}» полностью стёрты.`;
       } else if (wipe && result.wiped === false) {
         notice = result.warning ?? `Данные сервера «${target.name}» стёрты не полностью.`;
       } else notice = wipe ? `Данные сервера «${target.name}» полностью стёрты.` : `Бот вышел с сервера «${target.name}».`;
-      leaveTarget = null;
       resource.reload();
     });
   };

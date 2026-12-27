@@ -1,4 +1,5 @@
 import { after } from "#lib/after.ts";
+import { logger } from "#lib/logger.ts";
 import { guildMemberNamesFor, guildRoute, requireBotToken } from "#lib/guild-access.ts";
 import { deleteDiscordMessage, discordFetch } from "#lib/discord-api.ts";
 import { isSnowflake } from "#lib/ids.ts";
@@ -99,13 +100,15 @@ async function sendOrEdit(channelId: string, messageId: string | null, embed: Ev
     const response = await discordFetch(`/channels/${channelId}/messages${messageId ? `/${messageId}` : ""}`, { method: messageId ? "PATCH" : "POST", headers, body });
     if (!response.ok) return { status: response.status };
     return await response.json() as { id: string };
-  } catch {
+  } catch (error) {
+    logger.warn("[EVENTS] Не удалось отправить сообщение события", channelId, messageId ?? "new", error);
     return { status: 0 };
   }
 }
 
 async function syncDiscord(current: EventRow, channelId: string, embed: EventEmbedPayload, buttons: RenderedEventButton[], files: readonly StoredAsset<EventImageTarget>[]): Promise<{ messageId: string | null; warning: string | null; publishFailed?: boolean }> {
-  if (!current.message_id || current.channel_id !== channelId) {
+  const active = current.status === "scheduled" || current.status === "live";
+  if ((!current.message_id || current.channel_id !== channelId) && active) {
     // Publish first: a failed send must not destroy the existing announcement.
     const sent = await sendOrEdit(channelId, null, embed, buttons, current.id, files);
     if (!("id" in sent)) return { messageId: null, warning: "Не удалось отправить сообщение события в канал.", ...(current.message_id ? { publishFailed: true } : {}) };
@@ -117,9 +120,12 @@ async function syncDiscord(current: EventRow, channelId: string, embed: EventEmb
     }
     return { messageId: sent.id, warning };
   }
-  const patched = await sendOrEdit(channelId, current.message_id, embed, buttons, current.id, files);
+  const messageId = active ? current.message_id : current.message_id && current.channel_id === channelId ? current.message_id : null;
+  if (!messageId) return { messageId: null, warning: null };
+  const patched = await sendOrEdit(channelId, messageId, embed, buttons, current.id, files);
   if ("id" in patched) return { messageId: patched.id, warning: null };
-  if (patched.status !== 404) return { messageId: current.message_id, warning: "Не удалось обновить сообщение события — попробуйте ещё раз." };
+  if (patched.status !== 404) return { messageId, warning: "Не удалось обновить сообщение события — попробуйте ещё раз." };
+  if (!active) return { messageId: null, warning: null };
   const resent = await sendOrEdit(channelId, null, embed, buttons, current.id, files);
   if ("id" in resent) return { messageId: resent.id, warning: null };
   return { messageId: null, warning: "Не удалось восстановить сообщение события." };
@@ -143,12 +149,11 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const { form, data } = parsedBody;
   const input = clampEventInput(data);
   if ("error" in input) return jsonError(input.error);
-  const channelCheck = await validateResources(guildId, { channels: { ids: [input.channelId], types: CHANNEL_TYPES.text } });
-  if (!channelCheck.ok) return resourceError(channelCheck);
-  if (input.eventRoleId) {
-    const roleCheck = await validateResources(guildId, { roles: { ids: [input.eventRoleId], assignable: true } });
-    if (!roleCheck.ok) return resourceError(roleCheck);
-  }
+  const resourcesCheck = await validateResources(guildId, {
+    channels: { ids: [input.channelId], types: CHANNEL_TYPES.text },
+    ...(input.eventRoleId ? { roles: { ids: [input.eventRoleId], assignable: true } } : {}),
+  });
+  if (!resourcesCheck.ok) return resourceError(resourcesCheck);
   const id = typeof data.id === "string" && data.id.length ? data.id : null;
   const current = id ? getEventInGuild(guildId, id) : undefined;
   if (id && !current) return jsonError("Событие не найдено.", 404);
@@ -188,8 +193,14 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const sync = await syncDiscord(current, input.channelId, rendered, buttons, assets);
     if (sync.publishFailed) return jsonError("Не удалось отправить сообщение события в новый канал. Изменения не сохранены.", 502);
     warning = sync.warning;
-    await persistAssets();
-    const updated = updateEvent(guildId, current.id, { ...input, messageId: sync.messageId });
+    let updated: EventRow | null;
+    try {
+      await persistAssets();
+      updated = updateEvent(guildId, current.id, { ...input, messageId: sync.messageId });
+    } catch (error) {
+      cleanupUnusedEventImages(guildId).catch(() => null);
+      throw error;
+    }
     if (!updated) return jsonError("Событие было удалено во время сохранения.", 409);
     saved = updated;
     const active = input.status !== "completed" && input.status !== "cancelled";
@@ -204,11 +215,12 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const id = crypto.randomUUID();
     const sent = await sendOrEdit(input.channelId, null, rendered, buttons, id, assets);
     if (!("id" in sent)) return jsonError("Не удалось отправить сообщение в выбранный канал.", 502);
-    await persistAssets();
     try {
+      await persistAssets();
       saved = insertEvent(guildId, { ...input, id, messageId: sent.id });
     } catch (error) {
       await discordFetch(`/channels/${input.channelId}/messages/${sent.id}`, { method: "DELETE" }).catch(() => null);
+      cleanupUnusedEventImages(guildId).catch(() => null);
       throw error;
     }
   }

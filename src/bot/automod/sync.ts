@@ -284,8 +284,3 @@ export async function flushPendingNativeEvents(): Promise<void> {
   for (const entry of entries) clearTimeout(entry.timer);
   await Promise.allSettled(entries.map(entry => flushNative(entry)));
 }
-
-export function stopPendingNativeEvents(): void {
-  for (const entry of pending.values()) clearTimeout(entry.timer);
-  pending.clear();
-}

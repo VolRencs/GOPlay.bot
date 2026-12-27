@@ -15,6 +15,14 @@ export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) 
   if (body?.confirm !== true) return jsonError("Подтвердите действие.", 400);
   const wipe = body.wipe === true;
 
+  if (wipe) {
+    const tempChannels = stmt.tempAllByGuild.all(guildId).map(row => row.channel_id);
+    await Promise.allSettled(tempChannels.map(channelId =>
+      discordFetch(`/channels/${channelId}`, { method: "DELETE" })
+        .catch(error => logger.warn("[ADMIN] Не удалось удалить временный канал", guildId, channelId, error)),
+    ));
+  }
+
   let leftOnDiscord = true;
   try {
     const response = await discordFetch(`/users/@me/guilds/${guildId}`, { method: "DELETE" });
@@ -24,14 +32,7 @@ export const POST = adminRoute<{ id: string }>(async (request, { id: guildId }) 
     return jsonError("Не удалось связаться с Discord.", 502);
   }
 
-  if (wipe) {
-    const tempChannels = stmt.tempAllByGuild.all(guildId).map(row => row.channel_id);
-    await Promise.allSettled(tempChannels.map(channelId =>
-      discordFetch(`/channels/${channelId}`, { method: "DELETE" })
-        .catch(error => logger.warn("[ADMIN] Не удалось удалить временный канал", guildId, channelId, error)),
-    ));
-    wipeGuildData(guildId);
-  }
+  if (wipe) wipeGuildData(guildId);
   invalidateAdminCache();
   const fileErrors = wipe ? await deleteGuildFiles(guildId) : [];
 

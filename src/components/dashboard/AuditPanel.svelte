@@ -15,6 +15,7 @@
   let loadingMore = $state(false);
   const setSection = (value: string) => { section = value; };
   let generation = 0;
+  let moreController: AbortController | null = null;
 
   const auditParams = (offset: number) => {
     const params = new URLSearchParams({ limit: "50", offset: String(offset) });
@@ -35,17 +36,24 @@
     void section;
     generation++;
     loadingMore = false;
+    moreController?.abort();
+    moreController = null;
+    return () => { moreController?.abort(); };
   });
 
   async function loadMore() {
     const gen = generation;
+    moreController?.abort();
+    const controller = new AbortController();
+    moreController = controller;
     loadingMore = true;
     try {
-      const page = await apiGet<AuditListDto>(guildEndpoint(guildId, `audit?${auditParams(entries?.length ?? 0)}`));
-      if (gen !== generation) return;
+      const page = await apiGet<AuditListDto>(guildEndpoint(guildId, `audit?${auditParams(entries?.length ?? 0)}`), controller.signal);
+      if (controller.signal.aborted || gen !== generation) return;
       if (!page.ok) { dash.fail(page.error); return; }
       res.setData(value => value ? { entries: [...value.entries, ...page.data.entries], total: page.data.total } : page.data);
     } finally {
+      if (moreController === controller) moreController = null;
       if (gen === generation) loadingMore = false;
     }
   }

@@ -21,22 +21,13 @@ function toEventViewBase(row: EventRow): Omit<EventViewDto, "counts" | "particip
 
 function assembleEventViews(rows: EventRow[], participantRows: EventGuildParticipantRow[]): EventViewDto[] {
   if (!rows.length) return [];
-  const counts = new Map<string, EventCounts>();
-  const participants = new Map<string, { userId: string; joinedAt: number; waitlist: boolean }[]>();
-  for (const p of participantRows) {
-    let list = participants.get(p.eventId);
-    if (!list) { list = []; participants.set(p.eventId, list); }
-    list.push({ userId: p.userId, joinedAt: p.joinedAt, waitlist: Boolean(p.waitlist) });
-    const count = counts.get(p.eventId) ?? { joined: 0, waitlist: 0 };
-    if (p.waitlist) count.waitlist += 1;
-    else count.joined += 1;
-    counts.set(p.eventId, count);
-  }
-  return rows.map(row => ({
-    ...toEventViewBase(row),
-    counts: counts.get(row.id) ?? { joined: 0, waitlist: 0 },
-    participants: participants.get(row.id) ?? [],
-  }));
+  const grouped = Map.groupBy(participantRows, participant => participant.eventId);
+  return rows.map(row => {
+    const participants = (grouped.get(row.id) ?? []).map(p => ({ userId: p.userId, joinedAt: p.joinedAt, waitlist: Boolean(p.waitlist) }));
+    const counts: EventCounts = { joined: 0, waitlist: 0 };
+    for (const participant of participants) { if (participant.waitlist) counts.waitlist++; else counts.joined++; }
+    return { ...toEventViewBase(row), counts, participants };
+  });
 }
 
 export function listEvents(guildId: string): EventViewDto[] {

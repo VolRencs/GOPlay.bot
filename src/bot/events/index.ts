@@ -1,5 +1,5 @@
 import { Events, MessageFlags, type Client, type Interaction } from "discord.js";
-import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsByChannel, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage } from "../../lib/events/store.ts";
+import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsByChannel, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, reminderContent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage } from "../../lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow } from "../../lib/events/types.ts";
 import { resolveChannel } from "../logging/index.ts";
@@ -103,7 +103,7 @@ async function handleInteraction(i: Interaction): Promise<void> {
       const result = joinEvent(eventId, i.user.id, event.guild_id);
       if (!result.ok) { await i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null); return; }
       await i.reply({ content: result.action === "waitlisted" ? tr("waitlisted") : result.action === "already_joined" ? tr("alreadyJoined") : tr("joined"), flags: MessageFlags.Ephemeral }).catch(() => null);
-      if (result.state === "joined") await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, true));
+      if (result.action === "joined") await withEventRoleLock(`${event.guild_id}:${i.user.id}`, () => applyEventRole(event.guild_id, i.user.id, event.event_role_id, true));
     } else {
       const result = leaveEvent(eventId, i.user.id, event.guild_id);
       if (!result.ok) { await i.reply({ content: `❌ ${result.error}`, flags: MessageFlags.Ephemeral }).catch(() => null); return; }
@@ -185,8 +185,9 @@ const REMINDER_CONCURRENCY = 5;
 async function sendReminders(event: EventRow): Promise<void> {
   const participants = eventParticipants(event.id).filter(participant => !participant.waitlist);
   const guildName = guildNameFor(event.guild_id);
+  const content = reminderContent(event, guildName);
   for (let i = 0; i < participants.length; i += REMINDER_CONCURRENCY) {
-    await Promise.allSettled(participants.slice(i, i + REMINDER_CONCURRENCY).map(p => sendReminderDm(p.user_id, event, guildName)));
+    await Promise.allSettled(participants.slice(i, i + REMINDER_CONCURRENCY).map(p => sendReminderDm(p.user_id, event, guildName, content)));
   }
 }
 

@@ -7,7 +7,11 @@ export function listenPopoverDismiss(options: {
   const isInside = (target: EventTarget | null) => target instanceof Node && options.isInside(target);
   const onPointerDown = (event: PointerEvent) => { if (!isInside(event.target)) options.onDismiss(); };
   const onScrollOrResize = (event: Event) => { if (!isInside(event.target)) options.onDismiss(); };
-  const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") options.onDismiss(); };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.key !== "Escape") return;
+    event.preventDefault();
+    options.onDismiss();
+  };
   document.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("keydown", onKeyDown);
   window.addEventListener("scroll", onScrollOrResize, true);

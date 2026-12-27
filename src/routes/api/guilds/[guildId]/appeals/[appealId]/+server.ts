@@ -1,4 +1,4 @@
-import { guildRoute } from "#lib/guild-access.ts";
+import { guildRoute, requireBotToken } from "#lib/guild-access.ts";
 import { json, jsonError } from "#lib/json.ts";
 import { readJson } from "#lib/http.ts";
 import { createKeyedLock } from "#lib/cache.ts";
@@ -29,6 +29,8 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
     const reversal = action === "approved" ? reversalFor(existing.type) : null;
     let reversalResult = null;
     if (reversal) {
+      const tokenError = requireBotToken();
+      if (tokenError) return tokenError;
       const claimed = claimAppeal(guildId, appealId, reviewerId, comment);
       if (!claimed) return jsonError("Апелляция уже закрыта.", 409);
       reversalResult = await applyAppealReversal(guildLang(guildId), guildId, existing.user_id, reversal);

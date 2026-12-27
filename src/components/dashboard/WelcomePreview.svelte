@@ -40,6 +40,12 @@
     if (commitTimer === null) commitTimer = window.setTimeout(() => { commitTimer = null; flushPending(); }, 120);
   }
 
+  function commitNow(): void {
+    if (commitTimer !== null) { clearTimeout(commitTimer); commitTimer = null; }
+    pending = {};
+    onChange(live);
+  }
+
   $effect(() => {
     const next = config;
     untrack(() => { if (!gesture) live = next; });
@@ -47,7 +53,7 @@
 
   $effect(() => () => {
     if (commitTimer !== null) { clearTimeout(commitTimer); commitTimer = null; }
-    flushPending();
+    pending = {};
   });
 
   $effect(() => {
@@ -153,7 +159,7 @@
         ? { titleX: Math.max(0, Math.min(DESIGN_W, live.titleX + dx)), titleY: Math.max(0, Math.min(DESIGN_H, live.titleY + dy)) }
         : { subtitleX: Math.max(0, Math.min(DESIGN_W, live.subtitleX + dx)), subtitleY: Math.max(0, Math.min(DESIGN_H, live.subtitleY + dy)) };
     live = { ...live, ...patch };
-    queueCommit(patch);
+    commitNow();
   }
 
   function arrowNudge(event: KeyboardEvent, target: DragTarget): void {
@@ -174,7 +180,7 @@
     const nextSize = clampAvatarSize(live.avatarWidth + delta, ratio);
     const patch = { avatarWidth: nextSize.width, avatarHeight: nextSize.height };
     live = { ...live, ...patch };
-    queueCommit(patch);
+    commitNow();
   }
 
   const svg = $derived(enabled ? buildWelcomeSvg({

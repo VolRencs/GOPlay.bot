@@ -8,7 +8,7 @@ import { withTransaction } from "#db/database.ts";
 import { recordDashboardDiff } from "#lib/dashboard-audit.ts";
 import { bumpSettingsVersion } from "#lib/settings-version.ts";
 import { RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type AutomodGet, type AutomodSettings, type RuleInput } from "#lib/automod/rules.ts";
-import { getAutomodRules, getAutomodSettings, getNativeRules, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
+import { getAutomodRule, getAutomodRules, getAutomodSettings, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
 
 const locks = createKeyedLock();
 
@@ -46,23 +46,24 @@ async function saveSettings(guildId: string, user: { id: string; name: string },
   if (stableJson(before, true) === stableJson(after, true)) return json({ ok: true, unchanged: true });
   if (after.trapChannelId && after.exemptChannelIds.includes(after.trapChannelId)) return jsonError("Trap-канал не может быть в списке исключённых каналов.");
   const channels = channelsOf(after);
-  const channelCheck = channels.length ? await validateResources(guildId, { channels: { ids: channels, types: CHANNEL_TYPES.text } }) : { ok: true as const };
-  if (!channelCheck.ok) return resourceError(channelCheck);
-  const roleCheck = after.exemptRoleIds.length ? await validateResources(guildId, { roles: { ids: after.exemptRoleIds } }) : { ok: true as const };
-  if (!roleCheck.ok) return resourceError(roleCheck);
-  const nativeRules = getNativeRules(guildId).length;
+  const resources = await validateResources(guildId, {
+    ...(channels.length ? { channels: { ids: channels, types: CHANNEL_TYPES.text } } : {}),
+    ...(after.exemptRoleIds.length ? { roles: { ids: after.exemptRoleIds } } : {}),
+  });
+  if (!resources.ok) return resourceError(resources);
+  let pendingNative = 0;
   commitChange(guildId, user, "Общие настройки: ", describeSettings(before), describeSettings(after), () => {
     saveAutomodSettings(guildId, after);
-    markAllNativePending(guildId);
+    pendingNative = markAllNativePending(guildId);
   });
-  return json({ ok: true, ...(nativeRules ? { syncState: "pending" } : {}) });
+  return json({ ok: true, ...(pendingNative ? { syncState: "pending" } : {}) });
 }
 
 async function saveRule(guildId: string, user: { id: string; name: string }, raw: unknown): Promise<Response> {
   const parsed = parseRuleInput(raw);
   if (!parsed.ok) return jsonError(parsed.error);
   const input = parsed.value;
-  const current = getAutomodRules(guildId).find(rule => rule.engine === input.engine && rule.kind === input.kind);
+  const current = getAutomodRule(guildId, input.engine, input.kind);
   if (current && stableJson(ruleInput(current), true) === stableJson(input, true)) return json({ ok: true, unchanged: true });
   const invalid = await validateRuleChannels(guildId, input);
   if (invalid) return invalid;

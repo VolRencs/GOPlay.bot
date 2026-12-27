@@ -1,7 +1,6 @@
 import { withTransaction } from "../../db/database.ts";
 import { discordFetch, sendDiscordDM } from "../discord-api.ts";
 import { stmt } from "../../db/statements.ts";
-import { bumpSettingsVersion } from "../settings-version.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang } from "../i18n/bot.ts";
 import { parseEventEmbed } from "./embed.ts";
@@ -150,7 +149,6 @@ export function insertEvent(guildId: string, input: EventInputDto): EventRow {
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
     if (row.status === "live") ensureNextOccurrence(row, now);
-    bumpSettingsVersion(guildId);
     return row;
   });
 }
@@ -180,7 +178,6 @@ export function updateEvent(guildId: string, id: string, input: EventInputDto): 
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
     if (row.status === "live") ensureNextOccurrence(row, now);
-    bumpSettingsVersion(guildId);
     return row;
   });
 }
@@ -203,7 +200,6 @@ export function deleteEvent(guildId: string, id: string): { channelId: string; m
     const row = stmt.eventGetInGuild.get(id, guildId);
     if (!row) return null;
     stmt.eventDelete.run(id, guildId);
-    bumpSettingsVersion(guildId);
     return { channelId: row.channel_id, messageId: row.message_id, embed: parseEventEmbed(row.embed_json) };
   });
 }
@@ -232,16 +228,19 @@ export async function applyEventRole(guildId: string, userId: string, roleId: st
   }
 }
 
-export async function sendReminderDm(userId: string, event: EventRow, guildName?: string | null): Promise<boolean> {
+export function reminderContent(event: EventRow, guildName?: string | null): string {
   const embed = parseEventEmbed(event.embed_json);
   const at = Math.floor(event.scheduled_at / 1000);
   const guild = guildName === undefined ? stmt.guildName.get(event.guild_id)?.name : guildName;
   const lang = guildLang(event.guild_id);
   const serverPart = guild ? " " + eventsTr(lang, "onServer").replace("{s}", guild) : "";
-  const content = `⏰ **${eventsTr(lang, "reminderTitle")}**${serverPart}
+  return `⏰ **${eventsTr(lang, "reminderTitle")}**${serverPart}
 📌 **${embed.title ?? eventsTr(lang, "defaultEventWord")}**
 🕒 <t:${at}:F> (<t:${at}:R>)`;
-  return sendDiscordDM(userId, content);
+}
+
+export async function sendReminderDm(userId: string, event: EventRow, guildName?: string | null, content?: string): Promise<boolean> {
+  return sendDiscordDM(userId, content ?? reminderContent(event, guildName));
 }
 
 export { clampEventInput } from "./input.ts";

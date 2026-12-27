@@ -175,9 +175,10 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const message = await sent.json().catch(() => null) as { id?: string } | null;
   if (!message?.id) return jsonError(sendError, 502);
   const messageId = message.id;
-  await persistAssets();
-  const persisted=JSON.stringify(payload);
+  let persisted = "";
   try {
+    await persistAssets();
+    persisted = JSON.stringify(payload);
     withTransaction(() => {
       const result=data.id
         ? embedsQueries.publishUpdate.run(data.name.trim(),persisted,channelId,messageId,mode,Date.now(),data.id,guildId)

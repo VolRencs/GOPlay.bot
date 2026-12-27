@@ -1,6 +1,7 @@
+import { dev } from "$app/env";
 import type { Handle } from "@sveltejs/kit/hooks";
 
-const scriptSrc = process.env.NODE_ENV === "development"
+const scriptSrc = dev
   ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
   : "script-src 'self' 'unsafe-inline'";
 const csp = [
@@ -9,7 +10,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://discord.com https://cdn.discordapp.com${process.env.NODE_ENV === "development" ? " ws: wss:" : ""}`,
+  `connect-src 'self' https://discord.com https://cdn.discordapp.com${dev ? " ws: wss:" : ""}`,
   "object-src 'none'",
   "frame-ancestors 'none'",
   "frame-src 'none'",

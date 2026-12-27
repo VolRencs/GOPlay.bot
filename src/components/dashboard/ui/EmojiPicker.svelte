@@ -14,6 +14,8 @@
 
   type BodyProps = { serverEmojis: ServerEmoji[]; onSelect: (value: string) => void; onEscape: () => void };
   let Body = $state<Component<BodyProps> | null>(null);
+  let bodyError = $state(false);
+  let bodyLoading = false;
 
   let rootEl: HTMLDivElement;
   let anchorEl: HTMLButtonElement;
@@ -31,8 +33,13 @@
     if (!rect) return;
     coords = placeEmojiPopover(rect);
     open = true;
-    if (!Body) {
-      void import("../EmojiPickerBody.svelte").then(module => { Body = module.default; });
+    if (!Body && !bodyLoading) {
+      bodyError = false;
+      bodyLoading = true;
+      void import("../EmojiPickerBody.svelte").then(
+        module => { Body = module.default; },
+        () => { bodyError = true; },
+      ).finally(() => { bodyLoading = false; });
     }
   }
 
@@ -72,6 +79,8 @@
         >
           {#if Body}
             <Body {serverEmojis} onSelect={select} onEscape={dismiss} />
+          {:else if bodyError}
+            <p class="emoji-note">Не удалось загрузить эмодзи</p>
           {:else}
             <p class="emoji-note">Загружаем эмодзи…</p>
           {/if}

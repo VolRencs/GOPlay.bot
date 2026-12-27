@@ -40,7 +40,6 @@ export function mediaPreview(media: MediaField, savedValue: string): string {
 export class MediaField {
   file = $state<File | null>(null);
   url = $state("");
-  input = $state<HTMLInputElement | null>(null);
 
   setFile = (file: File | null): void => {
     if (file === this.file) return;
@@ -51,7 +50,6 @@ export class MediaField {
 
   clear = (): void => {
     this.setFile(null);
-    if (this.input) this.input.value = "";
   };
 
   dispose = (): void => {

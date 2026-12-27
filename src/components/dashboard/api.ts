@@ -32,11 +32,12 @@ async function request<T>(url: string, init: RequestInit, failMessage: string): 
 }
 
 export function apiGet<T>(url: string, signal?: AbortSignal): Promise<ApiResult<T>> {
-  return request<T>(url, { cache: "no-store", ...(signal ? { signal } : {}) }, "Не удалось загрузить данные.");
+  return apiSend<T>(url, signal ? { signal } : {}, "Не удалось загрузить данные.");
 }
 
 export function apiSend<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {
-  return request<T>(url, init, failMessage);
+  const method = (init.method ?? "GET").toUpperCase();
+  return request<T>(url, method === "GET" ? { cache: "no-store", ...init } : init, failMessage);
 }
 
 export function apiUpload<T>(url: string, body: FormData, failMessage: string, onProgress?: (progress: UploadProgress) => void): Promise<ApiResult<T>> {

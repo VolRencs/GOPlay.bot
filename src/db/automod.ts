@@ -161,8 +161,8 @@ export function markNativePending(guildId: string, kind: RuleKind): void {
   rulePending.run(Date.now(), guildId, kind);
 }
 
-export function markAllNativePending(guildId: string): void {
-  rulesPending.run(Date.now(), guildId);
+export function markAllNativePending(guildId: string): number {
+  return Number(rulesPending.run(Date.now(), guildId).changes);
 }
 
 export function pendingNativeGuildIds(): string[] {

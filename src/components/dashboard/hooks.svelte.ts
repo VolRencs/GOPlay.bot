@@ -10,7 +10,7 @@ function createApiRequest<T>(
   request: (signal: AbortSignal) => Promise<ApiResult<T>>,
   deps: () => readonly unknown[],
   onData: (data: T, key: string) => void,
-  onLoading?: (loading: boolean) => void,
+  onLoading?: (loading: boolean, key: string) => void,
 ) {
   const depsKey = $derived(stableJson(deps()));
   let errorState = $state.raw<{ key: string; message: string } | null>(null);
@@ -22,17 +22,17 @@ function createApiRequest<T>(
     let active = true;
     const controller = new AbortController();
     errorState = null;
-    onLoading?.(true);
+    onLoading?.(true, key);
     void request(controller.signal).then(
       result => {
         if (!active) return;
-        onLoading?.(false);
+        onLoading?.(false, key);
         if (result.ok) onData(result.data, key);
         else errorState = { key, message: result.error };
       },
       () => {
         if (!active) return;
-        onLoading?.(false);
+        onLoading?.(false, key);
         errorState = { key, message: "Не удалось загрузить данные." };
       },
     );
@@ -60,8 +60,8 @@ export function createApiResource<T>(
   initial: T,
 ) {
   let stored = $state.raw<{ key: string; data: T } | null>(null);
-  let loading = $state(true);
-  const load = createApiRequest(request, deps, (data, key) => { stored = { key, data }; }, value => { loading = value; });
+  let loadingState = $state.raw<{ key: string; value: boolean }>({ key: "", value: true });
+  const load = createApiRequest(request, deps, (data, key) => { stored = { key, data }; }, (value, key) => { loadingState = { key, value }; });
 
   const setData = (value: T | ((current: T) => T)): void => {
     const key = untrack(() => load.key);
@@ -74,7 +74,7 @@ export function createApiResource<T>(
     get data(): T { return stored && stored.key === load.key ? stored.data : initial; },
     setData,
     get error() { return load.error; },
-    get loading() { return loading; },
+    get loading() { return loadingState.key === load.key ? loadingState.value : true; },
     reload: load.reload,
   };
 }

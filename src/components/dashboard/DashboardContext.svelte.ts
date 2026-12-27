@@ -1,4 +1,4 @@
-import { getContext, setContext, untrack } from "svelte";
+import { createContext, untrack } from "svelte";
 import { apiSend } from "./api.ts";
 import { createApiLoad } from "./hooks.svelte.ts";
 import { isSaveActive } from "./actions.svelte.ts";
@@ -9,9 +9,8 @@ type ChangeEntry = { dirty: boolean; save: (report?: boolean) => Promise<boolean
 
 type Toast = { id: number; text: string; tone: "ok" | "warn" | "error" };
 
-const DASHBOARD_KEY = Symbol("dashboard");
-
 type DashboardState = ReturnType<typeof createDashboardState>;
+const [getDashboard, setDashboard] = createContext<DashboardState>();
 
 export function createDashboardState(guildId: string) {
   let resources = $state.raw<ResourcesGet | null>(null);
@@ -36,7 +35,15 @@ export function createDashboardState(guildId: string) {
   function pushToast(text: string, tone: Toast["tone"]): void {
     if (!text) return;
     const id = ++toastSeq;
-    toasts = [...toasts.slice(-3), { id, text, tone }];
+    const next = [...toasts.slice(-3), { id, text, tone }];
+    const kept = new Set(next.map(item => item.id));
+    for (const item of toasts) {
+      if (kept.has(item.id)) continue;
+      const timer = toastTimers.get(item.id);
+      if (timer) clearTimeout(timer);
+      toastTimers.delete(item.id);
+    }
+    toasts = next;
     const timer = setTimeout(() => dismissToast(id), tone === "error" ? 12_000 : tone === "warn" ? 8_000 : 4_500);
     toastTimers.set(id, timer);
   }
@@ -83,7 +90,6 @@ export function createDashboardState(guildId: string) {
         hadDirty = true;
         ok = await entry.save(false) && ok;
       }
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
       const clean = [...changes.values()].every(entryFn => !entryFn().dirty);
       changesVersion++;
       if (ok && hadDirty && clean) notify("Все изменения сохранены.");
@@ -112,15 +118,8 @@ export function createDashboardState(guildId: string) {
   };
 }
 
-export function setDashboardContext(state: DashboardState): void {
-  setContext(DASHBOARD_KEY, state);
-}
-
-export function useDashboard(): DashboardState {
-  const value = getContext<DashboardState | undefined>(DASHBOARD_KEY);
-  if (!value) throw new Error("useDashboard must be used inside DashboardProvider");
-  return value;
-}
+export const setDashboardContext = setDashboard;
+export const useDashboard = getDashboard;
 
 export function useRegisterChanges(key: string, entry: () => ChangeEntry): void {
   const dash = useDashboard();

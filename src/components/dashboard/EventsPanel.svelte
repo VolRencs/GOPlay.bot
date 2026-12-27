@@ -55,9 +55,10 @@
   let offset = $state(0);
   let total = $state(0);
   let collected = $state<EventListItemDto[]>([]);
+  const eventsUrl = (pageOffset: number) => `${guildEndpoint(guildId, "events")}?limit=${pageSize}&offset=${pageOffset}`;
 
   const resource = createApiResource<EventListDto | null>(
-    signal => apiGet<EventListDto>(`${guildEndpoint(guildId, "events")}?limit=${pageSize}&offset=${offset}`, signal),
+    signal => apiGet<EventListDto>(eventsUrl(offset), signal),
     () => [guildId, offset],
     null,
   );
@@ -86,10 +87,25 @@
   const formDirty = $derived(config.dirty);
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
 
-  const reloadEvents = () => {
-    if (offset === 0) resource.reload();
-    else offset = 0;
-  };
+  async function reloadEvents(): Promise<void> {
+    if (offset === 0) { resource.reload(); return; }
+    const offsets = Array.from({ length: offset / pageSize + 1 }, (_, index) => index * pageSize);
+    const results = await Promise.all(offsets.map(pageOffset => apiGet<EventListDto>(eventsUrl(pageOffset))));
+    const last = results.at(-1);
+    const lastOffset = offsets.at(-1)!;
+    if (!last?.ok) { if (last) dash.fail(last.error); return; }
+    if (last.data.events.length === 0 && last.data.total <= lastOffset) {
+      offset = Math.max(0, lastOffset - pageSize);
+      return;
+    }
+    const unique = new Map<string, EventListItemDto>();
+    for (const result of results) {
+      if (!result.ok) { dash.fail(result.error); return; }
+      for (const event of result.data.events) unique.set(event.id, event);
+    }
+    collected = [...unique.values()];
+    total = last.data.total;
+  }
   const image = new MediaField();
   const thumbnail = new MediaField();
   const dirty = $derived(formDirty || Boolean(image.file || thumbnail.file));
