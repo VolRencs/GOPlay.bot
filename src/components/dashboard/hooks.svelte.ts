@@ -6,13 +6,14 @@ import type { PanelFail, PanelNotify } from "./types.ts";
 
 type PanelOutcome = { message?: string; tone?: "ok" | "warn" } | void;
 
-export function createApiLoad<T>(
-  options: { request: (signal: AbortSignal) => Promise<ApiResult<T>>; onData: (data: T) => void },
+function createApiRequest<T>(
+  request: (signal: AbortSignal) => Promise<ApiResult<T>>,
   deps: () => readonly unknown[],
+  onData: (data: T, key: string) => void,
+  onLoading?: (loading: boolean) => void,
 ) {
   const depsKey = $derived(stableJson(deps()));
   let errorState = $state.raw<{ key: string; message: string } | null>(null);
-  let loading = $state(true);
   let generation = $state(0);
 
   $effect(() => {
@@ -21,26 +22,36 @@ export function createApiLoad<T>(
     let active = true;
     const controller = new AbortController();
     errorState = null;
-    loading = true;
-    void options.request(controller.signal).then(
+    onLoading?.(true);
+    void request(controller.signal).then(
       result => {
         if (!active) return;
-        loading = false;
-        if (result.ok) options.onData(result.data);
+        onLoading?.(false);
+        if (result.ok) onData(result.data, key);
         else errorState = { key, message: result.error };
       },
       () => {
-        if (active) { loading = false; errorState = { key, message: "Не удалось загрузить данные." }; }
+        if (!active) return;
+        onLoading?.(false);
+        errorState = { key, message: "Не удалось загрузить данные." };
       },
     );
     return () => { active = false; controller.abort(); };
   });
 
   return {
+    get key() { return depsKey; },
     get error() { return errorState && errorState.key === depsKey ? errorState.message : null; },
-    get loading() { return loading; },
     reload: () => { generation++; },
   };
+}
+
+export function createApiLoad<T>(
+  options: { request: (signal: AbortSignal) => Promise<ApiResult<T>>; onData: (data: T) => void },
+  deps: () => readonly unknown[],
+) {
+  const load = createApiRequest(options.request, deps, data => options.onData(data));
+  return { get error() { return load.error; }, reload: load.reload };
 }
 
 export function createApiResource<T>(
@@ -48,46 +59,23 @@ export function createApiResource<T>(
   deps: () => readonly unknown[],
   initial: T,
 ) {
-  const depsKey = $derived(stableJson(deps()));
   let stored = $state.raw<{ key: string; data: T } | null>(null);
-  let errorState = $state.raw<{ key: string; message: string } | null>(null);
   let loading = $state(true);
-  let generation = $state(0);
-
-  $effect(() => {
-    const key = depsKey;
-    void generation;
-    let active = true;
-    const controller = new AbortController();
-    errorState = null;
-    loading = true;
-    void request(controller.signal).then(
-      result => {
-        if (!active) return;
-        loading = false;
-        if (result.ok) stored = { key, data: result.data };
-        else errorState = { key, message: result.error };
-      },
-      () => {
-        if (active) { loading = false; errorState = { key, message: "Не удалось загрузить данные." }; }
-      },
-    );
-    return () => { active = false; controller.abort(); };
-  });
+  const load = createApiRequest(request, deps, (data, key) => { stored = { key, data }; }, value => { loading = value; });
 
   const setData = (value: T | ((current: T) => T)): void => {
-    const key = untrack(() => depsKey);
+    const key = untrack(() => load.key);
     const base = stored && stored.key === key ? stored.data : untrack(() => initial);
     const next = typeof value === "function" ? (value as (current: T) => T)(base) : value;
     stored = { key, data: next };
   };
 
   return {
-    get data(): T { return stored && stored.key === depsKey ? stored.data : initial; },
+    get data(): T { return stored && stored.key === load.key ? stored.data : initial; },
     setData,
-    get error() { return errorState && errorState.key === depsKey ? errorState.message : null; },
+    get error() { return load.error; },
     get loading() { return loading; },
-    reload: () => { generation++; },
+    reload: load.reload,
   };
 }
 

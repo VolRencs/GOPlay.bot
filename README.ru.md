@@ -50,7 +50,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.30.1**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.31.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.6.0` устанавливается через `pnpm`.
 
 ```bash
@@ -116,7 +116,7 @@ pnpm test    # node --test test/*.test.ts
 |---|---|
 | `pnpm dev` | `migrate:auth` + `vite dev` и бот (`src/bot/index.ts`) через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
 | `pnpm build` | `vite build` (SvelteKit + adapter-node) |
-| `pnpm start` | `migrate:auth` + `node build` и бот через `scripts/run-both.ts`, лог в `data/logs/bot.log` |
+| `pnpm start` | `migrate:auth` + `node scripts/run-both.ts start` (`build/index.js` и бот), лог в `data/logs/bot.log` |
 | `pnpm migrate:auth` | Синхронизация таблиц better-auth в той же SQLite |
 | `pnpm logs:rotate` | Переносит `data/logs/bot.log` в архив с меткой времени при превышении 5 МБ и хранит 7 дней |
 | `pnpm test` | `node --test test/*.test.ts` |
@@ -139,14 +139,14 @@ src/settings/         Реестр настроек: одно определен
 src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg стек), i18n
-src/components/       Svelte: user-menu + dashboard/* (панели вкладок)
+src/components/       Svelte: общие компоненты, dashboard/* (оболочка и панели), dashboard/ui/* (примитивы)
 scripts/              migrate-auth.ts, run-both.ts (запуск бота и веба)
 docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (пример reverse-proxy)
 test/                 *.test.ts (node --test)
 data/                 SQLite, логи, загрузки (не в git, кроме .gitkeep)
 assets/               скриншоты для README
-static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, fonts/
+static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, apple-icon.png, fonts/
 ```
 
 ## Продакшн

@@ -1,5 +1,3 @@
-import { untrack } from "svelte";
-
 let activeSaves = 0;
 export const isSaveActive = (): boolean => activeSaves > 0;
 export function trackSave<T>(promise: Promise<T>): Promise<T> {
@@ -60,25 +58,4 @@ export class MediaField {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = "";
   };
-}
-
-export function dismissOnOutside(
-  node: HTMLElement,
-  options: { open: () => boolean; onClose: () => void },
-) {
-  $effect(() => {
-    if (!options.open()) return;
-    const onPointerDown = (event: Event) => {
-      if (!node.contains(event.target as Node)) untrack(options.onClose);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") untrack(options.onClose);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  });
 }

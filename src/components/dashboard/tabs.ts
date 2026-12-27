@@ -4,9 +4,9 @@ import {
 } from "@lucide/svelte";
 
 export type TabKey = "stats" | "welcome" | "automod" | "roles" | "levels" | "embeds" | "music" | "events" | "logging" | "tempchannels" | "appeals" | "audit" | "settings";
-export type TabMeta = { nav: string; title: string; description: string; icon: LucideIcon };
+type TabMeta = { nav: string; title: string; description: string; icon: LucideIcon };
 
-const TAB_META: Record<TabKey, TabMeta> = {
+export const TAB_DEFS: Record<TabKey, TabMeta> = {
   stats: { nav: "Статистика", title: "Статистика сервера", description: "Активность, участники и действия модерации за выбранный период.", icon: BarChart3 },
   welcome: { nav: "Приветствие", title: "Приветствие", description: "Текст, оформление и персональная картинка для входа и прощания.", icon: Sparkles },
   automod: { nav: "Автомодерация", title: "Автомодерация", description: "Discord AutoMod, фильтры бота, исключения и trap-канал.", icon: ShieldCheck },
@@ -29,6 +29,4 @@ export const TAB_GROUPS: readonly { label: string; keys: readonly TabKey[] }[] =
   { label: "Контент", keys: ["embeds", "music"] },
 ];
 
-export function isTabKey(value: string): value is TabKey { return Object.hasOwn(TAB_META, value); }
-
-export const TAB_DEFS = TAB_META;
+export function isTabKey(value: string): value is TabKey { return Object.hasOwn(TAB_DEFS, value); }

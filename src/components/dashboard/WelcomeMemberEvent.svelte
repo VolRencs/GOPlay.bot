@@ -1,5 +1,6 @@
 <script lang="ts">
   import { WELCOME_BACKGROUND_MIME_TYPES, type WelcomeImageConfig } from "#lib/welcome.ts";
+  import { formatBytes } from "#lib/format.ts";
   import type { WelcomeDto } from "#contracts/welcome.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
@@ -25,14 +26,6 @@
     uploadProgress: UploadProgress | null;
     removing: boolean;
   } = $props();
-
-  const megabyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
-  const kilobyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 });
-  const formatBytes = (bytes: number) => bytes <= 0
-    ? "0 Б"
-    : bytes >= 1024 * 1024
-      ? megabyteFormat.format(bytes / (1024 * 1024))
-      : kilobyteFormat.format(Math.max(1, Math.round(bytes / 1024)));
 
   const goodbye = $derived(event === "goodbye");
   const enabled = $derived(goodbye ? value.goodbyeEnabled : value.enabled);

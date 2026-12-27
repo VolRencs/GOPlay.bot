@@ -49,7 +49,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.30.1**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.31.0**,
 **ffmpeg with libopus**. The native `ytrust 1.6.0` module is installed by `pnpm`.
 
 ```bash
@@ -115,7 +115,7 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 |---|---|
 | `pnpm dev` | `migrate:auth` + `vite dev` and the bot (`src/bot/index.ts`) via `scripts/run-both.ts`, log at `data/logs/bot.log` |
 | `pnpm build` | `vite build` (SvelteKit + adapter-node) |
-| `pnpm start` | `migrate:auth` + `node build` and the bot via `scripts/run-both.ts`, log at `data/logs/bot.log` |
+| `pnpm start` | `migrate:auth` + `node scripts/run-both.ts start` (`build/index.js` and the bot), log at `data/logs/bot.log` |
 | `pnpm migrate:auth` | better-auth table schema sync in the same SQLite |
 | `pnpm logs:rotate` | moves `data/logs/bot.log` to a timestamped archive when it exceeds 5 MB and keeps 7 days |
 | `pnpm test` | `node --test test/*.test.ts` |
@@ -138,14 +138,14 @@ src/settings/         Settings registry: one definition per section + route adap
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n
-src/components/       Svelte: user-menu + dashboard/* (tab panels)
+src/components/       Svelte: общие компоненты, dashboard/* (оболочка и панели), dashboard/ui/* (примитивы)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)
 docs/                 architecture.md, design-system.md
 deploy/               nginx-ip-https.conf (reverse-proxy example)
 test/                 *.test.ts (node --test)
 data/                 SQLite, logs, uploads (not in git, except .gitkeep)
 assets/               README screenshots
-static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, fonts/
+static/               bot-logo.avif, bot-avatar.avif, mascot.avif, icon.png, apple-icon.png, fonts/
 ```
 
 ## Production

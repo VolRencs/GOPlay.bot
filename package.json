@@ -21,7 +21,7 @@
     "logs:rotate": "mkdir -p data/logs && find data/logs -maxdepth 1 -name bot.log -size +5M -exec sh -c 'mv -f \"$1\" \"$1.$(date +%Y%m%d%H%M%S)\"' _ {} \\; ; find data/logs -maxdepth 1 -name 'bot.log.*' -mtime +7 -delete",
     "migrate:auth": "node --env-file-if-exists=.env scripts/migrate-auth.ts",
     "test": "node --test test/*.test.ts",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include='src/**/*.ts' --test-coverage-exclude='test/**' --test-coverage-lines=45 --test-coverage-branches=30 --test-coverage-functions=35 test/*.test.ts",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include='src/**/*.ts' --test-coverage-lines=45 --test-coverage-branches=30 --test-coverage-functions=35 test/*.test.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
@@ -30,7 +30,7 @@
     "@sveltejs/kit": "^3.7.0",
     "better-auth": "^1.7.32",
     "discord.js": "^14.29.0",
-    "goemoji": "https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz",
+    "goemoji": "https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz",
     "svelte": "^5.63.0",
     "welcome-render": "https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz",
     "ytrust": "https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz"

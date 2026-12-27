@@ -48,12 +48,10 @@ export class BotRuntime {
     if (!this.stopped) this.interactions.push({ tag, handler });
   }
 
-  timer(name: string, intervalMs: number, tag: string, handler: () => unknown, options: { immediate?: boolean } = {}): void {
+  timer(name: string, intervalMs: number, tag: string, handler: () => unknown): void {
     if (this.stopped) return;
     this.clearTimer(name);
-    const run = () => guard(tag, handler);
-    if (options.immediate) run();
-    this.timers.set(name, setInterval(run, intervalMs).unref());
+    this.timers.set(name, setInterval(() => guard(tag, handler), intervalMs).unref());
   }
 
   clearTimer(name: string): void {

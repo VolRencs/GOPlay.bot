@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { untrack, type Component } from "svelte";
   import { Bot } from "@lucide/svelte";
   import Brand from "../Brand.svelte";
@@ -24,7 +25,8 @@
   let savingAll = $state(false);
   let nudgeActive = $state(false);
   let nudgeTimer: number | null = null;
-  let leaving = false;
+  let allowLeave = false;
+  let confirmingLeave = false;
   let barEl = $state<HTMLDivElement>();
   let ActivePanel = $state<Component | null>(null);
 
@@ -73,8 +75,7 @@
     tab = next;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
-    const state = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
-    window.history.replaceState(state, "", url.toString());
+    void goto(url, { shallow: true, replace: true });
   }
 
   function selectTab(next: TabKey) {
@@ -95,45 +96,28 @@
     dash.discardAll();
   }
 
-  $effect(() => {
-    if (!isDirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    const blockLinks = (event: MouseEvent) => {
-      if (event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const link = target.closest("a[href]");
-      if (!link || link.getAttribute("target") === "_blank" || link.hasAttribute("download")) return;
-      if (!event.defaultPrevented) {
-        event.preventDefault();
-        nudgeBar();
-      }
-    };
-    const guardUrl = window.location.href;
-    const baseState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
-    window.history.pushState({ ...baseState, goplayGuard: true }, "", guardUrl);
-    const onPop = () => {
-      if (window.confirm("Есть несохранённые изменения. Покинуть страницу?")) {
-        leaving = true;
-        window.removeEventListener("popstate", onPop);
-      } else {
-        window.history.pushState({ ...baseState, goplayGuard: true }, "", guardUrl);
-        nudgeBar();
-      }
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    window.addEventListener("popstate", onPop);
-    document.addEventListener("click", blockLinks, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      window.removeEventListener("popstate", onPop);
-      document.removeEventListener("click", blockLinks, true);
-      const wasLeaving = leaving;
-      leaving = false;
-      if (!wasLeaving && (window.history.state as { goplayGuard?: boolean } | null)?.goplayGuard) {
-        window.history.back();
-      }
-    };
+  afterNavigate(() => {
+    allowLeave = false;
+    confirmingLeave = false;
+  });
+
+  beforeNavigate(navigation => {
+    if (!isDirty || allowLeave) return;
+    navigation.cancel();
+    if (navigation.type === "leave") return;
+    if (navigation.type !== "popstate") {
+      nudgeBar();
+      return;
+    }
+    if (confirmingLeave) return;
+    confirmingLeave = true;
+    const delta = navigation.delta;
+    void confirmAction("Есть несохранённые изменения. Покинуть страницу?", "Покинуть", "danger").then(confirmed => {
+      confirmingLeave = false;
+      if (!confirmed) { nudgeBar(); return; }
+      allowLeave = true;
+      window.history.go(delta);
+    });
   });
 </script>
 

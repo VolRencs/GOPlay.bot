@@ -1,5 +1,25 @@
 export type PopoverCoords = { left: number; width: number; top?: number; bottom?: number };
 
+export function listenPopoverDismiss(options: {
+  isInside: (target: Node) => boolean;
+  onDismiss: () => void;
+}): () => void {
+  const isInside = (target: EventTarget | null) => target instanceof Node && options.isInside(target);
+  const onPointerDown = (event: PointerEvent) => { if (!isInside(event.target)) options.onDismiss(); };
+  const onScrollOrResize = (event: Event) => { if (!isInside(event.target)) options.onDismiss(); };
+  const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") options.onDismiss(); };
+  document.addEventListener("pointerdown", onPointerDown);
+  document.addEventListener("keydown", onKeyDown);
+  window.addEventListener("scroll", onScrollOrResize, true);
+  window.addEventListener("resize", onScrollOrResize);
+  return () => {
+    document.removeEventListener("pointerdown", onPointerDown);
+    document.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("scroll", onScrollOrResize, true);
+    window.removeEventListener("resize", onScrollOrResize);
+  };
+}
+
 export const placeEmojiPopover = (rect: DOMRect): PopoverCoords => {
   const width = Math.min(340, window.innerWidth - 24);
   // Center the picker under the emoji trigger, not under the whole input row.

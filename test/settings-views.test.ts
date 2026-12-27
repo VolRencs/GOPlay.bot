@@ -4,10 +4,11 @@ import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-settings-views-");
 await seedGuilds(["g1"]);
-const { stmt } = await import("../src/db/statements.ts");
+const { stmt, welcomeQueries } = await import("../src/db/statements.ts");
 const { describeChanges } = await import("../src/lib/dashboard-audit.ts");
+const { autoroleState } = await import("../src/lib/autorole.ts");
 const {
-  autoroleState, autoroleView, levelsState, levelsView, loggingState, loggingView,
+  autoroleView, levelsState, levelsView, loggingState, loggingView,
   musicState, musicView, tempchannelsState, tempchannelsView, welcomeState, welcomeView,
 } = await import("../src/lib/settings-views.ts");
 
@@ -19,7 +20,6 @@ test("welcome state defaults and diff", () => {
 });
 
 test("background upload keeps settings and enables the image", async () => {
-  const { welcomeQueries } = await import("../src/db/statements.ts");
   const { fromDto, welcomeDefaults } = await import("../src/contracts/welcome.ts");
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),

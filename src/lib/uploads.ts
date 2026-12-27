@@ -5,6 +5,7 @@ import { join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { MAX_FORM_BYTES, parseContentLength } from "./http.ts";
 import { jsonError } from "./json.ts";
+import { WELCOME_BACKGROUND_MIME_TYPES } from "./welcome.ts";
 
 export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
 export const embedUploadPrefix = (guildId: string) => `/uploads/embeds/${guildId}/`;
@@ -37,11 +38,11 @@ export const IMAGE_TYPE_BY_MIME: Record<string, ImageType> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
+export const WELCOME_IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
+} satisfies Record<(typeof WELCOME_BACKGROUND_MIME_TYPES)[number], string>;
 export const WELCOME_CONTENT_TYPES: Record<string, string> = Object.fromEntries(
-  Object.entries(UPLOAD_CONTENT_TYPES).filter(([ext]) => ext === "png" || ext === "jpg" || ext === "webp"),
-);
-export const WELCOME_IMAGE_EXTENSIONS: Record<string, string> = Object.fromEntries(
-  Object.entries(WELCOME_CONTENT_TYPES).map(([ext, mime]) => [mime, ext]),
+  Object.entries(WELCOME_IMAGE_EXTENSIONS).map(([mime, ext]) => [ext, mime]),
 );
 
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {

@@ -1,15 +1,14 @@
 <script lang="ts">
   import { Check, ChevronDown } from "@lucide/svelte";
   import { portal } from "../../portal.ts";
-  import { placeSelectPopover, type PopoverCoords } from "../popover.ts";
+  import { listenPopoverDismiss, placeSelectPopover, type PopoverCoords } from "../popover.ts";
 
-  let { value, onChange, options, ariaLabel, placeholder, disabled }: {
+  let { value, onChange, options, ariaLabel, placeholder }: {
     value: string;
     onChange: (value: string) => void;
     options: { value: string; label: string }[];
     ariaLabel: string;
     placeholder?: string;
-    disabled?: boolean;
   } = $props();
 
   let rootEl: HTMLSpanElement;
@@ -44,25 +43,10 @@
 
   $effect(() => {
     if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!rootEl?.contains(target) && !listEl?.contains(target)) close();
-    };
-    const onScrollOrResize = (event: Event) => {
-      if (listEl?.contains(event.target as Node)) return;
-      close();
-    };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", onScrollOrResize, true);
-    window.addEventListener("resize", onScrollOrResize);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", onScrollOrResize, true);
-      window.removeEventListener("resize", onScrollOrResize);
-    };
+    return listenPopoverDismiss({
+      isInside: target => Boolean(rootEl?.contains(target) || listEl?.contains(target)),
+      onDismiss: close,
+    });
   });
 
   function focusOption(offset: number | "first" | "last"): void {
@@ -112,7 +96,6 @@
     type="button"
     bind:this={triggerEl}
     class="select-trigger"
-    {disabled}
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-controls={open ? listId : undefined}

@@ -287,10 +287,8 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   return request;
 }
 
-export const botTokenError = () => jsonError(BOT_TOKEN_ERROR, 503);
-
 export function requireBotToken(): Response | null {
-  return process.env.DISCORD_TOKEN ? null : botTokenError();
+  return process.env.DISCORD_TOKEN ? null : jsonError(BOT_TOKEN_ERROR, 503);
 }
 
 const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {

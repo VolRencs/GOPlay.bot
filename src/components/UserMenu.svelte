@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { ArrowRight, Check, LogOut, ShieldCheck, X } from "@lucide/svelte";
   import { createAsyncAction } from "./dashboard/actions.svelte.ts";
+  import { listenPopoverDismiss } from "./dashboard/popover.ts";
   import type { AccountAccess } from "../lib/access.ts";
 
   let { access }: { access: AccountAccess } = $props();
@@ -12,18 +14,10 @@
 
   $effect(() => {
     if (!open) return;
-    const onPointerDown = (event: Event) => {
-      if (!rootEl?.contains(event.target as Node)) open = false;
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") open = false;
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
+    return listenPopoverDismiss({
+      isInside: target => Boolean(rootEl?.contains(target)),
+      onDismiss: () => { open = false; },
+    });
   });
 
   async function signOut() {
@@ -44,7 +38,7 @@
       } catch { /* ignore */ }
       return true;
     });
-    if (result === true) window.location.assign("/");
+    if (result === true) await goto("/", { refreshAll: true });
     else if (result === false) signOutError = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
   }
 </script>

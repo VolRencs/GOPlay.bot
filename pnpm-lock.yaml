@@ -201,8 +201,8 @@ importers:
         specifier: ^14.29.0
         version: 14.29.0
       goemoji:
-        specifier: https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz
-        version: https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz
+        specifier: https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz
+        version: https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz(svelte@5.63.0)
       svelte:
         specifier: ^5.63.0
         version: 5.63.0
@@ -924,12 +924,12 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  goemoji@https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz:
-    resolution: {integrity: sha512-Z6eV7eiSIyBMS2rCKchZ9u20awHndhzU5Vm5ilaV9ZGSBFAI1skHeAspsiPSaA6PSGUkyh82r+gj9RWgJ21sAg==, tarball: https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz}
-    version: 1.0.0
+  goemoji@https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz:
+    resolution: {integrity: sha512-EpMmgWYDXYqM/+b1+PyttXsDcLp3XqOsG7ybkc2VvXWwbANwRGIqDonhFwNvdbNwRn3sCalKb9GhL8nj6Y/bDQ==, tarball: https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz}
+    version: 2.0.0
     engines: {node: '>=26.13.1 <27'}
     peerDependencies:
-      react: ^19.3.0
+      svelte: ^5.63.0
 
   is-reference@3.0.3:
     resolution: {integrity: sha512-ixkJoqQvAP88E6wLydLGGqCJsrFUnqoH6HnaczB8XmDH1oaWU+xxdptvikTgaEhtZ53Ky6YXiBuUI2WXLMCwjw==}
@@ -1754,7 +1754,9 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  goemoji@https://github.com/VolRencs/goemoji/releases/download/v1.0.0/goemoji-1.0.0.tgz: {}
+  goemoji@https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz(svelte@5.63.0):
+    dependencies:
+      svelte: 5.63.0
 
   is-reference@3.0.3:
     dependencies:

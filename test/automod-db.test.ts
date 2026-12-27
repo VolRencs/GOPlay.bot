@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { useTempDb } from "./helpers.ts";
+import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-automod-db-");
 
-const { seedGuilds } = await import("./helpers.ts");
 const { saveAutomodSettings, getAutomodSettings, saveAutomodRule, getAutomodRules, getNativeRules, markNativeSynced, markNativeSyncError, recordAutomodEvent, countRecentAutomodPunishments, pruneAutomodEvents } = await import("../src/db/automod.ts");
 const { db } = await import("../src/db/database.ts");
 const { defaultSettings, defaultRule, ruleInput } = await import("../src/lib/automod/rules.ts");

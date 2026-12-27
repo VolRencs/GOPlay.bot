@@ -1,10 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, existsSync, readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const moduleDir = import.meta.dirname ?? dirname(fileURLToPath(import.meta.url));
+const moduleDir = import.meta.dirname;
 function findProjectRoot(start: string): string {
   let current = start;
   for (let depth = 0; depth < 12; depth++) {

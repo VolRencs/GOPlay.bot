@@ -3,7 +3,7 @@
   import { Smile } from "@lucide/svelte";
   import { stripVariationSelectors } from "goemoji/discord";
   import { portal } from "../../portal.ts";
-  import { placeEmojiPopover, type PopoverCoords } from "../popover.ts";
+  import { listenPopoverDismiss, placeEmojiPopover, type PopoverCoords } from "../popover.ts";
   import type { ServerEmoji } from "../types.ts";
 
   let { value, onChange, serverEmojis }: {
@@ -49,25 +49,10 @@
 
   $effect(() => {
     if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!rootEl?.contains(target) && !popoverEl?.contains(target)) close();
-    };
-    const onScrollOrResize = (event: Event) => {
-      if (popoverEl?.contains(event.target as Node)) return;
-      close();
-    };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", onScrollOrResize, true);
-    window.addEventListener("resize", onScrollOrResize);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", onScrollOrResize, true);
-      window.removeEventListener("resize", onScrollOrResize);
-    };
+    return listenPopoverDismiss({
+      isInside: target => Boolean(rootEl?.contains(target) || popoverEl?.contains(target)),
+      onDismiss: close,
+    });
   });
 </script>
 

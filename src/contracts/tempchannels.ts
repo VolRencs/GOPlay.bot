@@ -2,7 +2,7 @@ import { isSnowflake } from "../lib/ids.ts";
 import { parseStringArray, type ParseResult } from "../lib/json.ts";
 import { tempConfigFromValue, type TempConfig, type TempPresetRow } from "../lib/tempchannels.ts";
 
-export type TempChannelConfigDto = {
+type TempChannelConfigDto = {
   categoryId: string | null;
   nameTemplate: string;
   userLimit: number;

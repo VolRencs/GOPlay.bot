@@ -39,10 +39,10 @@ src/styles/
 
 ## Компоненты
 
-Компоненты — Svelte 5 (`.svelte`, runes) и реактивные модули `.svelte.ts`:
+Компоненты — Svelte 5 (`.svelte`, runes) и реактивные модули `.svelte.ts`. Пути ниже указаны относительно `src/components/dashboard/` (общие компоненты лежат в `src/components/`):
 
 - `ui/*.svelte` — карточки, поля, workbench, select, skeleton, модалки и общие примитивы;
-- `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker, `popover.ts` — позиционирование;
+- `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker, `popover.ts` — позиционирование и закрытие поповеров;
 - `ui/EmbedComposer.svelte`, `ui/EmbedFieldsEditor.svelte`, `ui/FieldsEditor.svelte`, `ui/MediaField.svelte`, `ui/EmojiField.svelte` — редактор embeds;
 - `ui/confirm.svelte.ts`, `ui/ModalShell.svelte`, `ui/ConfirmHost.svelte` — подтверждения и модалки;
 - `actions.svelte.ts` — async/object-url/media field и tracking сохранений;

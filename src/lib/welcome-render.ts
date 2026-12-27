@@ -9,7 +9,7 @@ import type {
   WelcomeRenderer,
 } from "welcome-render";
 
-const moduleFontDir = resolve(import.meta.dirname ?? process.cwd(), "../../static/fonts");
+const moduleFontDir = resolve(import.meta.dirname, "../../static/fonts");
 const cwdFontDir = resolve(process.cwd(), "static/fonts");
 const fontDir = existsSync(join(moduleFontDir, "Onest-Regular.ttf")) ? moduleFontDir : cwdFontDir;
 const regularFont = join(fontDir, "Onest-Regular.ttf");

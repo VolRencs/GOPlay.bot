@@ -8,6 +8,8 @@ const dateTime = new Intl.DateTimeFormat("ru-RU", {
 
 const number = new Intl.NumberFormat("ru-RU");
 const day = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
+const megabyte = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
+const kilobyte = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 });
 
 export const formatTime = (timestamp: number): string =>
   Number.isFinite(timestamp) && Math.abs(timestamp) <= 8_640_000_000_000_000 ? dateTime.format(timestamp) : "—";
@@ -19,6 +21,12 @@ export const normalizeReason = (reason: string | null | undefined): string => re
 export const formatDay = (isoDay: string): string => day.format(new Date(`${isoDay}T00:00:00Z`));
 
 export const formatNumber = (value: number): string => number.format(value);
+
+export const formatBytes = (bytes: number): string => bytes <= 0
+  ? "0 Б"
+  : bytes >= 1024 * 1024
+    ? megabyte.format(bytes / (1024 * 1024))
+    : kilobyte.format(Math.max(1, Math.round(bytes / 1024)));
 
 export function parsePagination(searchParams: URLSearchParams, options: { defaultLimit?: number } = {}) {
   const defaultLimit = options.defaultLimit ?? 50;

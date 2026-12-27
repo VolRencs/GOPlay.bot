@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { X } from "@lucide/svelte";
-  import { untrack } from "svelte";
   import { createDashboardState, setDashboardContext } from "./DashboardContext.svelte.ts";
 
   let { guildId, children }: { guildId: string; children: Snippet } = $props();

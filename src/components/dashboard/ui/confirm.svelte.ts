@@ -1,4 +1,4 @@
-export type ConfirmTone = "default" | "danger";
+type ConfirmTone = "default" | "danger";
 
 type ConfirmItem = { message: string; confirmLabel: string; tone: ConfirmTone; resolve: (ok: boolean) => void };
 

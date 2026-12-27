@@ -11,7 +11,6 @@ import { toDto as toMusicDto, type MusicDto } from "../contracts/music.ts";
 import { toDto as toTempPresetDto, type TempPutBody } from "../contracts/tempchannels.ts";
 import { musicSettingsFromRow } from "./music-settings.ts";
 import type { AutoroleDto } from "../contracts/roles.ts";
-export { autoroleState } from "./autorole.ts";
 
 export const autoroleView = (state: AutoroleDto) => ({
   "Включено": state.enabled,

@@ -1,8 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
   let { label, value, min, max, onChange, formatValue, hint, minLabel, maxLabel, className }: {
-    label: string | Snippet;
+    label: string;
     value: number;
     min: number;
     max: number;
@@ -15,12 +13,11 @@
   } = $props();
 
   const percent = $derived(max > min ? ((value - min) / (max - min)) * 100 : 0);
-  const ariaLabel = $derived(typeof label === "string" ? label : undefined);
 </script>
 
 <label class={className ? `range-field ${className}` : "range-field"}>
   <div class="range-head">
-    <span class="field-label">{#if typeof label === "string"}{label}{:else}{@render label()}{/if}</span>
+    <span class="field-label">{label}</span>
     <output class="range-value">{formatValue ? formatValue(value) : String(value)}</output>
   </div>
   <input
@@ -28,7 +25,7 @@
     {min}
     {max}
     {value}
-    aria-label={ariaLabel}
+    aria-label={label}
     style={`--range-fill: ${Math.min(100, Math.max(0, percent))}%`}
     oninput={event => onChange(Number(event.currentTarget.value))}
   />

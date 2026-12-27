@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { untrack, type Snippet } from "svelte";
+  import { untrack } from "svelte";
 
   let { label, hint, value, min, max, onChange }: {
-    label: string | Snippet;
+    label: string;
     hint?: string;
     value: number;
     min: number;
@@ -41,7 +41,7 @@
 </script>
 
 <label>
-  {#if typeof label === "string"}{label}{:else}{@render label()}{/if}
+  {label}
   {#if hint}<span class="muted"> {hint}</span>{/if}
   <input
     type="number"

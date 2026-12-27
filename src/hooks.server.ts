@@ -27,9 +27,8 @@ const securityHeaders: Record<string, string> = {
 
 export const handle: Handle = async ({ event, resolve }) => {
   const response = await resolve(event);
-  const missing = Object.entries(securityHeaders).filter(([key]) => !response.headers.has(key));
-  if (!missing.length) return response;
-  const headers = new Headers(response.headers);
-  for (const [key, value] of missing) headers.set(key, value);
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  for (const [key, value] of Object.entries(securityHeaders)) {
+    if (!response.headers.has(key)) response.headers.set(key, value);
+  }
+  return response;
 };

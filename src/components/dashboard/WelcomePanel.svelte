@@ -2,6 +2,7 @@
   import { parseImageConfig, WELCOME_BACKGROUND_MIME_TYPES } from "#lib/welcome.ts";
   import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
   import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
+  import { formatBytes } from "#lib/format.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
   import { createObjectUrl } from "./actions.svelte.ts";
@@ -16,13 +17,6 @@
     ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"],
   ];
   const ALLOWED_BACKGROUND_TYPES = new Set<string>(WELCOME_BACKGROUND_MIME_TYPES);
-  const megabyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
-  const kilobyteFormat = new Intl.NumberFormat("ru-RU", { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 });
-  const formatBytes = (bytes: number) => bytes <= 0
-    ? "0 Б"
-    : bytes >= 1024 * 1024
-      ? megabyteFormat.format(bytes / (1024 * 1024))
-      : kilobyteFormat.format(Math.max(1, Math.round(bytes / 1024)));
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);

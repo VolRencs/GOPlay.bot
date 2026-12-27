@@ -3,7 +3,8 @@ import { fromAutoroleDto, parseAutoroleInput, type AutoroleDto } from "#contract
 import { AUDIT_SECTION } from "#lib/audit-sections.ts";
 import { resourceError, validateResources } from "#lib/guild-resources.ts";
 import { jsonError } from "#lib/json.ts";
-import { autoroleState, autoroleView } from "#lib/settings-views.ts";
+import { autoroleState } from "#lib/autorole.ts";
+import { autoroleView } from "#lib/settings-views.ts";
 import type { SettingsSection } from "../types.ts";
 
 export const autoroleSection: SettingsSection<AutoroleDto> = {

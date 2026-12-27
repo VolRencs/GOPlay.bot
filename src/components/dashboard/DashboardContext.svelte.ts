@@ -5,13 +5,13 @@ import { isSaveActive } from "./actions.svelte.ts";
 import type { PanelFail, PanelNotify, ResourcesGet } from "./types.ts";
 import { guildEndpoint } from "#contracts/dashboard.ts";
 
-export type ChangeEntry = { dirty: boolean; save: (report?: boolean) => Promise<boolean>; discard: () => void };
+type ChangeEntry = { dirty: boolean; save: (report?: boolean) => Promise<boolean>; discard: () => void };
 
 type Toast = { id: number; text: string; tone: "ok" | "warn" | "error" };
 
 const DASHBOARD_KEY = Symbol("dashboard");
 
-export type DashboardState = ReturnType<typeof createDashboardState>;
+type DashboardState = ReturnType<typeof createDashboardState>;
 
 export function createDashboardState(guildId: string) {
   let resources = $state.raw<ResourcesGet | null>(null);

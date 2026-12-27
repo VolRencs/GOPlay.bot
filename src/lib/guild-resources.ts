@@ -1,4 +1,5 @@
 import { ttlCacheAsync } from "./cache.ts";
+import { BOT_TOKEN_ERROR } from "./constants.ts";
 import { assignableRoles, discordFetch } from "./discord-api.ts";
 import { jsonError } from "./json.ts";
 
@@ -145,7 +146,7 @@ export function createGuildResourceValidator(fetcher: GuildResourceFetcher = dis
       const needsSnapshot = hasAnyId(spec.channels?.ids) || hasAnyId(spec.roles?.ids);
       if (!needsSnapshot) return { ok: true };
       if (!process.env.DISCORD_TOKEN) {
-        return { ok: false, error: "Бот недоступен. Попробуйте позже.", status: 503 };
+        return { ok: false, error: BOT_TOKEN_ERROR, status: 503 };
       }
       let snapshot: GuildResourceSnapshot;
       try {

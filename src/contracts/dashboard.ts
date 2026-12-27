@@ -1,4 +1,5 @@
 import type { CustomEmoji } from "goemoji/discord";
+import type { Locale } from "../lib/i18n/core.ts";
 import type { ParseResult } from "../lib/json.ts";
 
 export type Channel = { id: string; name: string };
@@ -42,7 +43,7 @@ export const guildEndpoint = (guildId: string, path: string): string => `/api/gu
 
 export const settingsEndpoint = (guildId: string, key: SettingsKey): string => guildEndpoint(guildId, SETTINGS_ENDPOINTS[key]);
 
-export type LangCode = "ru" | "en";
+export type LangCode = Locale;
 export type LangDto = { lang: LangCode };
 
 export function parseLangInput(body: unknown): ParseResult<LangCode> {
