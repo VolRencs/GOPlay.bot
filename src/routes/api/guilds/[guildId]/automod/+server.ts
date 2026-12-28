@@ -2,11 +2,11 @@ import { guildRoute } from "#lib/guild-access.ts";
 import { json, jsonError, stableJson } from "#lib/json.ts";
 import { readJsonRecord } from "#lib/http.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { createKeyedLock } from "#lib/cache.ts";
 import { withTransaction } from "#db/database.ts";
 import { recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { bumpSettingsVersion } from "#lib/settings-version.ts";
+import { bumpSettingsVersion } from "#lib/settings-cache.ts";
 import { RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type AutomodGet, type AutomodSettings, type RuleInput } from "#lib/automod/rules.ts";
 import { getAutomodRule, getAutomodRules, getAutomodSettings, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "#db/automod.ts";
 

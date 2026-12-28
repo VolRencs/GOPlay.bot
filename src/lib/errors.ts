@@ -61,3 +61,10 @@ export function isMissingDiscordResource(error: unknown, kind: "message" | "chan
   if (kind === "member") return codes.includes(10007);
   return codes.includes(10003) || codes.includes(10007) || codes.includes(10008);
 }
+
+// SvelteKit/adapter-node has no dedicated `after` hook; fire-and-forget work keeps running
+// after the response is sent because the process stays alive.
+export function after(task: () => unknown): void {
+  void Promise.try(task)
+    .catch(error => logger.error("[AFTER] Фоновая задача завершилась с ошибкой", error));
+}

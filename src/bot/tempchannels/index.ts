@@ -6,7 +6,8 @@ import { count } from "../../lib/perf.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
 import { isSnowflake } from "../../lib/ids.ts";
-import { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue, type TempConfig } from "../../lib/tempchannels.ts";
+import type { TempChannelRow } from "../../db/rows.ts";
+import { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue, type TempConfig } from "../../contracts/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
 import { tempTr, guildTr } from "../../lib/i18n/bot.ts";
 import { sendPanel } from "./panel.ts";
@@ -375,7 +376,7 @@ async function cleanupOwner(guild: Guild, userId: string): Promise<GuildMember |
   }
 }
 
-async function cleanupTempChannelRow(guild: Guild, row: ReturnType<typeof stmt.tempAll.all>[number]): Promise<void> {
+async function cleanupTempChannelRow(guild: Guild, row: TempChannelRow): Promise<void> {
   const fetched = await fetchTempChannel(guild, row.channel_id);
   if (fetched === undefined) return;
   if (!fetched) { stmt.tempDelete.run(row.channel_id); return; }

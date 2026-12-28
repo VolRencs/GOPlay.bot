@@ -1,9 +1,11 @@
-import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, type Guild } from "discord.js";
 import { logger } from "../lib/logger.ts";
 import { guard } from "../lib/errors.ts";
 import { count } from "../lib/perf.ts";
-import { autoroleSettingsFor } from "../lib/autorole.ts";
+import { autoroleSettingsFor } from "../lib/settings-views.ts";
 import { rememberMessage } from "../db/message-cache.ts";
+import { stmt } from "../db/statements.ts";
+import { localeFromDiscord } from "../lib/i18n/core.ts";
 import { addMessage, addMetric } from "./metrics.ts";
 import { emitLog, initLogging, messageLoggingEnabled } from "./logging/index.ts";
 import { purgeConfigCaches } from "./config-cache.ts";
@@ -20,11 +22,31 @@ import { getWelcomeRenderer } from "../lib/welcome-render.ts";
 import { registerLevels } from "./levels/index.ts";
 import { stopAndLeave } from "../lib/player/index.ts";
 import { startHeartbeat } from "./heartbeat.ts";
-import { onboardGuild, syncGuildName } from "./onboarding.ts";
 import { registerLoggingEvents } from "./logging/events.ts";
 import { registerInteractions } from "./interactions.ts";
 import { shutdown } from "./shutdown.ts";
 import { on } from "./events.ts";
+
+function reportRoleHierarchy(guild: Guild) {
+  const highest = guild.members.me?.roles.highest;
+  if (!highest || highest.id === guild.id) {
+    logger.warn(`[ROLES] У бота нет отдельной роли на сервере ${guild.id}; самовыдача ролей недоступна.`);
+    return;
+  }
+  const blocked = guild.roles.cache.filter(role => !role.managed && role.id !== guild.id && role.position >= highest.position).size;
+  if (blocked) logger.warn(`[ROLES] Роль бота «${highest.name}» на сервере ${guild.id} должна быть вручную перемещена выше ${blocked} ролей для их выдачи.`);
+}
+
+export function onboardGuild(guild: Guild): void {
+  const isNew = stmt.guildInsert.run(guild.id, guild.name).changes > 0;
+  if (isNew) stmt.guildLangUpdate.run(localeFromDiscord(guild.preferredLocale), guild.id);
+  else stmt.guildRefresh.run(guild.name, guild.id, guild.name);
+  reportRoleHierarchy(guild);
+}
+
+export function syncGuildName(guild: Guild): void {
+  stmt.guildRefresh.run(guild.name, guild.id, guild.name);
+}
 
 const token = process.env.DISCORD_TOKEN; if (!token) throw new Error("DISCORD_TOKEN is required");
 process.on("unhandledRejection", (reason) => { logger.error("[PROCESS] Unhandled rejection:", reason); });

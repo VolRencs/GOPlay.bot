@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../../styles/app.css";
   import { ShieldCheck } from "@lucide/svelte";
   import { authClient } from "#lib/auth-client.ts";
   import Brand from "#components/Brand.svelte";
@@ -19,6 +20,10 @@
     });
   }
 </script>
+
+<svelte:head>
+  <title>Вход · GOPlay</title>
+</svelte:head>
 
 <main class="auth-page">
   <section class="card auth-card">

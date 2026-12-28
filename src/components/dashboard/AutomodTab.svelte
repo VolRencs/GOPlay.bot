@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { BOT_RULES, NATIVE_RULES, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type Rule, type RuleKind } from "#lib/automod/rules.ts";
+  import { BOT_RULES, LINK_MODE_LABELS, NATIVE_RULES, PRESET_LABELS, RULE_LIST, defaultRule, defaultSettings, type AutomodGet, type AutomodSettings, type Rule, type RuleDefinition, type RuleKind } from "#lib/automod/rules.ts";
+  import { punishmentLabelsM } from "#lib/labels.ts";
   import { stableJson } from "#lib/json.ts";
   import { apiJson, apiSend } from "./api.ts";
   import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
@@ -10,9 +11,8 @@
   import Select from "./ui/Select.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
   import AutomodRuleEditor from "./AutomodRuleEditor.svelte";
-  import AutomodRuleRow from "./AutomodRuleRow.svelte";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
   type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
@@ -101,7 +101,48 @@
   const roles = $derived(resources?.roles ?? []);
   const enabledCount = $derived(RULE_LIST.filter(def => rules[def.kind]?.enabled).length);
   const selectedRule = $derived(rules[selectedKind] ?? defaultRule(selectedKind));
+
+  function configOf(ruleValue: Rule): Record<string, unknown> {
+    return ruleValue.config as Record<string, unknown>;
+  }
+  function punishmentLabel(ruleValue: Rule): string {
+    return ruleValue.punishment === "none" ? "без наказания" : punishmentLabelsM[ruleValue.punishment].ru.toLowerCase();
+  }
+  function summaryOf(ruleValue: Rule): string {
+    const config = configOf(ruleValue);
+    const list = (key: string) => Array.isArray(config[key]) ? (config[key] as string[]).filter(Boolean) : [];
+    if (ruleValue.kind === "presets") return `Списки: ${list("presets").map(preset => PRESET_LABELS[preset as keyof typeof PRESET_LABELS].ru.toLowerCase()).join(", ")} · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "keywords") return `Слов: ${list("keywords").length}, regex: ${list("regex").length} · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "spam") return ruleValue.punishment === "none" ? "Блокировка и лог" : `Блокировка · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "mentions") return `Лимит: ${Number(config.limit ?? 5)} · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "profiles") return `Слов: ${list("keywords").length} · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "flood") return `${Number(config.messages ?? 5)} сообщ. / ${Number(config.windowSeconds ?? 10)} сек · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "caps") return `≥ ${Number(config.minLetters ?? 10)} букв, ${Number(config.percent ?? 70)}% заглавных · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "emoji") return `> ${Number(config.maxPerMessage ?? 8)} эмодзи · ${punishmentLabel(ruleValue)}`;
+    if (ruleValue.kind === "links") {
+      const mode = LINK_MODE_LABELS[(config.mode ?? "block_all") as keyof typeof LINK_MODE_LABELS].ru;
+      const blocksLinks = config.blockLinks !== false;
+      const blocksInvites = config.blockInvites !== false;
+      const what = !blocksLinks ? "Только инвайты" : !blocksInvites ? mode : `${mode} + инвайты`;
+      return `${what} · ${punishmentLabel(ruleValue)}`;
+    }
+    if (ruleValue.kind === "channelPolicy") return `Каналов: ${list("linkOnly").length + list("mediaOnly").length} · ${punishmentLabel(ruleValue)}`;
+    return `Расширений: ${list("extensions").length} · ${punishmentLabel(ruleValue)}`;
+  }
 </script>
+
+{#snippet ruleRow(def: RuleDefinition, rule: Rule, active: boolean, onSelect: () => void)}
+  <button type="button" class={`workbench-item${active ? " active" : ""}`} aria-pressed={active} onclick={onSelect}>
+    <span class={`workbench-dot${rule.enabled ? " on" : ""}`}></span>
+    <span class="workbench-item-main">
+      <strong>{def.title.ru}</strong>
+      <small>{summaryOf(rule)}</small>
+    </span>
+    {#if rule.engine === "discord" && rule.syncState === "error"}
+      <span class="pill pill-err" aria-label="Ошибка синхронизации">!</span>
+    {/if}
+  </button>
+{/snippet}
 
 {#if draft.saved === null}
   <SettingsGate error={loadError} loaded={false} onRetry={load.reload} loading="Загрузка настроек…" />
@@ -137,11 +178,11 @@
       {#snippet list()}
         <span class="workbench-group-title">Discord AutoMod</span>
         {#each NATIVE_RULES as def (def.kind)}
-          <AutomodRuleRow {def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => { selectedKind = def.kind; }} />
+          {@render ruleRow(def, rules[def.kind] ?? defaultRule(def.kind), selectedKind === def.kind, () => { selectedKind = def.kind; })}
         {/each}
         <span class="workbench-group-title">Фильтры бота</span>
         {#each BOT_RULES as def (def.kind)}
-          <AutomodRuleRow {def} rule={rules[def.kind] ?? defaultRule(def.kind)} active={selectedKind === def.kind} onSelect={() => { selectedKind = def.kind; }} />
+          {@render ruleRow(def, rules[def.kind] ?? defaultRule(def.kind), selectedKind === def.kind, () => { selectedKind = def.kind; })}
         {/each}
       {/snippet}
       <AutomodRuleEditor rule={selectedRule} {channels} onChange={rule => setRules(value => ({ ...value, [rule.kind]: rule }))} />

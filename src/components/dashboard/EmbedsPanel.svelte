@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Send, Trash2 } from "@lucide/svelte";
   import CardHeader from "./ui/CardHeader.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import SaveButton from "./ui/SaveButton.svelte";

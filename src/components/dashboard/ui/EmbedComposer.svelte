@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { Image, User } from "@lucide/svelte";
+  import { ArrowDown, ArrowRight, Image, User } from "@lucide/svelte";
   import { EMBED_LIMITS } from "#contracts/embeds.ts";
   import type { EmbedFieldsValue } from "../types.ts";
   import ColorRow from "./ColorRow.svelte";
   import ToggleRow from "./ToggleRow.svelte";
-  import EmbedFieldsEditor from "./EmbedFieldsEditor.svelte";
   import MediaField from "./MediaField.svelte";
 
   type EmbedMediaSlot = {
@@ -31,6 +30,9 @@
     author?: EmbedAuthorEditor | undefined;
     timestamp?: { checked: boolean; onChange: (checked: boolean) => void } | undefined;
   } = $props();
+
+  const descriptionUsed = $derived(value.description.length);
+  const descriptionMax = EMBED_LIMITS.description;
 </script>
 
 <div class="embed-form" style={`border-left-color: ${color}`}>
@@ -68,7 +70,70 @@
       {/if}
     </div>
   {/if}
-  <EmbedFieldsEditor {value} {onChange} />
+  <input
+    class="embed-title-input"
+    value={value.title}
+    maxlength={EMBED_LIMITS.title}
+    placeholder="Заголовок"
+    aria-label="Заголовок embed"
+    oninput={e => onChange({ title: e.currentTarget.value })}
+  />
+  <textarea
+    class="embed-description-input"
+    rows={6}
+    value={value.description}
+    maxlength={EMBED_LIMITS.description}
+    placeholder="Описание"
+    aria-label="Описание embed"
+    oninput={e => onChange({ description: e.currentTarget.value })}
+  ></textarea>
+  <div class={descriptionUsed > descriptionMax * 0.9 ? "embed-usage is-near" : "embed-usage"} aria-label={`Использовано ${descriptionUsed} из ${descriptionMax} символов основного текста`}>
+    <div class="embed-usage-head"><span>Основной текст</span><output>{descriptionUsed} / {descriptionMax}</output></div>
+    <div class="embed-usage-track"><i style={`width: ${Math.min(100, descriptionUsed / descriptionMax * 100)}%`}></i></div>
+  </div>
+  <div class="embed-fields">
+    <div class="section-title"><strong>Поля</strong></div>
+    {#each value.fields as field, index (index)}
+      <div class="field-row-simple">
+        <input
+          value={field.name}
+          maxlength={EMBED_LIMITS.fieldName}
+          placeholder="Заголовок"
+          aria-label={`Заголовок поля ${index + 1}`}
+          oninput={e => onChange({ fields: value.fields.with(index, { ...field, name: e.currentTarget.value }) })}
+        />
+        <textarea
+          rows={2}
+          value={field.value}
+          maxlength={EMBED_LIMITS.fieldValue}
+          placeholder="Текст"
+          aria-label={`Текст поля ${index + 1}`}
+          oninput={e => onChange({ fields: value.fields.with(index, { ...field, value: e.currentTarget.value }) })}
+        ></textarea>
+        <div class="field-actions">
+          <button
+            type="button"
+            class="btn secondary small"
+            onclick={() => onChange({ fields: value.fields.with(index, { ...field, inline: !field.inline }) })}
+            title={field.inline ? "Поле в одну строку — идёт вбок. Нажмите, чтобы поставить в столбик." : "Поле столбиком — идёт вниз. Нажмите, чтобы поставить в одну строку."}
+            aria-label={field.inline ? "Поле в одну строку" : "Поле столбиком"}
+          >
+            {#if field.inline}<ArrowRight size={16} />{:else}<ArrowDown size={16} />{/if}
+          </button>
+          <button type="button" class="btn danger small" onclick={() => onChange({ fields: value.fields.filter((_, n) => n !== index) })}>Удалить</button>
+        </div>
+      </div>
+    {/each}
+    <button type="button" class="btn secondary" disabled={value.fields.length >= EMBED_LIMITS.fields} onclick={() => onChange({ fields: [...value.fields, { name: "", value: "", inline: false }] })}>Добавить поле</button>
+  </div>
+  <input
+    class="embed-footer-input"
+    value={value.footer}
+    maxlength={EMBED_LIMITS.footer}
+    placeholder="Футер"
+    aria-label="Футер embed"
+    oninput={e => onChange({ footer: e.currentTarget.value })}
+  />
   <div class="embed-bottom">
     <MediaField
       label="Основное изображение"

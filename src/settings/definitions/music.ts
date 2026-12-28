@@ -1,9 +1,9 @@
 import { musicQueries } from "#db/statements.ts";
 import { fromDto as fromMusicDto, parseMusicInput, type MusicDto } from "#contracts/music.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { musicState, musicView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const musicSection: SettingsSection<MusicDto> = {
   key: "music",

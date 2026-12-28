@@ -1,8 +1,8 @@
 import { langQueries } from "#db/statements.ts";
 import { parseLangInput } from "#contracts/dashboard.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { langState, langView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const langSection: SettingsSection<string> = {
   key: "lang",

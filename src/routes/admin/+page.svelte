@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../../styles/app.css";
   import SiteHeader from "#components/SiteHeader.svelte";
   import PageHeader from "#components/PageHeader.svelte";
   import AdminPanel from "#components/dashboard/AdminPanel.svelte";
@@ -6,6 +7,10 @@
 
   let { data }: { data: PageData } = $props();
 </script>
+
+<svelte:head>
+  <title>Администрирование · GOPlay</title>
+</svelte:head>
 
 <main class="container page">
   <SiteHeader access={data.access} />

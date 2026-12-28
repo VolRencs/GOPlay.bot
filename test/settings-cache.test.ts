@@ -6,7 +6,7 @@ useTempDb("goplay-settings-cache-");
 
 const { db, withTransaction } = await import("../src/db/database.ts");
 const { createGuildSettingsCache } = await import("../src/lib/settings-cache.ts");
-const { bumpSettingsVersion } = await import("../src/lib/settings-version.ts");
+const { bumpSettingsVersion } = await import("../src/lib/settings-cache.ts");
 
 test("guild settings cache invalidates after a settings version bump", () => {
   db.prepare("INSERT INTO guilds(id,name) VALUES('g1','G')").run();

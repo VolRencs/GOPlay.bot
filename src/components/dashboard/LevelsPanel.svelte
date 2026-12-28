@@ -10,7 +10,7 @@
   import SettingsColumns from "./ui/SettingsColumns.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
   import { confirmAction } from "./ui/confirm.svelte.ts";
   import RewardLevelInput from "./RewardLevelInput.svelte";
   import { formatNumber } from "../../lib/format.ts";
@@ -48,6 +48,7 @@
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);
   const channels = $derived(resources?.channels ?? []);
+  const channelChoices = $derived([...channels, ...(resources?.voiceChannels ?? [])]);
   const roles = $derived(resources?.roles ?? []);
   const rewards = $derived(sortRewards(tab.value.rewards));
   const onChange = (settings: LevelSettingsDto) => tab.setValue({ ...tab.value, settings });
@@ -69,9 +70,7 @@
   };
 </script>
 
-{#if loadError || saved === null}
-  <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload} />
-{:else}
+<SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
     <article class={value.enabled ? "card settings-card level-hero" : "card settings-card level-hero is-off"}>
       <CardHeader title="Система уровней">
@@ -165,7 +164,7 @@
           <div class="settings-field-grid">
             <div>
               <span class="field-label">Каналы</span>
-              <CheckList items={channels} selected={value.ignoredChannelIds} channel label="Каналы" onChange={ignoredChannelIds => set({ ignoredChannelIds })} />
+              <CheckList items={channelChoices} selected={value.ignoredChannelIds} channel label="Каналы" onChange={ignoredChannelIds => set({ ignoredChannelIds })} />
               <p class="hint">Если ничего не выбрано, опыт начисляется во всех каналах.</p>
             </div>
             <div>
@@ -213,4 +212,4 @@
       </div>
     </article>
   </section>
-{/if}
+</SettingsGate>

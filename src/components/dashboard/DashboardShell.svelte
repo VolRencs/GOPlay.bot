@@ -1,25 +1,24 @@
 <script lang="ts">
   import { beforeNavigate, goto } from "$app/navigation";
   import { untrack, type Component } from "svelte";
-  import { Bot } from "@lucide/svelte";
+  import { Bot, X } from "@lucide/svelte";
   import Brand from "../Brand.svelte";
   import PageHeader from "../PageHeader.svelte";
   import SectionError from "./ui/SectionError.svelte";
   import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
   import ConfirmHost from "./ui/ConfirmHost.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
-  import { TAB_DEFS, TAB_GROUPS, isTabKey, type TabKey } from "./tabs.ts";
-  import { loadPanel } from "./panels.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
+  import { TAB_DEFS, TAB_GROUPS, isTabKey, loadPanel, type TabKey } from "./tabs.ts";
+  import { createDashboardState, setDashboardContext } from "./DashboardContext.svelte.ts";
   import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
   import { guildIconUrl } from "#lib/format.ts";
 
-  let { initialTab }: { initialTab: TabKey } = $props();
-  const dash = useDashboard();
+  let { guildId, initialTab }: { guildId: string; initialTab: TabKey } = $props();
+  const dash = createDashboardState(untrack(() => guildId));
+  setDashboardContext(dash);
   const resources = $derived(dash.resources);
   const resourcesError = $derived(dash.resourcesError);
   const isDirty = $derived(dash.isDirty);
-  const guildId = dash.guildId;
 
   let tab = $state<TabKey>(untrack(() => initialTab));
   let savingAll = $state(false);
@@ -191,3 +190,12 @@
   {/if}
   <ConfirmHost />
 </main>
+<div class="toast-stack" role="region" aria-label="Уведомления">
+  {#each dash.toasts as toast (toast.id)}
+    <div class={`toast toast-${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"}>
+      <span class="toast-dot" aria-hidden="true"></span>
+      <span class="toast-text">{toast.text}</span>
+      <button type="button" class="toast-close" aria-label="Закрыть уведомление" onclick={() => dash.dismissToast(toast.id)}><X size={14} /></button>
+    </div>
+  {/each}
+</div>

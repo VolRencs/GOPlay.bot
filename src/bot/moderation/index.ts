@@ -11,7 +11,7 @@ import { time } from "../../lib/perf.ts";
 import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
 import { offerAppeal } from "../appeals/index.ts";
 import { appealPunishmentTypes } from "../../lib/appeals.ts";
-import { clearWarns } from "../../lib/warns.ts";
+import { clearWarns } from "../../lib/server-cleanup.ts";
 import { DAY_MS } from "../../lib/constants.ts";
 import { guildTr } from "../../lib/i18n/bot.ts";
 import { trModeration } from "../../lib/i18n/bot/moderation.ts";

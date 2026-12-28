@@ -1,9 +1,7 @@
 import { stmt } from "../db/statements.ts";
 import { createVersionedCache } from "../lib/settings-cache.ts";
 import { invalidateGuildLang } from "../lib/i18n/bot.ts";
-import { invalidateAutoroleSettings } from "../lib/autorole.ts";
-import { invalidateMusicSettings } from "../lib/music-settings.ts";
-import { invalidateLevelSettings } from "../lib/levels-store.ts";
+import { invalidateAutoroleSettings, invalidateLevelSettings, invalidateMusicSettings } from "../lib/settings-views.ts";
 import { invalidateWelcomeSettings } from "./welcome.ts";
 import { invalidateLoggingSettings } from "./logging/index.ts";
 import { invalidateTempChannels } from "./tempchannels/index.ts";

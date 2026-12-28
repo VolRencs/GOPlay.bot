@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AUDIT_SECTIONS } from "#lib/audit-sections.ts";
+  import { AUDIT_SECTIONS } from "#lib/labels.ts";
   import { apiGet } from "./api.ts";
   import { createApiResource } from "./hooks.svelte.ts";
   import AsyncContent from "./ui/AsyncContent.svelte";

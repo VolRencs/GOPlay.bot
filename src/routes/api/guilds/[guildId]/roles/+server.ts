@@ -6,7 +6,7 @@ import { readJson } from "#lib/http.ts";
 import { withTransaction } from "#db/database.ts";
 import { embedsQueries, rolesQueries, stmt } from "#db/statements.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { logger } from "#lib/logger.ts";
 import { BUTTON_STYLE_IDS, buttonStyleId, DEFAULT_NOTIFY_TEMPLATE, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT, type ButtonStyleName } from "#lib/constants.ts";
 import { roleModeLabels, roleStyleLabels } from "#lib/labels.ts";
@@ -14,7 +14,7 @@ import { roleRef } from "#lib/format.ts";
 import { ROLE_MODES, ROLE_STYLES, toDto as toRolePanelDto, type RolePanelInput, type RolePanelRowDto } from "#contracts/roles.ts";
 import { stripVariationSelectors, toDiscordEmoji, toDiscordReaction } from "goemoji/discord";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { bumpSettingsVersion } from "#lib/settings-version.ts";
+import { bumpSettingsVersion } from "#lib/settings-cache.ts";
 
 const isButtonStyle = (value: unknown): value is ButtonStyleName => typeof value === "string" && Object.hasOwn(BUTTON_STYLE_IDS, value);
 

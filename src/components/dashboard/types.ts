@@ -1,4 +1,5 @@
 import type { ButtonStyleName } from "../../lib/constants.ts";
+import type { Channel } from "../../contracts/dashboard.ts";
 import type { EmbedField } from "../../contracts/embeds.ts";
 import type { RoleMode, RoleStyle } from "../../contracts/roles.ts";
 
@@ -11,6 +12,7 @@ export {
 
 export type {
   Channel,
+  ChannelKind,
   ResourcesGet,
   Role,
   ServerEmoji,
@@ -38,3 +40,7 @@ export type SavedRolePanel = {
 
 const buttonColorOptions: Record<ButtonStyleName, string> = { primary: "Синяя", secondary: "Серая", success: "Зелёная", danger: "Красная" };
 export const buttonColorOptionsList: { value: ButtonStyleName; label: string }[] = (Object.keys(buttonColorOptions) as ButtonStyleName[]).map(value => ({ value, label: buttonColorOptions[value] }));
+
+export function channelOptions(channels: Channel[], emptyLabel: string) {
+  return [{ value: "", label: emptyLabel }, ...channels.map(c => ({ value: c.id, label: `# ${c.name}` }))];
+}

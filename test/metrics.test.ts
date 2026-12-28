@@ -7,7 +7,7 @@ const { addMessage, flushMetrics } = await import("../src/bot/metrics.ts");
 const { db } = await import("../src/db/database.ts");
 const { renderName, getConfig } = await import("../src/bot/tempchannels/index.ts");
 const { parseStringArray: parseTriggers } = await import("../src/lib/json.ts");
-const { DEFAULT_SETTINGS } = await import("../src/lib/tempchannels.ts");
+const { DEFAULT_SETTINGS } = await import("../src/contracts/tempchannels.ts");
 
 await seedGuilds(["g1", "g2", "g3"]);
 

@@ -1,25 +1,27 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
-  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto, PanelOptionInput, RolePanelRowDto, SavedRolePanel } from "./types.ts";
+  import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type EmbedsGetDto, type PanelOptionInput, type RolePanelRowDto, type SavedRolePanel } from "./types.ts";
   import { roleStyleLabels } from "../../lib/labels.ts";
   import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
-  import { ROLE_MODES, type RoleMode } from "../../contracts/roles.ts";
+  import { ROLE_MODES, type AutoroleDto, type RoleMode } from "../../contracts/roles.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import RangeField from "./ui/RangeField.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
   import SectionError from "./ui/SectionError.svelte";
   import Select from "./ui/Select.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
+  import EmojiPicker from "./ui/EmojiPicker.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
-  import RoleOptionRow from "./RoleOptionRow.svelte";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson, apiSend } from "./api.ts";
   import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
+  import { createSettingsTab } from "./settingsTab.svelte.ts";
   import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
@@ -32,6 +34,18 @@
   const guildId = $derived(dash.guildId);
   const resources = $derived(dash.resources);
   const roles = $derived(resources?.roles ?? []);
+  const autoroleTab = createSettingsTab<AutoroleDto, AutoroleDto>({
+    initial: { enabled: false, roleId: null },
+    fromGet: data => data,
+    toBody: value => value,
+    loadError: "Не удалось загрузить автороль.",
+    saveError: "Не удалось сохранить автороль.",
+    savedMessage: "Автороль при входе сохранена.",
+    settingsKey: "autorole",
+  });
+  const autoroleValue = $derived(autoroleTab.value);
+  const autoroleSaved = $derived(autoroleTab.saved);
+  const autoroleError = $derived(autoroleTab.loadError);
   const emojis = $derived(resources?.emojis ?? []);
   const channels = $derived(resources?.channels ?? []);
 
@@ -148,12 +162,31 @@
   const loading = $derived(resource.loading);
 </script>
 
-{#if error}
-  <SectionError message={error} onRetry={resource.reload} />
-{:else if loading && !panels.length}
-  <SettingsSkeleton label="Загрузка панелей" />
-{:else}
-  <section class="panel-stack">
+<section class="panel-stack">
+  <SettingsGate error={autoroleError} loaded={autoroleSaved !== null} onRetry={autoroleTab.reload}>
+    <section class="card settings-card">
+      <CardHeader title="Автороль при входе" muted="Роль, которая выдаётся новым участникам автоматически." />
+      <ToggleRow label="Выдавать роль при входе" checked={autoroleValue.enabled} onChange={enabled => autoroleTab.setValue({ ...autoroleValue, enabled })} />
+      {#if autoroleValue.enabled}
+        <label>
+          Роль
+          <Select
+            value={autoroleValue.roleId ?? ""}
+            onChange={roleId => autoroleTab.setValue({ ...autoroleValue, roleId: roleId || null })}
+            ariaLabel="Роль при входе"
+            placeholder="Выберите роль"
+            options={[{ value: "", label: "Не выбрана" }, ...roles.map(role => ({ value: role.id, label: role.name }))]}
+          />
+        </label>
+      {/if}
+    </section>
+  </SettingsGate>
+  {#if error}
+    <SectionError message={error} onRetry={resource.reload} />
+  {:else if loading && !panels.length}
+    <SettingsSkeleton label="Загрузка панелей" />
+  {:else}
+    <section class="panel-stack">
     <article class="card settings-card">
       <CardHeader title="Панели самовыдачи" note={`${panels.length} панелей`}>
         {#snippet action()}
@@ -205,16 +238,32 @@
             <span class="field-label">Роли</span>
             <div class="role-options">
               {#each options as option, index (index)}
-                <RoleOptionRow
-                  {option}
-                  {index}
-                  {roles}
-                  {emojis}
-                  {style}
-                  onChange={change => updateOption(index, change)}
-                  onRemove={() => set({ options: options.filter((_, n) => n !== index) })}
-                  removable={options.length > 1}
-                />
+                <div class="role-option">
+                  <label>
+                    Роль
+                    <Select
+                      value={option.roleId}
+                      onChange={roleId => updateOption(index, { roleId })}
+                      ariaLabel={`Роль ${index + 1}`}
+                      placeholder={roles.length ? "Выберите роль" : "Нет доступных ролей"}
+                      options={roles.map(r => ({ value: r.id, label: r.name }))}
+                    />
+                  </label>
+                  {#if style !== "reaction"}
+                    <label>
+                      Подпись
+                      <input value={option.label} maxlength={80} oninput={e => updateOption(index, { label: e.currentTarget.value })} placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"} />
+                    </label>
+                  {/if}
+                  <EmojiPicker value={option.emoji} onChange={emoji => updateOption(index, { emoji })} serverEmojis={emojis} />
+                  {#if style === "buttons"}
+                    <label>
+                      Цвет кнопки
+                      <Select value={option.buttonColor} onChange={buttonColor => updateOption(index, { buttonColor })} ariaLabel="Цвет кнопки" options={buttonColorOptionsList} />
+                    </label>
+                  {/if}
+                  <button type="button" class="btn danger" disabled={options.length <= 1} onclick={() => set({ options: options.filter((_, n) => n !== index) })} aria-label={`Удалить роль ${index + 1}`}>Удалить</button>
+                </div>
               {/each}
             </div>
             <button type="button" class="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onclick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
@@ -242,5 +291,6 @@
         </WorkbenchEditorBody>
       </article>
     </Workbench>
-  </section>
-{/if}
+    </section>
+  {/if}
+</section>

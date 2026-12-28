@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Check } from "@lucide/svelte";
+  import { Check, Volume2 } from "@lucide/svelte";
+  import type { ChannelKind } from "../types.ts";
 
   let { items, selected, onChange, channel = false, label }: {
-    items: { id: string; name: string }[];
+    items: { id: string; name: string; kind?: ChannelKind }[];
     selected: string[];
     onChange: (ids: string[]) => void;
     channel?: boolean;
@@ -28,7 +29,14 @@
       onclick={() => toggle(item.id)}
     >
       <span class="choice-check" aria-hidden="true">{#if active}<Check size={14} />{/if}</span>
-      <span>{channel ? "# " : ""}{item.name}</span>
+      <span class="choice-label">
+        {#if item.kind === "voice"}
+          <Volume2 size={14} class="choice-channel-icon" aria-hidden="true" />
+        {:else if channel}
+          <span class="choice-channel-icon" aria-hidden="true">#</span>
+        {/if}
+        <span>{item.name}</span>
+      </span>
     </button>
   {/each}
   {#each missing as id (id)}

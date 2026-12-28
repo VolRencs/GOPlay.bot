@@ -5,7 +5,7 @@ import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { levelFromXp, levelProgress, rewardAtLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
-import { levelRewardsFor, levelSettingsFor } from "../../lib/levels-store.ts";
+import { levelRewardsFor, levelSettingsFor } from "../../lib/settings-views.ts";
 import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
 import { levelsTr } from "../../lib/i18n/bot/levels.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";

@@ -78,9 +78,7 @@
   };
 </script>
 
-{#if loadError || saved === null}
-  <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload} />
-{:else}
+<SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
     <article class="card settings-card">
       <CardHeader title="Шаблоны временных каналов" note={pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")} muted="Комнаты создаются, когда участник заходит в канал-триггер." />
@@ -152,4 +150,4 @@
       </article>
     </Workbench>
   </section>
-{/if}
+</SettingsGate>

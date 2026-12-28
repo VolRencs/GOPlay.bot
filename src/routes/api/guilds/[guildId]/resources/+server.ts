@@ -4,7 +4,7 @@ import { json, jsonError } from "#lib/json.ts";
 import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
 import { ttlCacheAsync } from "#lib/cache.ts";
 import { assignableGuildRoles, CHANNEL_TYPES, guildResourceSnapshot } from "#lib/guild-resources.ts";
-import type { ResourcesGet } from "#contracts/dashboard.ts";
+import type { ChannelKind, ResourcesGet } from "#contracts/dashboard.ts";
 
 type DiscordEmoji = { id: string | null; name: string | null; animated: boolean };
 
@@ -19,9 +19,12 @@ async function loadResources(guildId: string): Promise<ResourcesGet> {
     discordFetch(`/guilds/${guildId}?with_counts=true`),
   ]);
 
-  const channels = snapshot.channels.filter(channel => channel.type === 0 || channel.type === 5).sort((a, b) => a.position - b.position).map(({ id, name }) => ({ id, name }));
-  const voiceChannels = snapshot.channels.filter(channel => (CHANNEL_TYPES.voice as readonly number[]).includes(channel.type)).sort((a, b) => a.position - b.position).map(({ id, name }) => ({ id, name }));
-  const categories = snapshot.channels.filter(channel => channel.type === 4).sort((a, b) => a.position - b.position).map(({ id, name }) => ({ id, name }));
+  const sortedChannels = snapshot.channels.toSorted((a, b) => a.position - b.position);
+  const listChannels = (types: readonly number[], kind: ChannelKind): ResourcesGet["channels"] =>
+    sortedChannels.filter(channel => types.includes(channel.type)).map(({ id, name }) => ({ id, name, kind }));
+  const channels = listChannels(CHANNEL_TYPES.text, "text");
+  const voiceChannels = listChannels(CHANNEL_TYPES.voice, "voice");
+  const categories = listChannels(CHANNEL_TYPES.category, "category");
   const assignable = assignableGuildRoles(snapshot);
   if (!assignable) throw new Error("Не удалось определить роль бота на сервере");
   const roles = assignable.filter(role => role.name !== "@everyone").sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name }));

@@ -6,7 +6,6 @@
   import AsyncContent from "./ui/AsyncContent.svelte";
   import CardHeader from "./ui/CardHeader.svelte";
   import StatCard from "./ui/StatCard.svelte";
-  import StatsTopCard from "./StatsTopCard.svelte";
   import { formatDay, formatNumber } from "../../lib/format.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -32,6 +31,25 @@
   const periodLabel = $derived(PERIOD_LABELS[period]);
   const balance = $derived(totals.joins - totals.leaves);
 </script>
+
+{#snippet topCard(title: string, rows: { key: string; name: string; value: number }[] | undefined, empty: string, rank: boolean)}
+  <article class="card settings-card">
+    <h2>{title}</h2>
+    {#if rows?.length}
+      <div class="top-list">
+        {#each rows as row, index (row.key)}
+          <div class={rank ? "top-item" : "top-item no-rank"}>
+            {#if rank}<span class="top-rank">{index + 1}</span>{/if}
+            <span class="top-name">{row.name}</span>
+            <span class="top-value">{formatNumber(row.value)}</span>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="hint">{empty}</p>
+    {/if}
+  </article>
+{/snippet}
 
 <section class="panel-stack">
   <div class="period-switch" role="group" aria-label="Период">
@@ -67,9 +85,9 @@
       {/if}
     </article>
     <div class="stats-detail-grid">
-      <StatsTopCard title="Топ-каналы" rank rows={res.data?.topChannels.map(row => ({ key: row.id, name: `# ${row.name}`, value: row.messages }))} empty="Нет данных." />
-      <StatsTopCard title="Топ-пользователи" rank rows={res.data?.topUsers.map(row => ({ key: row.id, name: row.name, value: row.messages }))} empty="Нет данных." />
-      <StatsTopCard title="Модерация" rows={res.data?.moderation.map(row => ({ key: row.type, name: row.label, value: row.count }))} empty={`Нет действий модерации ${periodLabel}.`} />
+      {@render topCard("Топ-каналы", res.data?.topChannels.map(row => ({ key: row.id, name: `# ${row.name}`, value: row.messages })), "Нет данных.", true)}
+      {@render topCard("Топ-пользователи", res.data?.topUsers.map(row => ({ key: row.id, name: row.name, value: row.messages })), "Нет данных.", true)}
+      {@render topCard("Модерация", res.data?.moderation.map(row => ({ key: row.type, name: row.label, value: row.count })), `Нет действий модерации ${periodLabel}.`, false)}
       <article class="card settings-card">
         <h2>Пик активности</h2>
         {#if peakHour}

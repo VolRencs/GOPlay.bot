@@ -1,9 +1,9 @@
 import { welcomeQueries } from "#db/statements.ts";
 import { fromDto, parseWelcomeInput, type WelcomeDto } from "#contracts/welcome.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { welcomeState, welcomeView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const welcomeSection: SettingsSection<WelcomeDto> = {
   key: "welcome",

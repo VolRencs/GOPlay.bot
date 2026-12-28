@@ -1,3 +1,4 @@
+import type { Component } from "svelte";
 import {
   BarChart3, CalendarDays, Gavel, History, Image, Medal, Mic2, Music, ScrollText, Settings, ShieldCheck, Sparkles, Tags,
   type LucideIcon,
@@ -30,3 +31,28 @@ export const TAB_GROUPS: readonly { label: string; keys: readonly TabKey[] }[] =
 ];
 
 export function isTabKey(value: string): value is TabKey { return Object.hasOwn(TAB_DEFS, value); }
+
+const cache = new Map<TabKey, Component>();
+const loaders: Record<TabKey, () => Promise<{ default: Component }>> = {
+  stats: () => import("./StatsPanel.svelte") as Promise<{ default: Component }>,
+  welcome: () => import("./WelcomePanel.svelte") as Promise<{ default: Component }>,
+  automod: () => import("./AutomodTab.svelte") as Promise<{ default: Component }>,
+  roles: () => import("./RolesPanel.svelte") as Promise<{ default: Component }>,
+  levels: () => import("./LevelsPanel.svelte") as Promise<{ default: Component }>,
+  embeds: () => import("./EmbedsPanel.svelte") as Promise<{ default: Component }>,
+  music: () => import("./MusicSettingsCard.svelte") as Promise<{ default: Component }>,
+  events: () => import("./EventsPanel.svelte") as Promise<{ default: Component }>,
+  logging: () => import("./LoggingPanel.svelte") as Promise<{ default: Component }>,
+  tempchannels: () => import("./TempChannelsPanel.svelte") as Promise<{ default: Component }>,
+  appeals: () => import("./AppealsPanel.svelte") as Promise<{ default: Component }>,
+  audit: () => import("./AuditPanel.svelte") as Promise<{ default: Component }>,
+  settings: () => import("./SettingsTab.svelte") as Promise<{ default: Component }>,
+};
+
+export async function loadPanel(tab: TabKey): Promise<Component> {
+  const cached = cache.get(tab);
+  if (cached) return cached;
+  const component = (await loaders[tab]()).default;
+  cache.set(tab, component);
+  return component;
+}

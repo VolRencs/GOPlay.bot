@@ -43,13 +43,13 @@ src/styles/
 
 - `ui/*.svelte` — карточки, поля, workbench, select, skeleton, модалки и общие примитивы;
 - `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker, `popover.ts` — позиционирование и закрытие поповеров;
-- `ui/EmbedComposer.svelte`, `ui/EmbedFieldsEditor.svelte`, `ui/FieldsEditor.svelte`, `ui/MediaField.svelte`, `ui/EmojiField.svelte` — редактор embeds;
+- `ui/EmbedComposer.svelte`, `ui/MediaField.svelte` — редактор embeds (поля и счётчик текста встроены в `EmbedComposer`);
 - `ui/confirm.svelte.ts`, `ui/ModalShell.svelte`, `ui/ConfirmHost.svelte` — подтверждения и модалки;
 - `actions.svelte.ts` — async/object-url/media field и tracking сохранений;
 - `hooks.svelte.ts` — загрузка API-ресурсов, config draft и panel actions;
 - `drafts.svelte.ts` — session draft и парсинг полей.
 
-Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `Skeleton`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmojiField`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
+Базовые: `CardHeader`, `SaveButton`, `NumberField`, `RangeField`, `ToggleRow`, `ToggleList`, `SettingsColumns`, `Select`, `CheckList`, `StatusPill`, `SettingsSkeleton`, `SectionError`, `Workbench`, `StatCard`, `ModalShell`, `ConfirmHost`, `EmojiPicker`, `EmbedComposer`. Поверхности и кнопки задаются CSS-классами `.card`, `.btn`, `.field-*`, `.settings-columns`, `.settings-field-grid`.
 
 Правила контролов:
 

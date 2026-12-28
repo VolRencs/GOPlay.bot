@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync } from "node:sqlite";
 import { chmodSync, existsSync, readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -76,4 +76,38 @@ function synchronous<T>(result: T): T {
     throw new Error("withTransaction callback must be synchronous");
   }
   return result;
+}
+
+export type ReadStatement<Row> = Omit<StatementSync, "get" | "all"> & {
+  get(...params: SQLInputValue[]): Row | undefined;
+  all(...params: SQLInputValue[]): Row[];
+};
+
+export function read<Row>(sql: string): ReadStatement<Row> {
+  return db.prepare(sql) as unknown as ReadStatement<Row>;
+}
+
+export function write(sql: string): StatementSync {
+  return db.prepare(sql);
+}
+
+type UpsertStatement<Row extends Record<string, SQLInputValue>> = {
+  run(row: Row): StatementResultingChanges;
+};
+
+export function upsert<Row extends Record<string, SQLInputValue>>(
+  table: string,
+  columns: readonly (keyof Row & string)[],
+  key: readonly (keyof Row & string)[],
+  update?: readonly string[],
+): UpsertStatement<Row> {
+  const keySet = new Set<string>(key);
+  const assignments = update ?? columns.filter(column => !keySet.has(column)).map(column => `${column}=excluded.${column}`);
+  const sql = `INSERT INTO ${table}(${columns.join(",")}) VALUES(${columns.map(() => "?").join(",")}) ON CONFLICT(${key.join(",")}) DO UPDATE SET ${assignments.join(",")}`;
+  const statement = db.prepare(sql);
+  return {
+    run(row: Row) {
+      return statement.run(...columns.map(column => row[column]!));
+    },
+  };
 }

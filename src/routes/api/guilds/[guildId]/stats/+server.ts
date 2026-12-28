@@ -59,7 +59,7 @@ async function loadStats(guildId: string, period: StatsPeriod): Promise<StatsGet
   }
 
   const topUserRows = statsQueries.topUsers.all(guildId, topCutoff);
-  const namesPromise = guildMemberNamesFor(guildId, topUserRows.map(row => row.id)).catch(() => new Map<string, string>());
+  const namesPromise = guildMemberNamesFor(guildId, topUserRows.map(row => row.id));
   const topChannelRows = statsQueries.topChannels.all(guildId, topCutoff);
   const peakHour = peakInWindow ?? statsQueries.peakHour.get(guildId, topCutoff) ?? null;
   const [snapshot, memberNames] = await Promise.all([snapshotPromise, namesPromise]);

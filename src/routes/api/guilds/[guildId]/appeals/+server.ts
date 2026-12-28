@@ -8,6 +8,6 @@ export const GET = guildRoute(async (request, { guildId }) => {
   if (!parsed.ok) return jsonError(parsed.error);
   const appeals = listAppeals(parsed.value);
   const ids = appeals.flatMap(appeal => appeal.reviewed_by ? [appeal.user_id, appeal.reviewed_by] : [appeal.user_id]);
-  const names = await guildMemberNamesFor(guildId, ids).catch(() => new Map<string, string>());
+  const names = await guildMemberNamesFor(guildId, ids);
   return json<AppealsListDto>({ appeals: appeals.map(appeal => toAppealDto(appeal, names)) });
 });

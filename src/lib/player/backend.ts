@@ -1,6 +1,6 @@
 import type { AudioResult, ResolveOptions, ResolveResult } from "ytrust";
 import { logger } from "../logger.ts";
-import { memoProbe } from "../probe.ts";
+import { memoProbe } from "../cache.ts";
 
 type YtrustModule = typeof import("ytrust");
 

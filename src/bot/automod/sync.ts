@@ -223,7 +223,6 @@ async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): 
     ruleTitle: ruleTitle(rule.kind, lang),
     source: "native",
     keyword,
-    detail: failed ? "Наказание не применено" : rule.punishment !== "none" && !attemptPunishment ? "Повтор в окне" : null,
     content,
     failed,
     countMetric: !result.applied || result.action === "none",

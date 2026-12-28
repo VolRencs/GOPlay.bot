@@ -131,7 +131,7 @@ src/styles/           CSS tokens, shared styles and page styles
 src/bot/              Bot entry point (index.ts), runtime/ (event + timer registry)
                       and modules: commands, moderation, automod, appeals, logging,
                       tempchannels, music, events, levels, welcome, self-roles,
-                      onboarding, interactions, config-cache, metrics, heartbeat, shutdown
+                      interactions, config-cache, metrics, heartbeat, shutdown
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
 src/settings/         Settings registry: one definition per section + route adapters
 src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,

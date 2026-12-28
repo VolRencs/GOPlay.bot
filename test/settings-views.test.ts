@@ -6,7 +6,7 @@ useTempDb("goplay-settings-views-");
 await seedGuilds(["g1"]);
 const { stmt, welcomeQueries } = await import("../src/db/statements.ts");
 const { describeChanges } = await import("../src/lib/dashboard-audit.ts");
-const { autoroleState } = await import("../src/lib/autorole.ts");
+const { autoroleState } = await import("../src/lib/settings-views.ts");
 const {
   autoroleView, levelsState, levelsView, loggingState, loggingView,
   musicState, musicView, tempchannelsState, tempchannelsView, welcomeState, welcomeView,

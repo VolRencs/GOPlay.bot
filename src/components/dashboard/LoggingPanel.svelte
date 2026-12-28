@@ -9,7 +9,7 @@
   import ToggleRow from "./ui/ToggleRow.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
 
   const dash = useDashboard();
   const resources = $derived(dash.resources);
@@ -41,9 +41,7 @@
   };
 </script>
 
-{#if loadError || saved === null}
-  <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload} />
-{:else}
+<SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
     <article class="card settings-card">
       <CardHeader title="Канал журнала" muted="Сюда бот отправляет выбранные события." />
@@ -86,4 +84,4 @@
       </article>
     </Workbench>
   </section>
-{/if}
+</SettingsGate>

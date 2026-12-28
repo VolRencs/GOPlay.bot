@@ -97,8 +97,9 @@ export function createPanelAction(options: { onDone: PanelNotify; onError: Panel
 }
 
 export function createConfigDraft<T>(initial: T | (() => T), initiallySaved: boolean, sortArrays = false) {
-  let value = $state.raw<T>(typeof initial === "function" ? (initial as () => T)() : initial) as T;
-  let saved = $state.raw<T | null>(initiallySaved ? value : null);
+  const initialValue = (typeof initial === "function" ? (initial as () => T)() : initial) as T;
+  let value = $state.raw<T>(initialValue);
+  let saved = $state.raw<T | null>(initiallySaved ? initialValue : null);
   const valueJson = $derived(stableJson(value, sortArrays));
   const savedJson = $derived(saved === null ? null : stableJson(saved, sortArrays));
   const dirty = $derived(savedJson !== null && valueJson !== savedJson);

@@ -1,9 +1,9 @@
 import { stmt } from "#db/statements.ts";
 import { fromDto as fromLevelsDto, parseLevelsInput, type LevelsDto } from "#contracts/levels.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { levelsState, levelsView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const levelsSection: SettingsSection<LevelsDto> = {
   key: "levels",
@@ -14,7 +14,7 @@ export const levelsSection: SettingsSection<LevelsDto> = {
       ? await validateResources(guildId, { channels: { ids: [value.settings.notifyChannelId], types: CHANNEL_TYPES.text } })
       : { ok: true as const };
     if (!notify.ok) return resourceError(notify);
-    const ignoredChannels = await validateResources(guildId, { channels: { ids: value.settings.ignoredChannelIds } });
+    const ignoredChannels = await validateResources(guildId, { channels: { ids: value.settings.ignoredChannelIds, types: [...CHANNEL_TYPES.text, ...CHANNEL_TYPES.voice] } });
     if (!ignoredChannels.ok) return resourceError(ignoredChannels);
     const ignoredRoles = await validateResources(guildId, { roles: { ids: value.settings.ignoredRoleIds } });
     if (!ignoredRoles.ok) return resourceError(ignoredRoles);

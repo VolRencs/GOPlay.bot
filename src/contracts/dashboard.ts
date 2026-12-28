@@ -2,7 +2,8 @@ import type { CustomEmoji } from "goemoji/discord";
 import type { Locale } from "../lib/i18n/core.ts";
 import type { ParseResult } from "../lib/json.ts";
 
-export type Channel = { id: string; name: string };
+export type ChannelKind = "text" | "voice" | "category";
+export type Channel = { id: string; name: string; kind: ChannelKind };
 export type Role = { id: string; name: string };
 export type ServerEmoji = CustomEmoji & { value: string };
 type ServerStats = { members: number | null; online: number | null };

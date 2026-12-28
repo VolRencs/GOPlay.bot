@@ -49,6 +49,8 @@ test("clampEventInput validates and normalizes", () => {
   assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: 1e20 }), "дата за пределами Date");
   assert.ok("error" in clampEventInput({ ...baseInput(), scheduledAt: "1700000000000" }), "строка вместо даты отклоняется");
   assert.ok("error" in clampEventInput({ ...baseInput(), registrationEnabled: "false" }), "строка вместо boolean отклоняется");
+  assert.ok("error" in clampEventInput({ ...baseInput(), maxParticipants: 1.5 }), "дробный лимит отклоняется");
+  assert.ok("error" in clampEventInput({ ...baseInput(), maxParticipants: Number.NaN }), "NaN-лимит отклоняется");
   assert.ok("error" in clampEventInput({ ...baseInput(), payload: { title: "   " } }), "пустой embed");
   const ok = clampEventInput({ ...baseInput(), maxParticipants: 9999999, reminders: [0, 60, 60, 999999999, -5, 1440], payload: { title: "Киновечер", timestamp: true }, recurrence: { freq: "custom", interval: 42 } });
   assert.ok(!("error" in ok));

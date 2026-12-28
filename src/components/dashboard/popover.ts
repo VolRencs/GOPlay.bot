@@ -1,3 +1,10 @@
+export function portal(node: HTMLElement) {
+  document.body.appendChild(node);
+  return () => {
+    node.remove();
+  };
+}
+
 import { on } from "svelte/events";
 
 export type PopoverCoords = { left: number; width: number; top?: number; bottom?: number };

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Check, ChevronDown } from "@lucide/svelte";
-  import { portal } from "../../portal.ts";
-  import { listenPopoverDismiss, placeSelectPopover, type PopoverCoords } from "../popover.ts";
+  import { listenPopoverDismiss, placeSelectPopover, portal, type PopoverCoords } from "../popover.ts";
 
   let { value, onChange, options, ariaLabel, placeholder }: {
     value: string;

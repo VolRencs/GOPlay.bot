@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { logger } from "../logger.ts";
 import { count, time } from "../perf.ts";
 import { createLimiter } from "../cache.ts";
-import { memoProbe } from "../probe.ts";
+import { memoProbe } from "../cache.ts";
 import { backendOptions, resolveAudioMedia, resolveMedia, type BackendFailure } from "./backend.ts";
 import { MAX_DURATION_SECONDS, MAX_PLAYLIST, type Track } from "./types.ts";
 import type { ResolveResult, VideoResult } from "ytrust";

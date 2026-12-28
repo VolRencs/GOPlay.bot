@@ -6,7 +6,7 @@ import { count } from "../perf.ts";
 import { ACTIVE_STREAM_LIMIT, activeStreamCount, startAudioStream, type StreamHandle } from "./streamer.ts";
 import { hydrateTrackMeta, isAllowedMediaUrl, redactMediaUrl, setHydrateHooks } from "./resolver.ts";
 import { moveWithinList, MAX_QUEUE, MAX_DURATION_SECONDS, isNaturalEnd, isRetryableFailure, nextLoopMode, partitionByIndices, shuffleWithin, type LoopMode, type StreamOutcome, type Track } from "./types.ts";
-import { musicSettingsFor } from "../music-settings.ts";
+import { musicSettingsFor } from "../settings-views.ts";
 
 type Session = {
   guildId: string;

@@ -12,7 +12,7 @@ const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
 const { parsePagination } = await import("../src/lib/format.ts");
-const { tempConfigFromJson, tempConfigFromValue } = await import("../src/lib/tempchannels.ts");
+const { tempConfigFromJson, tempConfigFromValue } = await import("../src/contracts/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -60,10 +60,12 @@ test("extractFilenames не выпускает пути за пределы ка
 test("i18n: у каждой строки словарей есть непустые ru и en", async () => {
   const dir = join(import.meta.dirname, "../src/lib/i18n");
   const files = ["bot.ts", ...readdirSync(join(dir, "bot")).filter(file => file.endsWith(".ts")).map(file => `bot/${file}`)];
+  let checked = 0;
   for (const file of files) {
     const module = await import(`../src/lib/i18n/${file}`) as Record<string, unknown>;
     for (const [name, value] of Object.entries(module)) {
       if (typeof value !== "function" || !("messages" in value)) continue;
+      checked++;
       const messages = (value as { messages: Record<string, { ru?: unknown; en?: unknown }> }).messages;
       assert.ok(Object.keys(messages).length > 0, `${file}: ${name} пуст`);
       for (const [key, entry] of Object.entries(messages)) {
@@ -72,6 +74,7 @@ test("i18n: у каждой строки словарей есть непуст�
       }
     }
   }
+  assert.ok(checked > 0, "Не найдено ни одного переводчика с messages");
 });
 
 test("parsePagination ограничивает limit и offset", () => {

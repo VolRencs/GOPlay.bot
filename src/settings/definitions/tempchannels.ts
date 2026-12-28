@@ -1,9 +1,9 @@
 import { stmt, tempchannelQueries } from "#db/statements.ts";
 import { toDto as toTempPresetDto, parseTempchannelsInput, type TempPutBody } from "#contracts/tempchannels.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { tempchannelsState, tempchannelsView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const tempchannelsSection: SettingsSection<TempPutBody> = {
   key: "tempchannels",

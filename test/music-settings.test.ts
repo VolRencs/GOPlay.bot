@@ -5,7 +5,7 @@ import { useTempDb } from "./helpers.ts";
 useTempDb("goplay-music-settings-");
 
 const { db } = await import("../src/db/database.ts");
-const { musicSettingsFor } = await import("../src/lib/music-settings.ts");
+const { musicSettingsFor } = await import("../src/lib/settings-views.ts");
 
 test("music settings: playlists по умолчанию включены и роли пусты", () => {
   const settings = musicSettingsFor("g-default");

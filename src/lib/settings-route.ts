@@ -4,7 +4,8 @@ import { guildRoute } from "./guild-access.ts";
 import { readJson } from "./http.ts";
 import { jsonError, stableJson, type ParseResult } from "./json.ts";
 import { recordDashboardDiff } from "./dashboard-audit.ts";
-import { bumpSettingsVersion } from "./settings-version.ts";
+import { bumpSettingsVersion } from "./settings-cache.ts";
+import type { SettingsKey } from "#contracts/dashboard.ts";
 
 type Loaded<T> = { state: T; exists: boolean };
 
@@ -15,6 +16,7 @@ export type SettingsPutConfig<T> = {
   view(state: T): Record<string, unknown>;
   respond?(guildId: string, state: T): Record<string, unknown>;
   save(guildId: string, state: T): void;
+  key?: string;
   section: string;
   prefix: string;
   opaque?: Record<string, string>;
@@ -39,7 +41,7 @@ export function withSettingsLock<T>(guildId: string, section: string, fn: () => 
 export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
   return guildRoute(async (request, { guildId, user }) => {
     const body = await readJson<unknown>(request);
-    return withSettingsLock(guildId, config.section, async () => {
+    return withSettingsLock(guildId, config.key ?? config.section, async () => {
       const current = config.load(guildId);
       const parsed = config.parse(body, guildId, current.state);
       if (!parsed.ok) return jsonError(parsed.error);
@@ -60,3 +62,9 @@ export function settingsPutRoute<T>(config: SettingsPutConfig<T>) {
     });
   });
 }
+
+export type SettingsSection<T> = SettingsPutConfig<T> & {
+  key: SettingsKey;
+  /** Optional GET payload override; defaults to load().state. */
+  get?: (guildId: string) => unknown;
+};

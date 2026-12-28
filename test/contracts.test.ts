@@ -34,6 +34,9 @@ test("levels DTO converts snake_case settings", () => {
   const back = toLevels(dto);
   assert.equal(back.settings.xpPerMessage, 12);
   assert.equal(back.rewards[0]?.roleId, "3");
+  const parsed = parseLevelsInput({ settings: { ...levelDefaultsDto, ignoredChannelIds: ["123456789012345678", "234567890123456789"] }, rewards: [] });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value.settings.ignoredChannelIds, ["123456789012345678", "234567890123456789"]);
 });
 
 test("music DTO converts snake_case settings", () => {

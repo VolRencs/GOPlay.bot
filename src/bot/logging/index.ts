@@ -10,7 +10,7 @@ import { hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { guildLang } from "../../lib/i18n/bot.ts";
 import { renderLogEvent } from "../../lib/logging/render.ts";
 import { type LogEvent, type LogType } from "../../lib/logging/registry.ts";
-import { isEmbedLimitError, takeLogBatch } from "../../lib/log-batch.ts";
+import { isEmbedLimitError, takeLogBatch } from "../../lib/logging/render.ts";
 import { runtime } from "../runtime/registry.ts";
 
 let client: Client | null = null;

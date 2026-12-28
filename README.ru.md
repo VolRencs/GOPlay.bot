@@ -132,7 +132,7 @@ src/styles/           CSS-токены, общие стили и стили ст
 src/bot/              Точка входа бота (index.ts), runtime/ (регистрация событий
                       и таймеров) и модули: commands, moderation, automod, appeals,
                       logging, tempchannels, music, events, levels, welcome, self-roles,
-                      onboarding, interactions, config-cache, metrics, heartbeat, shutdown
+                      interactions, config-cache, metrics, heartbeat, shutdown
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
 src/settings/         Реестр настроек: одно определение на секцию + адаптеры роутов
 src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,

@@ -1,11 +1,10 @@
 import { stmt } from "#db/statements.ts";
 import { fromAutoroleDto, parseAutoroleInput, type AutoroleDto } from "#contracts/roles.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { resourceError, validateResources } from "#lib/guild-resources.ts";
 import { jsonError } from "#lib/json.ts";
-import { autoroleState } from "#lib/autorole.ts";
-import { autoroleView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import { autoroleState, autoroleView } from "#lib/settings-views.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const autoroleSection: SettingsSection<AutoroleDto> = {
   key: "autorole",

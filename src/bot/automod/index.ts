@@ -68,7 +68,7 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
     if (!banned) clearBotAction(guild.id, "member_ban", member.id);
   }
   if (banned) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: member.id, type: "ban", reason });
-  reportIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", ruleTitle: t("trapTitle"), source: "bot", detail: t(banned ? "trapDone" : "trapFailed"), content: message.content, failed: !banned, countMetric: !banned });
+  reportIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", ruleTitle: t("trapTitle"), source: "bot", content: message.content, failed: !banned, countMetric: !banned });
 }
 
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
@@ -133,7 +133,6 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     action: result.applied ? result.action : "none",
     ruleTitle: names,
     source: "bot",
-    detail: `${matches.map(match => match.evidence).join("; ")}${punishment !== "none" && !attemptPunishment ? "; повтор в окне" : ""}`,
     content: message.content,
     deleted,
     failed: attemptPunishment && !result.applied,

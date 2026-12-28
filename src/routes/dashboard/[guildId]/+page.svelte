@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import DashboardProvider from "#components/dashboard/DashboardProvider.svelte";
   import DashboardShell from "#components/dashboard/DashboardShell.svelte";
   import { isTabKey, type TabKey } from "#components/dashboard/tabs.ts";
 
@@ -12,7 +11,5 @@
 </script>
 
 {#key guildId}
-  <DashboardProvider {guildId}>
-    <DashboardShell {initialTab} />
-  </DashboardProvider>
+  <DashboardShell {guildId} {initialTab} />
 {/key}

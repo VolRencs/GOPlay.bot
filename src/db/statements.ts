@@ -1,4 +1,4 @@
-import { read, upsert, write, type ReadStatement } from "./typed.ts";
+import { read, upsert, write, type ReadStatement } from "./database.ts";
 import type {
   AppealCounterRow, AppealExistingRow, AppealPunishmentRow, AppealRow,
   AutoroleSettingsRow,
@@ -14,7 +14,7 @@ import type { AuditEntrySource } from "../contracts/dashboard.ts";
 import type { EmbedSendingSource, EmbedSource } from "../contracts/embeds.ts";
 import type { RolePanelRowSource } from "../contracts/roles.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
-import type { TempPresetRow } from "../lib/tempchannels.ts";
+import type { TempPresetRow } from "../contracts/tempchannels.ts";
 import type { LevelReward } from "../lib/levels.ts";
 import type { EventCounts, EventRow, ParticipantRow } from "../lib/events/types.ts";
 

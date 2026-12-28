@@ -2,7 +2,7 @@ import { MessageFlags, type Interaction } from "discord.js";
 import { count, time } from "../../lib/perf.ts";
 import { failInteraction } from "../../lib/errors.ts";
 import { channelRef } from "../../lib/format.ts";
-import { musicSettingsFor } from "../../lib/music-settings.ts";
+import { musicSettingsFor } from "../../lib/settings-views.ts";
 import {
   MAX_QUEUE, connectToVoice, enqueueTrack, getSessionTextChannelId, hasCurrent, hydrateTrackMeta,
   isSingleYouTubeVideoUrl, playNext, playbackStateOf, probeFfmpeg, probeMusicBackend, probeOpus,

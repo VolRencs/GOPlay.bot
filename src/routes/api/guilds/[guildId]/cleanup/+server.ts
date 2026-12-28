@@ -1,4 +1,4 @@
-import { after } from "#lib/after.ts";
+import { after } from "#lib/errors.ts";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { withTransaction } from "#db/database.ts";
@@ -10,9 +10,9 @@ import { deleteDiscordMessage } from "#lib/discord-api.ts";
 import { logger } from "#lib/logger.ts";
 import { cleanupTargetsM, type CleanupTarget } from "#lib/labels.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { runCleanupTarget } from "#lib/server-cleanup.ts";
-import { bumpSettingsVersion } from "#lib/settings-version.ts";
+import { bumpSettingsVersion } from "#lib/settings-cache.ts";
 import { eventUploadsDir } from "#lib/uploads.ts";
 import { eventImageNames } from "#lib/assets.ts";
 import { applyEventRole } from "#lib/events/store.ts";

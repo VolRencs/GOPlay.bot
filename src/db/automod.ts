@@ -1,4 +1,4 @@
-import { read, write } from "./typed.ts";
+import { read, write } from "./database.ts";
 import { logger } from "../lib/logger.ts";
 import { safeJson } from "../lib/json.ts";
 import { parseConfig, parseSettingsInput, RULES, type AutomodEvent, type AutomodSettings, type Engine, type Rule, type RuleInput, type RuleKind, type SyncState, defaultSettings } from "../lib/automod/rules.ts";

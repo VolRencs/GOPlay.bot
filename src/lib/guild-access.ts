@@ -1,7 +1,7 @@
 import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
 import { hash } from "node:crypto";
 import { auth } from "./auth.ts";
-import { read } from "../db/typed.ts";
+import { read } from "../db/database.ts";
 import { discordAccountOf } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 import { createLimiter, ttlCacheAsync } from "./cache.ts";

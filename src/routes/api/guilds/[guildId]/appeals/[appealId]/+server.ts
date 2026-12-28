@@ -3,7 +3,7 @@ import { json, jsonError } from "#lib/json.ts";
 import { readJson } from "#lib/http.ts";
 import { createKeyedLock } from "#lib/cache.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { appealStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { applyAppealReversal, claimAppeal, getAppeal, notifyAppealStatus, reviewAppeal, reversalFor } from "#lib/appeals.ts";

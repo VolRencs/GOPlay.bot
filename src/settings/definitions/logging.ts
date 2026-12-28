@@ -1,9 +1,9 @@
 import { loggingQueries } from "#db/statements.ts";
 import { parseLoggingInput, type LoggingDto } from "#contracts/logging.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { loggingState, loggingView } from "#lib/settings-views.ts";
-import type { SettingsSection } from "../types.ts";
+import type { SettingsSection } from "#lib/settings-route.ts";
 
 export const loggingSection: SettingsSection<LoggingDto> = {
   key: "logging",

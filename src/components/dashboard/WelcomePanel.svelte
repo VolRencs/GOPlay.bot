@@ -82,9 +82,7 @@
   }
 </script>
 
-{#if loadError || saved === null}
-  <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload} />
-{:else}
+<SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
     <div class="welcome-layout">
       <div class="event-settings">
@@ -125,4 +123,4 @@
       </aside>
     </div>
   </section>
-{/if}
+</SettingsGate>

@@ -50,3 +50,20 @@ export const cleanupTargetsM: { key: CleanupTarget; label: Bi; description: Bi; 
   { key: "levels", label: { ru: "Уровни и опыт", en: "Levels and XP" }, description: { ru: "Накопленный опыт и уровни всех участников.", en: "Accumulated XP and levels of all members." }, confirm: { ru: "Сбросить уровни и опыт всех участников? Это действие нельзя отменить.", en: "Reset all member levels and XP? This cannot be undone." }, done: { ru: "Уровни и опыт всех участников сброшены.", en: "All member levels and XP have been reset." } },
   { key: "events", label: { ru: "События", en: "Events" }, description: { ru: "Все события сервера, их участники и запланированные напоминания.", en: "All server events, participants and scheduled reminders." }, confirm: { ru: "Удалить все события сервера? Это действие нельзя отменить.", en: "Delete all server events? This cannot be undone." }, done: { ru: "Все события сервера удалены.", en: "All server events deleted." } },
 ];
+
+export const AUDIT_SECTION = {
+  appeals: "Апелляции",
+  automod: "Автомодерация",
+  embeds: "Embeds",
+  events: "События",
+  logging: "Логи",
+  welcome: "Приветствие",
+  roles: "Роли",
+  tempchannels: "Временные каналы",
+  cleanup: "Очистка",
+  settings: "Настройки",
+  music: "Музыка",
+  levels: "Уровни",
+} as const;
+
+export const AUDIT_SECTIONS = Object.values(AUDIT_SECTION);

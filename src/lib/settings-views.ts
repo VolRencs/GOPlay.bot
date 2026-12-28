@@ -1,16 +1,79 @@
 import { langQueries, stmt } from "../db/statements.ts";
-import { levelRewardsFor, levelSettingsFromRow } from "./levels-store.ts";
-import type { NotifyMode } from "./levels.ts";
+import { createGuildSettingsCache } from "./settings-cache.ts";
+import { parseStringArray, safeJson, stableJson } from "./json.ts";
+import { clampNumber, clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS } from "./constants.ts";
+import { levelDefaults, levelRanges, notifyModes, type LevelReward, type LevelSettings, type NotifyMode } from "./levels.ts";
 import { toDto as toLevelsDto, type LevelsDto } from "../contracts/levels.ts";
 import { toDto, welcomeDefaults, type WelcomeDto } from "../contracts/welcome.ts";
 import { LOG_DEFS, LOG_TYPES } from "./logging/registry.ts";
 import { fromDto as fromLoggingDto, type LoggingDto } from "../contracts/logging.ts";
-import { safeJson, stableJson } from "./json.ts";
 import { channelRef, formatLeaveAfter, roleRef } from "./format.ts";
-import { toDto as toMusicDto, type MusicDto } from "../contracts/music.ts";
+import { toDto as toMusicDto, type MusicDomain, type MusicDto } from "../contracts/music.ts";
 import { toDto as toTempPresetDto, type TempPutBody } from "../contracts/tempchannels.ts";
-import { musicSettingsFromRow } from "./music-settings.ts";
-import type { AutoroleDto } from "../contracts/roles.ts";
+import { toAutoroleDto, type AutoroleDto } from "../contracts/roles.ts";
+import type { LevelSettingsRow, MusicSettingsRow } from "../db/rows.ts";
+
+export function autoroleState(guildId: string): { state: AutoroleDto; exists: boolean } {
+  const row = stmt.autoroleSettings.get(guildId);
+  return { state: toAutoroleDto({ enabled: row?.enabled ?? 0, role_id: row?.role_id ?? null }), exists: Boolean(row) };
+}
+
+function loadAutorole(guildId: string): AutoroleDto {
+  return autoroleState(guildId).state;
+}
+
+const autoroleCache = createGuildSettingsCache<AutoroleDto>(loadAutorole);
+
+export const autoroleSettingsFor = autoroleCache.get;
+export const invalidateAutoroleSettings = autoroleCache.delete;
+
+export function musicSettingsFromRow(row: MusicSettingsRow | undefined): MusicDomain {
+  return {
+    command_channel_id: row?.command_channel_id ?? null,
+    voice_channel_ids: parseStringArray(row?.voice_channel_ids_json),
+    allowed_role_ids: parseStringArray(row?.allowed_role_ids_json),
+    leave_after_seconds: clampMusicSeconds(row?.leave_after_seconds ?? DEFAULT_MUSIC_LEAVE_SECONDS),
+    playlists_enabled: row?.playlists_enabled !== 0,
+    playlist_role_ids: parseStringArray(row?.playlist_role_ids_json),
+  };
+}
+
+function loadMusicSettings(guildId: string): MusicDomain {
+  return musicSettingsFromRow(stmt.musicSettings.get(guildId));
+}
+
+const musicCache = createGuildSettingsCache<MusicDomain>(loadMusicSettings);
+
+export const musicSettingsFor = musicCache.get;
+export const invalidateMusicSettings = musicCache.delete;
+
+const clampInt = (value: unknown, fallback: number, range: { min: number; max: number }): number => clampNumber(value, fallback, range.min, range.max, "integer");
+
+export function levelSettingsFromRow(row: LevelSettingsRow | undefined): LevelSettings {
+  if (!row) return { ...levelDefaults, ignored_channel_ids: [], ignored_role_ids: [] };
+  return {
+    enabled: Boolean(row.enabled),
+    xp_per_message: clampInt(row.xp_per_message, levelDefaults.xp_per_message, levelRanges.xp_per_message),
+    message_cooldown_seconds: clampInt(row.message_cooldown_seconds, levelDefaults.message_cooldown_seconds, levelRanges.message_cooldown_seconds),
+    min_message_length: clampInt(row.min_message_length, levelDefaults.min_message_length, levelRanges.min_message_length),
+    xp_per_voice_minute: clampInt(row.xp_per_voice_minute, levelDefaults.xp_per_voice_minute, levelRanges.xp_per_voice_minute),
+    base_xp: clampInt(row.base_xp, levelDefaults.base_xp, levelRanges.base_xp),
+    growth_percent: clampInt(row.growth_percent, levelDefaults.growth_percent, levelRanges.growth_percent),
+    ignored_channel_ids: parseStringArray(row.ignored_channel_ids_json),
+    ignored_role_ids: parseStringArray(row.ignored_role_ids_json),
+    notify_mode: notifyModes.find(value => value === row.notify_mode) ?? levelDefaults.notify_mode,
+    notify_channel_id: typeof row.notify_channel_id === "string" ? row.notify_channel_id : null,
+  };
+}
+
+const levelsCache = createGuildSettingsCache<LevelSettings>(guildId => levelSettingsFromRow(stmt.levelSettings.get(guildId)));
+
+export const levelSettingsFor = levelsCache.get;
+export const invalidateLevelSettings = levelsCache.delete;
+
+export function levelRewardsFor(guildId: string): LevelReward[] {
+  return stmt.levelRewardsAll.all(guildId);
+}
 
 export const autoroleView = (state: AutoroleDto) => ({
   "Включено": state.enabled,

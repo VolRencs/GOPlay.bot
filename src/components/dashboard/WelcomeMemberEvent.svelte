@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { WELCOME_BACKGROUND_MIME_TYPES, type WelcomeImageConfig } from "#lib/welcome.ts";
+  import { avatarSizeBounds, clampAvatarSize, WELCOME_BACKGROUND_MIME_TYPES, WELCOME_DESIGN, WELCOME_IMAGE_LIMITS, type WelcomeImageConfig } from "#lib/welcome.ts";
   import { formatBytes } from "#lib/format.ts";
   import type { WelcomeDto } from "#contracts/welcome.ts";
   import CardHeader from "./ui/CardHeader.svelte";
+  import ColorRow from "./ui/ColorRow.svelte";
+  import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
-  import { channelOptions } from "./ui/channels.ts";
-  import WelcomeImageEditor from "./WelcomeImageEditor.svelte";
+  import { channelOptions } from "./types.ts";
   import WelcomePreview from "./WelcomePreview.svelte";
   import type { UploadProgress } from "./api.ts";
   import type { Channel } from "./types.ts";
@@ -37,11 +38,19 @@
   const config = $derived(value.imageConfig);
   const uploading = $derived(uploadProgress !== null);
 
+  const avatarRatio = $derived(config.avatarWidth / config.avatarHeight);
+  const avatarBounds = $derived(avatarSizeBounds(avatarRatio));
+
   function set(patch: MemberEventPatch): void {
     onChange(goodbye
       ? { ...value, goodbyeEnabled: patch.enabled ?? enabled, goodbyeChannelId: patch.channel === undefined ? channel : patch.channel, goodbyeMessage: patch.message ?? message }
       : { ...value, enabled: patch.enabled ?? enabled, channelId: patch.channel === undefined ? channel : patch.channel, message: patch.message ?? message, imageEnabled: patch.imageEnabled ?? imageEnabled, imageConfig: patch.config ?? value.imageConfig });
   }
+  const setAvatarSize = (next: WelcomeImageConfig) => {
+    const size = clampAvatarSize(next.avatarWidth, avatarRatio);
+    set({ config: { ...next, avatarWidth: size.width, avatarHeight: size.height } });
+  };
+  const setField = (field: keyof WelcomeImageConfig, next: number) => set({ config: { ...config, [field]: next } });
 </script>
 
 <section class="card settings-card">
@@ -83,7 +92,42 @@
               </div>
             {/if}
           </div>
-          <WelcomeImageEditor value={config} onChange={config => set({ config })} />
+          <div class="image-editor">
+            <h3>Редактор картинки</h3>
+            <div class="editor-group">
+              <span class="field-label">Текст на картинке</span>
+              <label>Ник<input value={config.title} maxlength={WELCOME_IMAGE_LIMITS.titleMax} oninput={e => set({ config: { ...config, title: e.currentTarget.value } })} /></label>
+              <label>Нижний текст<input value={config.subtitle} maxlength={WELCOME_IMAGE_LIMITS.subtitleMax} oninput={e => set({ config: { ...config, subtitle: e.currentTarget.value } })} /></label>
+              <div class="image-editor-colors">
+                <ColorRow label="Цвет ника" color={config.titleColor} onChange={titleColor => set({ config: { ...config, titleColor } })} presets={false} />
+                <ColorRow label="Цвет нижнего текста" color={config.subtitleColor} onChange={subtitleColor => set({ config: { ...config, subtitleColor } })} presets={false} />
+              </div>
+            </div>
+            <div class="editor-group">
+              <span class="field-label">Положение и размер аватара</span>
+              <div class="coordinate-grid">
+                <NumberField label="Размер" min={avatarBounds.min} max={avatarBounds.max} value={config.avatarWidth} onChange={next => setAvatarSize({ ...config, avatarWidth: next })} />
+                <NumberField label="Слева (px)" min={0} max={WELCOME_DESIGN.width} value={config.avatarX} onChange={next => setField("avatarX", next)} />
+                <NumberField label="Сверху (px)" min={0} max={WELCOME_DESIGN.height} value={config.avatarY} onChange={next => setField("avatarY", next)} />
+              </div>
+            </div>
+            <div class="editor-group">
+              <span class="field-label">Положение и размер ника</span>
+              <div class="coordinate-grid">
+                <NumberField label="Слева (px)" min={0} max={WELCOME_DESIGN.width} value={config.titleX} onChange={next => setField("titleX", next)} />
+                <NumberField label="Сверху (px)" min={0} max={WELCOME_DESIGN.height} value={config.titleY} onChange={next => setField("titleY", next)} />
+                <NumberField label="Размер шрифта" min={WELCOME_IMAGE_LIMITS.titleSize.min} max={WELCOME_IMAGE_LIMITS.titleSize.max} value={config.titleSize} onChange={next => setField("titleSize", next)} />
+              </div>
+            </div>
+            <div class="editor-group">
+              <span class="field-label">Положение и размер нижнего текста</span>
+              <div class="coordinate-grid">
+                <NumberField label="Слева (px)" min={0} max={WELCOME_DESIGN.width} value={config.subtitleX} onChange={next => setField("subtitleX", next)} />
+                <NumberField label="Сверху (px)" min={0} max={WELCOME_DESIGN.height} value={config.subtitleY} onChange={next => setField("subtitleY", next)} />
+                <NumberField label="Размер шрифта" min={WELCOME_IMAGE_LIMITS.subtitleSize.min} max={WELCOME_IMAGE_LIMITS.subtitleSize.max} value={config.subtitleSize} onChange={next => setField("subtitleSize", next)} />
+              </div>
+            </div>
+          </div>
         {/if}
       {/if}
     </div>

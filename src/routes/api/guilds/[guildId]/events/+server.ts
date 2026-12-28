@@ -1,4 +1,4 @@
-import { after } from "#lib/after.ts";
+import { after } from "#lib/errors.ts";
 import { logger } from "#lib/logger.ts";
 import { guildMemberNamesFor, guildRoute, requireBotToken } from "#lib/guild-access.ts";
 import { deleteDiscordMessage, discordFetch } from "#lib/discord-api.ts";
@@ -6,7 +6,7 @@ import { isSnowflake } from "#lib/ids.ts";
 import { json, jsonError, stableJson } from "#lib/json.ts";
 import { readFormDataJson } from "#lib/http.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/format.ts";
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
@@ -126,7 +126,7 @@ export const GET = guildRoute(async (request, { guildId }) => {
   const { limit, offset } = parsePagination(url.searchParams, { defaultLimit: 50 });
   const { events, total } = listEventsPage(guildId, limit, offset);
   const ids = events.flatMap(view => view.participants.map(p => p.userId));
-  const names = await guildMemberNamesFor(guildId, ids).catch(() => new Map<string, string>());
+  const names = await guildMemberNamesFor(guildId, ids);
   return json<EventListDto>({ total, events: events.map(view => ({ ...view, participants: view.participants.map(p => ({ ...p, name: names.get(p.userId) ?? null })) })) });
 });
 

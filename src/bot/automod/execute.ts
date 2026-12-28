@@ -147,7 +147,6 @@ export function reportIncident(input: {
   ruleTitle: string;
   source: "native" | "bot";
   keyword?: string | null;
-  detail?: string | null;
   content?: string | null;
   deleted?: number;
   failed?: boolean;

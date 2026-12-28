@@ -2,7 +2,7 @@ import { Events, type Client } from "discord.js";
 import { logger } from "../../lib/logger.ts";
 import { stmt } from "../../db/statements.ts";
 import { resolveChannel } from "../logging/index.ts";
-import { musicSettingsFor } from "../../lib/music-settings.ts";
+import { musicSettingsFor } from "../../lib/settings-views.ts";
 import { canConnectAndSpeak } from "./shared.ts";
 import { on, onInteraction, onOnce } from "../events.ts";
 import { runtime } from "../runtime/registry.ts";

@@ -1,4 +1,4 @@
-import { after } from "#lib/after.ts";
+import { after } from "#lib/errors.ts";
 import { guildRoute, requireBotToken } from "#lib/guild-access.ts";
 import { DiscordRateLimitError, deleteDiscordMessage, discordFetch } from "#lib/discord-api.ts";
 import { isSnowflake } from "#lib/ids.ts";
@@ -8,7 +8,7 @@ import { withTransaction } from "#db/database.ts";
 import { deleteEmbedSendings, embedsQueries, stmt } from "#db/statements.ts";
 import { json, jsonError, safeJson, stableJson } from "#lib/json.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/audit-sections.ts";
+import { AUDIT_SECTION } from "#lib/labels.ts";
 import { channelRef } from "#lib/format.ts";
 import { embedUploadPrefix, embedUploadsDir, rejectOversized } from "#lib/uploads.ts";
 import { logger } from "#lib/logger.ts";
@@ -16,7 +16,7 @@ import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
 import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
-import { bumpSettingsVersion } from "#lib/settings-version.ts";
+import { bumpSettingsVersion } from "#lib/settings-cache.ts";
 
 type RequestData = { id?: number; saveOnly?: boolean; updateMessage?: boolean; name: string; channelId?: string; mode?: "embed" | "text"; payload: EmbedContent };
 

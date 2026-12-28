@@ -6,7 +6,7 @@
   import SettingsColumns from "./ui/SettingsColumns.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
   import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
   import { MAX_MUSIC_LEAVE_SECONDS } from "#lib/constants.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
@@ -40,9 +40,7 @@
   const roles = $derived(resources?.roles ?? []);
 </script>
 
-{#if loadError || saved === null}
-  <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload} />
-{:else}
+<SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
     <SettingsColumns>
       {#snippet left()}
@@ -110,4 +108,4 @@
       {/snippet}
     </SettingsColumns>
   </section>
-{/if}
+</SettingsGate>

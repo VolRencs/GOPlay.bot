@@ -5,7 +5,7 @@ import { withToken } from "./helpers.ts";
 process.env.DISCORD_TOKEN = "test-token";
 process.env.DISCORD_CLIENT_ID = "bot-user";
 
-const { createGuildResourceValidator, loadGuildResourceSnapshot, assignableGuildRoles, validateSnapshot } = await import("../src/lib/guild-resources.ts");
+const { CHANNEL_TYPES, createGuildResourceValidator, loadGuildResourceSnapshot, assignableGuildRoles, validateSnapshot } = await import("../src/lib/guild-resources.ts");
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const channels = [
@@ -85,4 +85,18 @@ test("не-строковые ID отклоняются, а не отбрасы�
   const role = await validator.validate("g1", { roles: { ids: [{ id: "r-low" }] } });
   assert.equal(role.ok, false);
   if (!role.ok) assert.equal(role.status, 400);
+});
+
+test("исключения уровней принимают text, voice и stage, но не category", async () => {
+  const allowed = [...CHANNEL_TYPES.text, ...CHANNEL_TYPES.voice];
+  assert.deepEqual(await validator.validate("g1", { channels: { ids: ["c-text", "c-voice"], types: allowed } }), { ok: true });
+  const stageSnapshot = {
+    channels: [...channels, { id: "c-stage", name: "stage", type: 13, position: 3 }],
+    roles,
+    botRoleIds: new Set(["r-bot"]),
+  };
+  assert.deepEqual(validateSnapshot(stageSnapshot, "g1", { channels: { ids: ["c-stage"], types: allowed } }), { ok: true });
+  const category = await validator.validate("g1", { channels: { ids: ["c-category"], types: allowed } });
+  assert.equal(category.ok, false);
+  if (!category.ok) assert.match(category.error, /неподходящего типа/i);
 });

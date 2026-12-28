@@ -2,8 +2,7 @@
   import type { Component } from "svelte";
   import { Smile } from "@lucide/svelte";
   import { stripVariationSelectors } from "goemoji/discord";
-  import { portal } from "../../portal.ts";
-  import { listenPopoverDismiss, placeEmojiPopover, type PopoverCoords } from "../popover.ts";
+  import { listenPopoverDismiss, placeEmojiPopover, portal, type PopoverCoords } from "../popover.ts";
   import type { ServerEmoji } from "../types.ts";
 
   let { value, onChange, serverEmojis }: {
@@ -63,7 +62,9 @@
   });
 </script>
 
-<div class="emoji-picker" bind:this={rootEl}>
+<div class="role-emoji-field">
+  <span class="field-label">Эмодзи</span>
+  <div class="emoji-picker" bind:this={rootEl}>
   <div class="emoji-current">
     <div class="emoji-input-wrap">
       <input value={value} maxlength={96} oninput={e => onChange(e.currentTarget.value)} placeholder="Выберите эмодзи" aria-label="Эмодзи" />
@@ -87,5 +88,6 @@
         </div>
       {/if}
     </div>
+  </div>
   </div>
 </div>

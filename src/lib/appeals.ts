@@ -1,7 +1,7 @@
 import { type SQLInputValue } from "node:sqlite";
 import { withTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
-import { read, type ReadStatement } from "../db/typed.ts";
+import { read, type ReadStatement } from "../db/database.ts";
 import { discordFetch, sendDiscordDM } from "./discord-api.ts";
 import { punishmentLabel } from "./labels.ts";
 import { logger } from "./logger.ts";

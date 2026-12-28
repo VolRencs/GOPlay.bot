@@ -1,4 +1,5 @@
 import { EmbedBuilder } from "discord.js";
+import { hasDiscordError } from "../errors.ts";
 import type { Bi, Locale } from "../i18n/core.ts";
 import { LOG_DEFS, type LogEvent, type RoleSnapshot } from "./registry.ts";
 
@@ -137,4 +138,21 @@ export function renderLogEvent(event: LogEvent, context: RenderContext): EmbedBu
   if (event.automodFailed) add(embed, t("automodFailed"), t("yes"));
   while (embed.length > 5900 && (embed.data.fields?.length ?? 0) > 0) embed.spliceFields(embed.data.fields!.length - 1, 1);
   return embed;
+}
+
+export function takeLogBatch<T extends { length: number }>(queue: T[], maxEmbeds: number, maxChars: number): T[] {
+  const batch: T[] = [];
+  let chars = 0;
+  while (queue.length && batch.length < maxEmbeds) {
+    const embed = queue[0]!;
+    const length = embed.length;
+    if (batch.length > 0 && chars + length > maxChars) break;
+    batch.push(queue.shift()!);
+    chars += length;
+  }
+  return batch;
+}
+
+export function isEmbedLimitError(error: unknown): boolean {
+  return hasDiscordError(error, { status: 400, codes: [50035], mode: "and" });
 }

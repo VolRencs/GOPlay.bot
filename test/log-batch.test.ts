@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { takeLogBatch, isEmbedLimitError } = await import("../src/lib/log-batch.ts");
+const { takeLogBatch, isEmbedLimitError } = await import("../src/lib/logging/render.ts");
 
 test("takeLogBatch укладывает embed'ы в лимит символов", () => {
   const queue = [{ length: 1000 }, { length: 2000 }, { length: 3000 }, { length: 4000 }];

@@ -1,10 +1,9 @@
 import { withTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
 import { forgetGuildMessages } from "../db/message-cache.ts";
-import { clearWarns } from "./warns.ts";
 import { deleteEventsByGuild } from "./events/store.ts";
-import { invalidateMusicSettings } from "./music-settings.ts";
-import { bumpSettingsVersion } from "./settings-version.ts";
+import { invalidateMusicSettings } from "./settings-views.ts";
+import { bumpSettingsVersion } from "./settings-cache.ts";
 import { DAY_MS } from "./constants.ts";
 import type { CleanupTarget } from "./labels.ts";
 
@@ -74,4 +73,11 @@ export function wipeGuildData(guildId: string) {
 
 export function pruneOldEvents(): void {
   stmt.eventsPrune.run(Date.now() - 90 * DAY_MS);
+}
+
+export function clearWarns(guildId: string, userId: string | null): number {
+  return withTransaction(() => {
+    stmt.appealDeleteForWarns.run(guildId, userId, userId);
+    return Number(stmt.warnDelete.run(guildId, userId, userId).changes);
+  });
 }

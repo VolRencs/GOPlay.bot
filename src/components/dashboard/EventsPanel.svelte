@@ -5,11 +5,12 @@
   import { userRef } from "#lib/format.ts";
   import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
   import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
-  import { colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField } from "./types.ts";
+  import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField } from "./types.ts";
   import CardHeader from "./ui/CardHeader.svelte";
-  import { channelOptions } from "./ui/channels.ts";
+  import { channelOptions } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
+  import EmojiPicker from "./ui/EmojiPicker.svelte";
   import NumberField from "./ui/NumberField.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
   import SectionError from "./ui/SectionError.svelte";
@@ -22,7 +23,6 @@
   import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
-  import EventButtonEditor from "./EventButtonEditor.svelte";
   import { asBoolean, asFields, asNumber, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiSend } from "./api.ts";
@@ -286,6 +286,22 @@
   };
 </script>
 
+{#snippet eventButton(title: string, label: string, emoji: string, style: string, enabled: boolean, onChange: (change: { label?: string; emoji?: string; style?: string; enabled?: boolean }) => void)}
+  <div class="event-button-editor">
+    <strong>{title}</strong>
+    <label>
+      Подпись
+      <input value={label} maxlength={80} oninput={e => onChange({ label: e.currentTarget.value })} />
+    </label>
+    <EmojiPicker value={emoji} onChange={emoji => onChange({ emoji })} serverEmojis={emojis} />
+    <label>
+      Цвет
+      <Select value={style} onChange={style => onChange({ style })} ariaLabel="Цвет кнопки" options={buttonColorOptionsList} />
+    </label>
+    <ToggleRow label="Кнопка видна" checked={enabled} onChange={enabled => onChange({ enabled })} />
+  </div>
+{/snippet}
+
 {#if error && !events.length}
   <SectionError message={error} onRetry={resource.reload} />
 {:else if loading && !events.length}
@@ -382,8 +398,8 @@
             />
           </div>
           <div class="event-buttons-grid field-wide">
-            <EventButtonEditor title="Кнопка «Участвовать»" label={draft.joinLabel} emoji={draft.joinEmoji} style={draft.joinStyle} enabled={draft.joinEnabled} {emojis} onChange={setButton("join")} />
-            <EventButtonEditor title="Кнопка «Отказаться»" label={draft.leaveLabel} emoji={draft.leaveEmoji} style={draft.leaveStyle} enabled={draft.leaveEnabled} {emojis} onChange={setButton("leave")} />
+            {@render eventButton("Кнопка «Участвовать»", draft.joinLabel, draft.joinEmoji, draft.joinStyle, draft.joinEnabled, setButton("join"))}
+            {@render eventButton("Кнопка «Отказаться»", draft.leaveLabel, draft.leaveEmoji, draft.leaveStyle, draft.leaveEnabled, setButton("leave"))}
           </div>
           {#if editing}
             <details class="settings-details field-wide">
