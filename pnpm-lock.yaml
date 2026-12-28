@@ -207,8 +207,8 @@ importers:
         specifier: ^5.63.0
         version: 5.63.0
       welcome-render:
-        specifier: https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz
-        version: https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz
+        specifier: https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz
+        version: https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz
       ytrust:
         specifier: https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz
         version: https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz
@@ -1217,10 +1217,10 @@ packages:
     resolution: {integrity: sha512-kdjOSJ2lLIn7r1rtrMbbNCHjyMPfRnowdKjBQ+mGq6NAW5QY2bEZC/khaC5OR8svbbjvLEaIXkOq45e2X9BIbQ==}
     engines: {node: '>=14.0.0'}
 
-  welcome-render@https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz:
-    resolution: {integrity: sha512-PSxZ6JpFcg/nLPvCXM206pgY+rWwUbt1QEZViHnQ9QnibGkPdYU4fGgq4z+AMZaWOEcTAlBuwC7EDgm4Nys6Og==, tarball: https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz}
-    version: 1.0.0
-    engines: {node: '>=26.13.1'}
+  welcome-render@https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz:
+    resolution: {integrity: sha512-wwDq47aluOI+m16J6ntPPLp0pHxAbehmW5OS7HBKSz0cNumlRBhbj9E0BMYsfHsY1tE74F5KkmGcJ13GbAUVLA==, tarball: https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz}
+    version: 2.0.1
+    engines: {node: '>=26.15.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
@@ -1994,7 +1994,7 @@ snapshots:
 
   vscode-jsonrpc@8.2.1: {}
 
-  welcome-render@https://github.com/VolRencs/welcome-render/releases/download/v1.0.0/welcome-render-1.0.0.tgz: {}
+  welcome-render@https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz: {}
 
   ws@8.23.4: {}
 

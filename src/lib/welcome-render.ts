@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createLimiter } from "./cache.ts";
-import { MAX_IMAGE_DIMENSION } from "./welcome.ts";
+import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "./welcome.ts";
 import type {
   ImageInfo,
   NormalizeImageOptions,
@@ -19,8 +18,6 @@ let modulePromise: Promise<typeof import("welcome-render")> | undefined;
 let rendererPromise: Promise<WelcomeRenderer> | undefined;
 let unavailableUntil = 0;
 let unavailableError: unknown;
-
-const withNormalizeSlot = createLimiter(1);
 
 async function welcomeRenderModule(): Promise<typeof import("welcome-render")> {
   modulePromise ??= import("welcome-render").catch((error: unknown) => {
@@ -47,8 +44,10 @@ export function getWelcomeRenderer(): Promise<WelcomeRenderer> {
         ...(existsSync(boldFont) ? { bold: boldFont } : {}),
         systemFonts: true,
         cacheBytes: 32 * 1024 * 1024,
+        outputCacheBytes: 32 * 1024 * 1024,
+        avatarCacheBytes: 16 * 1024 * 1024,
         maxDimension: MAX_IMAGE_DIMENSION,
-        maxPixels: 8 * 1024 * 1024,
+        maxPixels: MAX_IMAGE_PIXELS,
       }),
     )
     .catch((error: unknown) => {
@@ -60,14 +59,19 @@ export function getWelcomeRenderer(): Promise<WelcomeRenderer> {
   return rendererPromise;
 }
 
-export function normalizeWelcomeImage(
+export function isWelcomeRenderUnavailable(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === "NATIVE_LOAD" || code === "ERR_DLOPEN_FAILED" || code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") return true;
+  const message = error instanceof Error ? error.message : "";
+  return /welcome-render|cannot open shared object|failed to load native/i.test(message);
+}
+
+export async function normalizeWelcomeImage(
   data: Buffer,
   options: NormalizeImageOptions,
 ): Promise<NormalizedImage> {
-  return withNormalizeSlot(async () => {
-    const { normalizeImage } = await welcomeRenderModule();
-    return normalizeImage(data, options);
-  });
+  const { normalizeImage } = await welcomeRenderModule();
+  return normalizeImage(data, options);
 }
 
 export async function probeWelcomeImage(data: Buffer): Promise<ImageInfo> {

@@ -8,7 +8,7 @@ import { bumpSettingsVersion } from "#lib/settings-cache.ts";
 import { fromDto, welcomeDefaults } from "#contracts/welcome.ts";
 import { welcomeSection } from "#settings/index.ts";
 import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "#lib/welcome.ts";
-import { normalizeWelcomeImage } from "#lib/welcome-render.ts";
+import { isWelcomeRenderUnavailable, normalizeWelcomeImage } from "#lib/welcome-render.ts";
 import { deleteWelcomeBackgrounds, rejectOversized, WELCOME_IMAGE_EXTENSIONS, WELCOME_UPLOAD_PREFIX, welcomeBackgroundFilename, welcomeUploadsDir, writeFileAtomic } from "#lib/uploads.ts";
 import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
@@ -50,10 +50,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     });
   } catch (error) {
     logger.warn("[WELCOME] Не удалось обработать фон", guildId, error);
-    const code = (error as { code?: string }).code;
-    const message = error instanceof Error ? error.message : "";
-    const unavailable = code === "NATIVE_LOAD" || code === "ERR_DLOPEN_FAILED" || code === "MODULE_NOT_FOUND"
-      || /welcome-render|cannot open shared object|failed to load native/i.test(message);
+    const unavailable = isWelcomeRenderUnavailable(error);
     return jsonError(unavailable ? "Обработка изображений недоступна на сервере." : "Не удалось обработать изображение. Загрузите другой файл.", unavailable ? 503 : 400);
   }
   const dir = welcomeUploadsDir(); await mkdir(dir, { recursive: true });

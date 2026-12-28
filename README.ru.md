@@ -9,7 +9,7 @@
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (SvelteKit + бот) с одной SQLite-базой. Стек
-(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.13.1**,
+(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0**,
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
@@ -50,7 +50,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.31.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0**, **pnpm 12.31.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.6.0` устанавливается через `pnpm`.
 
 ```bash

@@ -9,7 +9,7 @@
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (SvelteKit + bot) sharing one SQLite database. Stack
-(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.13.1**,
+(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.0**,
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
@@ -49,7 +49,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.13.1**, **pnpm 12.31.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0**, **pnpm 12.31.0**,
 **ffmpeg with libopus**. The native `ytrust 1.6.0` module is installed by `pnpm`.
 
 ```bash
