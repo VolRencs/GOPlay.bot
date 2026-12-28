@@ -27,7 +27,7 @@ const autoroleCache = createGuildSettingsCache<AutoroleDto>(loadAutorole);
 export const autoroleSettingsFor = autoroleCache.get;
 export const invalidateAutoroleSettings = autoroleCache.delete;
 
-export function musicSettingsFromRow(row: MusicSettingsRow | undefined): MusicDomain {
+function musicSettingsFromRow(row: MusicSettingsRow | undefined): MusicDomain {
   return {
     command_channel_id: row?.command_channel_id ?? null,
     voice_channel_ids: parseStringArray(row?.voice_channel_ids_json),
@@ -49,7 +49,7 @@ export const invalidateMusicSettings = musicCache.delete;
 
 const clampInt = (value: unknown, fallback: number, range: { min: number; max: number }): number => clampNumber(value, fallback, range.min, range.max, "integer");
 
-export function levelSettingsFromRow(row: LevelSettingsRow | undefined): LevelSettings {
+function levelSettingsFromRow(row: LevelSettingsRow | undefined): LevelSettings {
   if (!row) return { ...levelDefaults, ignored_channel_ids: [], ignored_role_ids: [] };
   return {
     enabled: Boolean(row.enabled),

@@ -2,8 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { logger } from "../logger.ts";
 import { count, time } from "../perf.ts";
-import { createLimiter } from "../cache.ts";
-import { memoProbe } from "../cache.ts";
+import { createLimiter, memoProbe } from "../cache.ts";
 import { backendOptions, resolveAudioMedia, resolveMedia, type BackendFailure } from "./backend.ts";
 import { MAX_DURATION_SECONDS, MAX_PLAYLIST, type Track } from "./types.ts";
 import type { ResolveResult, VideoResult } from "ytrust";
@@ -295,7 +294,6 @@ export function mapBackendError(code: string): ResolveErrorKind {
     case "UNSUPPORTED_URL": return "unsupported-url";
     case "INVALID_INPUT": return "invalid-query";
     case "NO_AUDIO": case "FORMAT_NOT_FOUND": return "no-audio";
-    case "TOO_LONG": return "too-long";
     case "COOKIES": return "cookies";
     case "TIMEOUT": case "NETWORK": case "HTTP": case "INVALID_RESPONSE": return "network";
     case "CHALLENGE_FAILED": return "challenge-failed";

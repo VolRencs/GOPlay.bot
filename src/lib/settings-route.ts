@@ -9,7 +9,7 @@ import type { SettingsKey } from "#contracts/dashboard.ts";
 
 type Loaded<T> = { state: T; exists: boolean };
 
-export type SettingsPutConfig<T> = {
+type SettingsPutConfig<T> = {
   load(guildId: string): Loaded<T>;
   parse(body: unknown, guildId: string, current: T): ParseResult<T>;
   validate?: (guildId: string, value: T) => Promise<Response | null>;

@@ -210,8 +210,8 @@ importers:
         specifier: https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz
         version: https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz
       ytrust:
-        specifier: https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz
-        version: https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz
+        specifier: https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz
+        version: https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz
     devDependencies:
       '@sveltejs/adapter-node':
         specifier: ^6.0.8
@@ -1237,9 +1237,9 @@ packages:
       utf-8-validate:
         optional: true
 
-  ytrust@https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz:
-    resolution: {integrity: sha512-0FAGol15VYsnUdWuerIUB0W7waZPoF73CcAmmUo33mSCC4gAFmF/E7BXwZuFpRSCO0Bwpr/FhH/buIXp08KEOQ==, tarball: https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz}
-    version: 1.6.0
+  ytrust@https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz:
+    resolution: {integrity: sha512-s1lSdoW4JeP0bSorr0VywprMn3NyKVNaM54AepOAAOu4Gv0o0M28FBTprK842c18Q02o5onDNDi5/Cmg9FRIQQ==, tarball: https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz}
+    version: 1.7.2
     engines: {node: '>=26.0.0'}
     cpu: [x64]
     os: [linux]
@@ -1998,7 +1998,7 @@ snapshots:
 
   ws@8.23.4: {}
 
-  ytrust@https://github.com/VolRencs/ytrust/releases/download/v1.6.0/ytrust-1.6.0.tgz: {}
+  ytrust@https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz: {}
 
   zimmerframe@1.1.5: {}
 

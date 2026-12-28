@@ -38,7 +38,7 @@ function remember(entry: Entry, guild: Guild): void {
   }
 }
 
-export function registerAuditCache(client: Client): void {
+function registerAuditCache(client: Client): void {
   on(client, Events.GuildAuditLogEntryCreate, "AUDIT_CACHE", (entry, guild) => remember(entry, guild));
   runtime.timer("logging:audit", 60_000, "AUDIT:CACHE", () => {
     const cutoff = Date.now() - CACHE_TTL;
@@ -48,7 +48,7 @@ export function registerAuditCache(client: Client): void {
 
 type AuditAcceptor = (entry: Entry) => boolean;
 
-export async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1, accept?: AuditAcceptor): Promise<Entry | undefined> {
+async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1, accept?: AuditAcceptor): Promise<Entry | undefined> {
   const cacheKey = key(guild.id, type, targetId);
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.at <= CACHE_TTL && (!accept || accept(cached.entry))) return cached.entry;

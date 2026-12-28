@@ -58,16 +58,6 @@ export function backendOptions(playlistLimit?: number): ResolveOptions {
   return options;
 }
 
-/** Single-track audio resolution must never expand an attached playlist. */
-function audioOptions(): ResolveOptions {
-  const options = baseOptions();
-  options.noPlaylist = true;
-  // ytrust waits out YouTube's cold CDN edge before returning the URL, so
-  // ffmpeg starts against a playable stream instead of reconnecting on 403.
-  options.ensurePlayable = true;
-  return options;
-}
-
 export const probeMusicBackend = memoProbe(async () => {
   try {
     const module = await loadBackend();
@@ -102,5 +92,7 @@ export function resolveMedia(input: string, options: ResolveOptions): Promise<Ba
 }
 
 export function resolveAudioMedia(input: string): Promise<BackendResult<AudioResult>> {
-  return callBackend(module => module.resolveAudio(input, audioOptions()));
+  // ytrust.resolveAudio enforces noPlaylist and waits out YouTube's cold CDN edge
+  // before returning the URL, so ffmpeg starts against a playable stream.
+  return callBackend(module => module.resolveAudio(input, { ...baseOptions(), ensurePlayable: true }));
 }

@@ -37,14 +37,14 @@ function reportRoleHierarchy(guild: Guild) {
   if (blocked) logger.warn(`[ROLES] Роль бота «${highest.name}» на сервере ${guild.id} должна быть вручную перемещена выше ${blocked} ролей для их выдачи.`);
 }
 
-export function onboardGuild(guild: Guild): void {
+function onboardGuild(guild: Guild): void {
   const isNew = stmt.guildInsert.run(guild.id, guild.name).changes > 0;
   if (isNew) stmt.guildLangUpdate.run(localeFromDiscord(guild.preferredLocale), guild.id);
   else stmt.guildRefresh.run(guild.name, guild.id, guild.name);
   reportRoleHierarchy(guild);
 }
 
-export function syncGuildName(guild: Guild): void {
+function syncGuildName(guild: Guild): void {
   stmt.guildRefresh.run(guild.name, guild.id, guild.name);
 }
 

@@ -73,7 +73,7 @@ export function listEventsPage(guildId: string, limit: number, offset: number): 
   return { events: assembleEventViews(rows, participantRows), total };
 }
 
-export function recomputeReminders(event: EventRow): void {
+function recomputeReminders(event: EventRow): void {
   stmt.reminderDeleteUnsent.run(event.id);
   if (event.status === "completed" || event.status === "cancelled") return;
   const now = Date.now();
@@ -84,7 +84,7 @@ export function recomputeReminders(event: EventRow): void {
   }
 }
 
-export function ensureNextOccurrence(event: EventRow, now: number): EventRow | null {
+function ensureNextOccurrence(event: EventRow, now: number): EventRow | null {
   const recurrence = parseEventRecurrence(event.recurrence_json);
   if (recurrence.freq === "none") return null;
   const seriesId = event.series_id ?? event.id;

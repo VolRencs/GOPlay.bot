@@ -95,7 +95,7 @@ const SCOPE_LABELS: Record<FloodScope, Bi> = {
   guild: { ru: "На всём сервере", en: "Server-wide" },
 };
 
-export type FieldSpec =
+type FieldSpec =
   | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "toggle"; key: string; label: Bi; default: boolean; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string; showWhen?: (config: Record<string, unknown>) => boolean }
