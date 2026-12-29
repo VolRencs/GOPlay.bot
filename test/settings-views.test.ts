@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedGuilds, useTempDb } from "./helpers.ts";
+import { fromDto, welcomeDefaults } from "../src/contracts/welcome.ts";
 
 useTempDb("goplay-settings-views-");
 await seedGuilds(["g1"]);
+const { db } = await import("../src/db/database.ts");
 const { stmt, welcomeQueries } = await import("../src/db/statements.ts");
 const { describeChanges } = await import("../src/lib/dashboard-audit.ts");
-const { autoroleState } = await import("../src/lib/settings-views.ts");
 const {
-  autoroleView, levelsState, levelsView, loggingState, loggingView,
+  autoroleState, autoroleView, levelsState, levelsView, loggingState, loggingView,
   musicState, musicView, tempchannelsState, tempchannelsView, welcomeState, welcomeView,
 } = await import("../src/lib/settings-views.ts");
 
@@ -20,7 +21,6 @@ test("welcome state defaults and diff", () => {
 });
 
 test("background upload keeps settings and enables the image", async () => {
-  const { fromDto, welcomeDefaults } = await import("../src/contracts/welcome.ts");
   welcomeQueries.backgroundUpsert.run({
     ...fromDto({ ...welcomeDefaults, imageEnabled: true }),
     guild_id: "g1",
@@ -81,7 +81,6 @@ test("autorole state defaults and diff", () => {
 test("upsert helper increments metrics instead of replacing them", async () => {
   stmt.metric.run({ guild_id: "g1", day: "2026-01-01", joins: 1, leaves: 0, messages: 2, moderation: 0 });
   stmt.metric.run({ guild_id: "g1", day: "2026-01-01", joins: 2, leaves: 1, messages: 3, moderation: 4 });
-  const { db } = await import("../src/db/database.ts");
   const row = db.prepare("SELECT joins,leaves,messages,moderation FROM guild_daily_metrics WHERE guild_id=? AND day=?").get("g1", "2026-01-01") as { joins: number; leaves: number; messages: number; moderation: number };
   assert.deepEqual({ ...row }, { joins: 3, leaves: 1, messages: 5, moderation: 4 });
 });

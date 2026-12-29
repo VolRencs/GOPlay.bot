@@ -12,7 +12,6 @@ import { userRef } from "../lib/format.ts";
 import { hasDiscordError } from "../lib/errors.ts";
 
 const welcomeSettingsCache = createGuildSettingsCache<WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null);
-const welcomeSettingsFor = welcomeSettingsCache.get;
 
 export function invalidateWelcomeSettings(guildId: string): void {
   welcomeSettingsCache.delete(guildId);
@@ -51,7 +50,7 @@ function attachmentRejected(error: unknown): boolean {
 }
 
 export async function sendMemberEvent(member: GuildMember | PartialGuildMember, event: "welcome" | "goodbye") {
-  const setting = welcomeSettingsFor(member.guild.id);
+  const setting = welcomeSettingsCache.get(member.guild.id);
   const welcome = event === "welcome";
   const enabled = welcome ? setting?.enabled : setting?.goodbye_enabled;
   const channelId = welcome ? setting?.channel_id : setting?.goodbye_channel_id;

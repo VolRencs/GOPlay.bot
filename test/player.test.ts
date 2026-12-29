@@ -9,7 +9,7 @@ const {
   isSingleYouTubeVideoUrl, pickFollowTarget,
   isNaturalEnd, isRetryableFailure, nextLoopMode, fmtTime,
   partitionByIndices, moveWithinList, shuffleWithin,
-  ffmpegArgs, shouldDropTrackOnHydration, redactMediaUrl,
+  ffmpegArgs, shouldDropTrackOnHydration, redactMediaUrl, runInResolveSlot,
 } = await import("../src/lib/player/index.ts");
 
 const pickUrl = (meta: Record<string, unknown>): string | null => {
@@ -108,6 +108,8 @@ test("ретраи: временные ошибки повторяем, пост
   assert.equal(isRetryableFailure({ kind: "source-error", detail: "botcheck", code: "BOTCHECK" }), false);
   assert.equal(isRetryableFailure({ kind: "source-error", detail: "challenge", code: "CHALLENGE_FAILED" }), false);
   assert.equal(isRetryableFailure({ kind: "source-error", detail: "too long", code: "TOO_LONG" }), false);
+  assert.equal(isRetryableFailure({ kind: "source-error", detail: "ffmpeg", code: "FFMPEG" }), false);
+  assert.equal(isRetryableFailure({ kind: "source-error", detail: "io", code: "IO" }), false);
 });
 
 test("hydration: временное повторяем, конфигурацию не трогаем", () => {
@@ -120,9 +122,6 @@ test("hydration: временное повторяем, конфигурацию
   assert.equal(shouldDropTrackOnHydration("NATIVE_LOAD"), false);
   assert.equal(shouldDropTrackOnHydration(undefined), false);
 
-  assert.equal(isRetryableFailure({ kind: "source-error", detail: "ffmpeg", code: "FFMPEG" }), false);
-  assert.equal(isRetryableFailure({ kind: "source-error", detail: "io", code: "IO" }), false);
-  assert.equal(isRetryableFailure({ kind: "source-error", detail: "timeout", code: "TIMEOUT" }), true);
 });
 
 test("redactMediaUrl: подписанные googlevideo-ссылки не попадают в логи", () => {
@@ -215,7 +214,6 @@ test("утилиты очереди: время, удаление по инде�
 });
 
 test("runInResolveSlot возвращает таймаут, не дожидаясь зависшего native-вызова", async () => {
-  const { runInResolveSlot } = await import("../src/lib/player/resolver.ts");
   const deferred = [Promise.withResolvers<string>(), Promise.withResolvers<string>(), Promise.withResolvers<string>()];
   const started = Date.now();
   const results = await Promise.all(deferred.map((item, index) => runInResolveSlot(() => item.promise, 20, `timeout-${index}`)));

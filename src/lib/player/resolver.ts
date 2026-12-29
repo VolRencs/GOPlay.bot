@@ -188,10 +188,6 @@ function buildMetaFields(duration: number, fields: OptionalMetaFields): MetaFiel
   };
 }
 
-function cachedMeta(title: string, fields: MetaFields): CachedMeta {
-  return { title, ...fields };
-}
-
 function metaFields(meta: MetaLike): MetaFields {
   const format = pickAudioFormat(meta);
   const mediaUrl = format && typeof format.url === "string" && format.url ? format.url : undefined;
@@ -218,7 +214,7 @@ function trackFromFullMeta(meta: VideoResult, fallbackQuery: string, requestedBy
     requestedBy,
     ...fields,
   };
-  cacheSingleMeta(normalizeTrackKey(track.query), cachedMeta(track.title, fields));
+  cacheSingleMeta(normalizeTrackKey(track.query), { title: track.title, ...fields });
   return track;
 }
 
@@ -467,12 +463,15 @@ async function refreshMedia(track: Track, key: string): Promise<MediaSourceResul
   }
   const duration = typeof audio.duration === "number" && audio.duration > 0 ? audio.duration : 0;
   const thumbnail = typeof audio.thumbnail === "string" && audio.thumbnail ? audio.thumbnail : undefined;
-  const meta = cachedMeta(audio.title, buildMetaFields(duration, {
-    thumbnail,
-    mediaUrl: audio.url,
-    mediaHeaders: headers,
-    mediaUrlExpiresAt: expiresAt,
-  }));
+  const meta = {
+    title: audio.title,
+    ...buildMetaFields(duration, {
+      thumbnail,
+      mediaUrl: audio.url,
+      mediaHeaders: headers,
+      mediaUrlExpiresAt: expiresAt,
+    }),
+  };
   applyCachedMeta(track, meta);
   if (duration > MAX_DURATION_SECONDS) {
     return { ok: false, detail: "track is longer than the limit", code: "TOO_LONG" };

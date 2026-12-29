@@ -7,6 +7,7 @@ import { logger } from "./logger.ts";
 import type { Locale } from "./i18n/core.ts";
 import { guildLang } from "./i18n/bot.ts";
 import { trAppeals } from "./i18n/bot/appeals.ts";
+import type { ParseResult } from "./json.ts";
 
 import type { AppealListQuery, AppealSource, AppealStatus, ReviewAction } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
@@ -18,14 +19,13 @@ type Punishment = AppealPunishmentRow;
 type Appeal = AppealRow;
 type AppealView = AppealSource;
 
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 type ReviewResultValue = { ok: true; value: ReviewResult } | { ok: false; error: string; status: number };
 
 function getPunishment(punishmentId: number): Punishment | undefined {
   return stmt.appealPunishment.get(punishmentId);
 }
 
-function getOwnedPunishment(lang: Locale, guildId: string, userId: string, punishmentId: number): Result<Punishment> {
+function getOwnedPunishment(lang: Locale, guildId: string, userId: string, punishmentId: number): ParseResult<Punishment> {
   const punishment = getPunishment(punishmentId);
   if (!punishment || punishment.guild_id !== guildId) return { ok: false, error: trAppeals(lang, "notFound") };
   if (punishment.user_id !== userId) return { ok: false, error: trAppeals(lang, "notYours") };
@@ -53,7 +53,7 @@ function insertAppeal(guildId: string, userId: string, punishmentId: number, typ
   });
 }
 
-export function createAppeal(input: { guildId: string; userId: string; punishmentId: number; reason: string; type?: AppealPunishmentType | undefined }): Result<Appeal> {
+export function createAppeal(input: { guildId: string; userId: string; punishmentId: number; reason: string; type?: AppealPunishmentType | undefined }): ParseResult<Appeal> {
   const lang = guildLang(input.guildId);
   const owned = getOwnedPunishment(lang, input.guildId, input.userId, input.punishmentId);
   if (!owned.ok) return owned;
@@ -80,7 +80,7 @@ export function createAppeal(input: { guildId: string; userId: string; punishmen
   }
 }
 
-export function declineAppeal(input: { guildId: string; userId: string; punishmentId: number }): Result<Appeal | null> {
+export function declineAppeal(input: { guildId: string; userId: string; punishmentId: number }): ParseResult<Appeal | null> {
   const lang = guildLang(input.guildId);
   const owned = getOwnedPunishment(lang, input.guildId, input.userId, input.punishmentId);
   if (!owned.ok) return owned;

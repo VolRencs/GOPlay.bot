@@ -228,8 +228,8 @@ function seedVoiceSessions(client: Client): void {
 }
 
 export function registerLevels(client: Client): void {
-  on(client, Events.MessageCreate, "LEVELS", message => handleMessage(message));
-  on(client, Events.VoiceStateUpdate, "LEVELS_VOICE", (oldState, newState) => handleVoiceState(oldState, newState));
+  on(client, Events.MessageCreate, "LEVELS", handleMessage);
+  on(client, Events.VoiceStateUpdate, "LEVELS_VOICE", handleVoiceState);
   on(client, Events.GuildCreate, "LEVELS_GUILD_READY", guild => seedGuildVoiceSessions(guild));
   on(client, Events.GuildDelete, "LEVELS_PURGE", guild => purgeLevelsGuild(guild.id));
   onOnce(client, Events.ClientReady, "LEVELS_READY", () => seedVoiceSessions(client));

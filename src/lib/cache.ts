@@ -1,6 +1,6 @@
 type Entry<V> = { value: V; expiresAt: number };
 
-export type Limiter = {
+type Limiter = {
   <T>(fn: () => Promise<T>): Promise<T>;
   acquire(): Promise<() => void>;
 };

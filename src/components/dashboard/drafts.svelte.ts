@@ -47,7 +47,7 @@ export function createSessionDraftRestore(key: string, apply: (saved: Record<str
     }
     if (!raw) return;
     const saved = safeJson<Record<string, unknown>>(raw, {});
-    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+    if (typeof saved !== "object" || Array.isArray(saved)) return;
     untrack(() => apply(saved));
   });
 }

@@ -23,7 +23,7 @@ export const trackLabel = (title: string, limit = 180): string => {
   const flat = title.replace(/\s+/g, " ").trim();
   return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
 };
-const trackDuration = (track: Track): string => track.duration && track.duration > 0 ? ` · ${fmtTime(track.duration)}` : "";
+const trackDuration = (track: Track): string => (track.duration ?? 0) > 0 ? ` · ${fmtTime(track.duration!)}` : "";
 
 export function pageWindow(total: number, size: number, requestedPage: number) {
   const pages = Math.max(1, Math.ceil(total / size));

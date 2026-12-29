@@ -122,16 +122,19 @@ export function saveAutomodSettings(guildId: string, settings: AutomodSettings):
   );
 }
 
+const readRules = (statement: typeof rulesAll, guildId: string): Rule[] =>
+  statement.all(guildId).map(toRule).filter((rule): rule is Rule => rule !== null);
+
 export function getAutomodRules(guildId: string): Rule[] {
-  return rulesAll.all(guildId).map(toRule).filter((rule): rule is Rule => rule !== null);
+  return readRules(rulesAll, guildId);
 }
 
 export function getEnabledBotRules(guildId: string): Rule[] {
-  return rulesBot.all(guildId).map(toRule).filter((rule): rule is Rule => rule !== null);
+  return readRules(rulesBot, guildId);
 }
 
 export function getNativeRules(guildId: string): Rule[] {
-  return rulesNative.all(guildId).map(toRule).filter((rule): rule is Rule => rule !== null);
+  return readRules(rulesNative, guildId);
 }
 
 export function getAutomodRule(guildId: string, engine: Engine, kind: RuleKind): Rule | null {

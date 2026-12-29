@@ -10,6 +10,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export default defineConfig(({ command }) => {
   const dev = command === "serve";
+  const connectSources = ["self", "https://discord.com", "https://cdn.discordapp.com"];
   return {
     plugins: [
       sveltekit({
@@ -22,9 +23,7 @@ export default defineConfig(({ command }) => {
             "style-src": ["self", "unsafe-inline"],
             "img-src": ["self", "data:", "blob:", "https:"],
             "font-src": ["self", "data:"],
-            "connect-src": dev
-              ? ["self", "https://discord.com", "https://cdn.discordapp.com", "ws:", "wss:"]
-              : ["self", "https://discord.com", "https://cdn.discordapp.com"],
+            "connect-src": dev ? [...connectSources, "ws:", "wss:"] : connectSources,
             "object-src": ["none"],
             "frame-ancestors": ["none"],
             "frame-src": ["none"],

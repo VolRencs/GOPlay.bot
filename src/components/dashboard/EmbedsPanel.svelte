@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Send, Trash2 } from "@lucide/svelte";
-  import { channelOptions } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
@@ -16,7 +15,7 @@
   import { MediaField as MediaFieldState, mediaPreview } from "./actions.svelte.ts";
   import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
-  import { colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type EmbedPayload } from "./types.ts";
+  import { channelOptions, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type EmbedPayload } from "./types.ts";
   import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 

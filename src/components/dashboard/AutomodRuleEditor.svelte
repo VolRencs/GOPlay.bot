@@ -48,9 +48,11 @@
       <div class="rule-config">
         {#each def.fields.filter(field => !field.showWhen || field.showWhen(config)) as field (field.key)}
           {const fieldValue = $derived(config[field.key])}
-          {const selectedPresets = $derived(Array.isArray(fieldValue) ? fieldValue as string[] : field.type === "presetList" ? field.default : [])}
-          {const selectedChannels = $derived(Array.isArray(fieldValue) ? fieldValue as string[] : field.type === "channelList" ? field.default : [])}
-          {const list = $derived(Array.isArray(fieldValue) ? fieldValue as string[] : field.type === "textList" ? field.default : [])}
+          {const list = $derived(Array.isArray(fieldValue)
+            ? fieldValue as string[]
+            : field.type === "presetList" || field.type === "channelList" || field.type === "textList"
+              ? field.default
+              : [])}
           {#if field.type === "int"}
             <NumberField label={field.label.ru} min={field.min} max={field.max} value={Number(fieldValue ?? field.default)} onChange={value => setConfig(field.key, value)} />
           {:else if field.type === "toggle"}
@@ -67,8 +69,8 @@
                 {#each PRESETS as preset (preset)}
                   <ToggleRow
                     label={PRESET_LABELS[preset].ru}
-                    checked={selectedPresets.includes(preset)}
-                    onChange={checked => setConfig(field.key, checked ? [...selectedPresets, preset] : selectedPresets.filter(item => item !== preset))}
+                    checked={list.includes(preset)}
+                    onChange={checked => setConfig(field.key, checked ? [...list, preset] : list.filter(item => item !== preset))}
                   />
                 {/each}
               </ToggleList>
@@ -76,7 +78,7 @@
           {:else if field.type === "channelList"}
             <div class="field-wide">
               <span class="field-label">{field.label.ru}</span>
-              <CheckList items={channels} selected={selectedChannels} channel onChange={value => setConfig(field.key, value)} label={field.label.ru} />
+              <CheckList items={channels} selected={list} channel onChange={value => setConfig(field.key, value)} label={field.label.ru} />
             </div>
           {:else}
             <label class="field-wide">

@@ -13,7 +13,6 @@ export function isThemeId(value: string): value is ThemeId {
 
 export function themeColor(id: ThemeId): string {
   const theme = THEMES.find(entry => entry.id === id)
-    ?? THEMES.find(entry => entry.id === DEFAULT_THEME)
-    ?? THEMES[0];
+    ?? THEMES.find(entry => entry.id === DEFAULT_THEME)!;
   return theme.preview[0];
 }

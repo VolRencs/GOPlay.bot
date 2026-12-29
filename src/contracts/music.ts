@@ -75,8 +75,6 @@ export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<M
     || (secondsRaw !== 0 && (secondsRaw < MIN_MUSIC_LEAVE_SECONDS || secondsRaw > MAX_MUSIC_LEAVE_SECONDS))) {
     return { ok: false, error: "Некорректный таймаут." };
   }
-  const leaveAfterSeconds = secondsRaw;
-
   const rawCommandChannel = value.commandChannelId === undefined ? current.commandChannelId : value.commandChannelId;
   if (!isValidCommandChannel(rawCommandChannel ?? null)) return { ok: false, error: "Некорректный ID канала." };
   const commandChannelId = rawCommandChannel ? rawCommandChannel : null;
@@ -87,7 +85,7 @@ export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<M
       commandChannelId,
       voiceChannelIds: ids,
       allowedRoleIds: [...new Set(roles)],
-      leaveAfterSeconds,
+      leaveAfterSeconds: secondsRaw,
       playlistsEnabled,
       playlistRoleIds: [...new Set(playlistRoles)],
     },

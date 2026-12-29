@@ -129,7 +129,7 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
             continue;
           } else if (rule.kind === "mentions") {
             // Discord's built-in Mention Spam rule is not editable through the API.
-            // Create our own rule first; if Discord rejects the second slot, adopt an editable one.
+            // Create our own rule; if Discord rejects the extra slot, record a sync error.
             try {
               const created = await guild.autoModerationRules.create(toOptions(payload));
               markNativeSynced(guild.id, rule.kind, created.id, rule.updatedAt);
@@ -264,14 +264,12 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
 
 export function registerAutomodNative(client: Client): void {
   on(client, Events.AutoModerationActionExecution, "AUTOMOD:NATIVE_EVENT", event => handleNativeEvent(client, event));
-  on(client, Events.AutoModerationRuleDelete, "AUTOMOD:RULE_DELETE", rule => {
+  const markRulePending = (rule: { id: string; name: string; guild: { id: string } }) => {
     const kind = nativeKindFromName(rule.name) ?? getNativeRuleByExternalId(rule.guild.id, rule.id)?.kind ?? null;
     if (kind) markNativePending(rule.guild.id, kind);
-  });
-  on(client, Events.AutoModerationRuleUpdate, "AUTOMOD:RULE_UPDATE", (_oldRule, rule) => {
-    const kind = nativeKindFromName(rule.name) ?? getNativeRuleByExternalId(rule.guild.id, rule.id)?.kind ?? null;
-    if (kind) markNativePending(rule.guild.id, kind);
-  });
+  };
+  on(client, Events.AutoModerationRuleDelete, "AUTOMOD:RULE_DELETE", markRulePending);
+  on(client, Events.AutoModerationRuleUpdate, "AUTOMOD:RULE_UPDATE", (_oldRule, rule) => markRulePending(rule));
   on(client, Events.ClientReady, "AUTOMOD:SYNC_READY", () => syncAll(client));
   runtime.timer("automod:sync", 5_000, "AUTOMOD:SYNC", () => syncPending(client));
   runtime.timer("automod:retry", 60_000, "AUTOMOD:RETRY", () => retryFailed(client));

@@ -237,7 +237,6 @@
 
 .audit-list, .cleanup-list, .appeal-list {
   display: grid;
-  gap: 0;
   padding: 0;
 }
 

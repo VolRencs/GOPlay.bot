@@ -6,9 +6,8 @@
   import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
-  import { channelOptions } from "./types.ts";
   import WelcomePreview from "./WelcomePreview.svelte";
-  import type { Channel } from "./types.ts";
+  import { channelOptions, type Channel } from "./types.ts";
 
   type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 

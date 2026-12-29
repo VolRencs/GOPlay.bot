@@ -13,7 +13,7 @@ import { channelRef } from "#lib/format.ts";
 import { embedUploadPrefix, embedUploadsDir, rejectOversized } from "#lib/uploads.ts";
 import { logger } from "#lib/logger.ts";
 import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
-import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, deleteUnusedEmbedImages, discordMessageBody, embedImageNamesForGuild, persistUploadedAssets, reattachStoredAssets, removeUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, deleteUnusedEmbedImages, discordMessageBody, embedImageNames, persistUploadedAssets, reattachStoredAssets, removeUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { bumpSettingsVersion } from "#lib/settings-cache.ts";
@@ -159,7 +159,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
     const before=data.id?embedsQueries.byId.get(data.id,guildId):undefined;
     if (data.id && !before) return jsonError("Шаблон не найден.", 404);
-    const previousFilenames = before ? embedImageNamesForGuild(before.payload_json, guildId) : [];
+    const previousFilenames = before ? embedImageNames(before.payload_json, guildId) : [];
     const saved=JSON.stringify(payload);
     let result;
     try {
@@ -197,7 +197,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const discordPayload=toDiscordEmbed(payload);
   const bodyData=mode==="text"?{content:payload.description??"",allowed_mentions:{parse:[]}}:{embeds:[discordPayload],allowed_mentions:{parse:[]}};
   const { body, headers } = discordMessageBody(bodyData, assets);
-  const previousFilenames = current ? embedImageNamesForGuild(current.payload_json, guildId) : [];
+  const previousFilenames = current ? embedImageNames(current.payload_json, guildId) : [];
   try {
     await persistAssets();
   } catch (error) {
@@ -278,7 +278,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   for (const target of targets.values()) {
     if (!(await deleteDiscordMessage(target.channel_id, target.message_id))) failed++;
   }
-  const previousFilenames = embedImageNamesForGuild(item.payload_json, guildId);
+  const previousFilenames = embedImageNames(item.payload_json, guildId);
   withTransaction(() => {
     for (const target of targets.values()) stmt.panelDelete.run(guildId,target.channel_id,target.message_id);
     embedsQueries.delete.run(id,guildId);

@@ -21,8 +21,8 @@ function discordErrorCodes(error: unknown): number[] {
 }
 
 export function discordErrorText(error: unknown, options: { includeNumbers?: boolean } = {}): string {
-  if (!error || typeof error !== "object") return String(error);
-  const e = error as DiscordErrorLike;
+  const e = errorObject(error);
+  if (!e) return String(error);
   return [e.code, e.message, e.rawError?.code, e.rawError?.message]
     .filter((part): part is string | number => typeof part === "string" || (options.includeNumbers === true && typeof part === "number"))
     .map(String)

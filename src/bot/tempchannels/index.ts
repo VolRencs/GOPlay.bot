@@ -37,7 +37,7 @@ export function renderName(template: string, member: { user: { username: string 
 }
 
 export function registerTempChannels(client: Client) {
-  on(client, Events.VoiceStateUpdate, "TEMP_VOICE", (oldState, newState) => handleVoiceState(oldState, newState));
+  on(client, Events.VoiceStateUpdate, "TEMP_VOICE", handleVoiceState);
   onInteraction("TEMP_INTERACTION", handleInteraction);
   on(client, Events.GuildMemberRemove, "TEMP_OWNER_LEAVE", member => handleOwnerLeave(member.guild, member.id));
   on(client, Events.MessageDelete, "TEMP_PANEL", async message => {
@@ -113,7 +113,7 @@ async function handleTriggerJoin(guild: Guild, member: GuildMember, triggerChann
   await createTempChannel(guild, member, getConfig(guild.id, triggerChannelId), triggerChannelId);
 }
 
-// 10003 means the channel is really gone; other failures are transient and keep the DB row.
+// 404/10003 means the channel is really gone; other failures are transient and keep the DB row.
 async function fetchTempChannel(guild: Guild, channelId: string): Promise<VoiceChannel | null | undefined> {
   return guild.channels.fetch(channelId).then(
     (value) => value as VoiceChannel | null,
@@ -327,7 +327,6 @@ async function handlePanelButton(i: ButtonInteraction, action: string) {
     await respond(i, t("deleting"));
     await deleteTempChannel(guild, channel, "[TEMP] Удаление канала не удалось");
   }
-  return;
 }
 
 async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
@@ -351,7 +350,6 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
     if (settings.can_manage_access === 0) return respond(i, t("manageDisabled"));
     if (!/^\d{1,2}$/.test(value)) return respond(i, t("limitRange"));
     const limit = Number(value);
-    if (!Number.isInteger(limit) || limit < 0 || limit > 99) return respond(i, t("limitRange"));
     try { await channel.setUserLimit(limit); }
     catch (error) { return failTempAction(i, error, "[TEMP] Лимит не применён", guild.id, channel.id, t); }
     return respond(i, limit ? t("limitSet",{n:String(limit)}) : t("limitOff"));
@@ -362,7 +360,7 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
   if (!target) return respond(i, t("userNotFound"));
   if (target.user.bot) return respond(i, t("badUser"));
   if (action === "allow" || action === "deny") {
-    if (settings.can_manage_access === 0) return respond(i, action === "allow" ? t("accessDisabled") : t("accessDisabled"));
+    if (settings.can_manage_access === 0) return respond(i, t("accessDisabled"));
     try { await channel.permissionOverwrites.edit(target, { Connect: action === "allow", Speak: action === "allow" }); }
     catch (error) { return failTempAction(i, error, "[TEMP] Доступ не изменён", guild.id, channel.id, t); }
     return respond(i, action === "allow" ? t("userAllowed",{id:targetId}) : t("userDenied",{id:targetId}));
@@ -379,7 +377,6 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
     }
     return respond(i, t("transferred",{id:targetId}));
   }
-  return;
 }
 
 function textModal(customId: string, title: string, label: string, value = "") {

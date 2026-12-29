@@ -6,10 +6,9 @@ import { readJson } from "#lib/http.ts";
 import { withTransaction } from "#db/database.ts";
 import { embedsQueries, rolesQueries, stmt } from "#db/statements.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/labels.ts";
+import { AUDIT_SECTION, roleModeLabels, roleStyleLabels } from "#lib/labels.ts";
 import { logger } from "#lib/logger.ts";
 import { BUTTON_STYLE_IDS, buttonStyleId, DEFAULT_NOTIFY_TEMPLATE, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT, type ButtonStyleName } from "#lib/constants.ts";
-import { roleModeLabels, roleStyleLabels } from "#lib/labels.ts";
 import { roleRef } from "#lib/format.ts";
 import { ROLE_MODES, ROLE_STYLES, toDto as toRolePanelDto, type RolePanelInput, type RolePanelRowDto } from "#contracts/roles.ts";
 import { stripVariationSelectors, toDiscordEmoji, toDiscordReaction } from "goemoji/discord";
@@ -97,13 +96,13 @@ const postPanel = guildRoute(async (request, { guildId, user }) => {
   if (!ROLE_STYLES.includes(style)) return jsonError("Некорректный тип панели.");
   if (style === "reaction") {
     if (options.length > REACTION_OPTION_LIMIT) return jsonError(`Для реакций доступно не более ${REACTION_OPTION_LIMIT} ролей.`);
-    const reactionEmojis = options.map(o => toDiscordReaction(o.emoji || "✅"));
+    const reactionEmojis = options.map(reactionEmoji);
     if (new Set(reactionEmojis).size !== reactionEmojis.length) return jsonError("Эмодзи реакций должны быть уникальными.");
   }
   if (value.roleLimit !== undefined && value.roleLimit !== null && (typeof value.roleLimit !== "number" || !Number.isInteger(value.roleLimit))) return jsonError("Некорректный лимит ролей.");
   if (value.notifyEnabled !== undefined && typeof value.notifyEnabled !== "boolean") return jsonError("Некорректная настройка уведомлений.");
   if (value.notifyTemplate !== undefined && value.notifyTemplate !== null && typeof value.notifyTemplate !== "string") return jsonError("Некорректный шаблон уведомления.");
-  const roleLimit = Math.max(0, Math.min(SELECT_OPTION_LIMIT, typeof value.roleLimit === "number" ? value.roleLimit : 0));
+  const roleLimit = Math.max(0, Math.min(SELECT_OPTION_LIMIT, value.roleLimit ?? 0));
   const notifyEnabled = value.notifyEnabled === true;
   const roleMode = value.roleMode === undefined ? "toggle" : value.roleMode;
   if (!ROLE_MODES.includes(roleMode)) return jsonError("Некорректный режим выдачи ролей.");

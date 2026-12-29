@@ -5,6 +5,7 @@ import { cleanupUnusedUploads, deleteUploadFiles, embedUploadPrefix, embedUpload
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
 import { safeJson } from "./json.ts";
 import { parseEventEmbed } from "./events/embed.ts";
+import type { EventEmbed } from "./events/types.ts";
 import { embedsQueries, stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 
@@ -125,7 +126,7 @@ export async function persistUploadedAssets<T extends string>(dir: string, prefi
   }
 }
 
-export function uploadedFilenames<T extends string>(assets: readonly StoredAsset<T>[], originals: readonly OriginalAsset<T>[]): string[] {
+function uploadedFilenames<T extends string>(assets: readonly StoredAsset<T>[], originals: readonly OriginalAsset<T>[]): string[] {
   const kept = new Set(originals.map(entry => entry.target));
   return assets.filter(asset => !kept.has(asset.target)).map(asset => asset.filename);
 }
@@ -139,17 +140,34 @@ export function eventImageNames(embedJson: string, guildId: string): string[] {
   return extractFilenames(eventUploadPrefix(guildId), [embed.thumbnail?.url, embed.image?.url]);
 }
 
+async function deleteUnreferencedUploads(dir: string, filenames: readonly string[], referenced: Iterable<string>): Promise<void> {
+  if (!filenames.length) return;
+  const keep = new Set(referenced);
+  await deleteUploadFiles(dir, filenames.filter(filename => !keep.has(filename)));
+}
+
 export async function deleteUnusedEventImages(guildId: string, filenames: readonly string[]): Promise<void> {
   if (!filenames.length) return;
-  const referenced = new Set(stmt.eventEmbeds.all(guildId).flatMap(row => eventImageNames(row.embed_json, guildId)));
-  await deleteUploadFiles(eventUploadsDir(guildId), filenames.filter(filename => !referenced.has(filename)));
+  await deleteUnreferencedUploads(eventUploadsDir(guildId), filenames, stmt.eventEmbeds.all(guildId).flatMap(row => eventImageNames(row.embed_json, guildId)));
+}
+
+export async function reattachEventImages(guildId: string, embed: EventEmbed): Promise<UploadAssetSet<"thumbnail" | "image">> {
+  return reattachStoredAssets<"thumbnail" | "image">({
+    targets: ["thumbnail", "image"],
+    urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
+    skipTargets: [],
+    prefix: eventUploadPrefix(guildId),
+    dir: eventUploadsDir(guildId),
+    setAsset: (target, url) => setEmbedAsset(embed, target, url),
+    optional: true,
+  });
 }
 
 export async function cleanupUnusedEventImages(guildId: string): Promise<void> {
   await cleanupUnusedUploads(eventUploadsDir(guildId), stmt.eventEmbeds.all(guildId), row => eventImageNames(row.embed_json, guildId), 60 * 60_000);
 }
 
-function embedImageNames(payloadJson: string, guildId: string): string[] {
+export function embedImageNames(payloadJson: string, guildId: string): string[] {
   const payload = safeJson<{ author?: { iconUrl?: string }; thumbnail?: { url?: string }; image?: { url?: string } }>(payloadJson, {});
   return extractFilenames(embedUploadPrefix(guildId), [payload.author?.iconUrl, payload.thumbnail?.url, payload.image?.url]);
 }
@@ -158,14 +176,9 @@ export async function cleanupUnusedEmbedImages(guildId: string): Promise<void> {
   await cleanupUnusedUploads(embedUploadsDir(guildId), embedsQueries.payloads.all(guildId), row => embedImageNames(row.payload_json, guildId), 60 * 60_000);
 }
 
-export function embedImageNamesForGuild(payloadJson: string, guildId: string): string[] {
-  return embedImageNames(payloadJson, guildId);
-}
-
 export async function deleteUnusedEmbedImages(guildId: string, filenames: readonly string[]): Promise<void> {
   if (!filenames.length) return;
-  const referenced = new Set(embedsQueries.payloads.all(guildId).flatMap(row => embedImageNames(row.payload_json, guildId)));
-  await deleteUploadFiles(embedUploadsDir(guildId), filenames.filter(filename => !referenced.has(filename)));
+  await deleteUnreferencedUploads(embedUploadsDir(guildId), filenames, embedsQueries.payloads.all(guildId).flatMap(row => embedImageNames(row.payload_json, guildId)));
 }
 
 export async function sweepUnusedUploads(): Promise<void> {

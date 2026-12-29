@@ -11,7 +11,7 @@ const DEFAULT_TIMEOUT_SEC = 15;
 
 let backendPromise: Promise<YtrustModule> | null = null;
 let reportedVersion = false;
-let lastProbeError = "";
+let probeWarned = false;
 
 /** Load the native addon lazily so a music failure cannot take down the bot. */
 function loadBackend(): Promise<YtrustModule> {
@@ -66,12 +66,11 @@ export const probeMusicBackend = memoProbe(async () => {
       reportedVersion = true;
       logger.info("[MUSIC] ytrust", version);
     }
-    lastProbeError = "";
+    probeWarned = false;
     return true;
   } catch {
-    const message = "не удалось загрузить нативный модуль";
-    if (message !== lastProbeError) {
-      lastProbeError = message;
+    if (!probeWarned) {
+      probeWarned = true;
       logger.warn("[MUSIC] ytrust недоступен");
     }
     return false;

@@ -26,7 +26,3 @@ export function onOnce<K extends keyof ClientEvents>(
 export function onInteraction(tag: string, handler: (interaction: Interaction) => unknown): void {
   runtime.onInteraction(tag, handler);
 }
-
-export function registerInteractionDispatcher(client: Client): void {
-  runtime.attach(client);
-}

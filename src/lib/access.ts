@@ -1,4 +1,5 @@
-import { allowedAdminIds, isAllowedAccount, resolveSession } from "./guild-access.ts";
+import { allowedAdminIds, isAllowedAccount } from "./guild-access.ts";
+import type { resolveSession } from "./guild-access.ts";
 import { logger } from "./logger.ts";
 import { discordFetch } from "./discord-api.ts";
 import { ttlCacheAsync } from "./cache.ts";
@@ -28,8 +29,8 @@ export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSess
   return { authenticated: true, discordId: discordAccount?.accountId ?? "", image: freshImage, allowed, isAdmin };
 }
 
-export async function accountAccess(requestHeaders: Headers, resolved?: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
-  try { return await accessFrom(resolved === undefined ? await resolveSession(requestHeaders) : resolved); }
+export async function accountAccess(resolved: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
+  try { return await accessFrom(resolved); }
   catch (error) {
     logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
     return { authenticated: false, allowed: false, isAdmin: false };

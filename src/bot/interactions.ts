@@ -7,10 +7,11 @@ import { guildLang } from "../lib/i18n/bot.ts";
 import { failInteraction } from "../lib/errors.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
 import { count } from "../lib/perf.ts";
-import { onInteraction, registerInteractionDispatcher } from "./events.ts";
+import { onInteraction } from "./events.ts";
+import { runtime } from "./runtime/registry.ts";
 
 export function registerInteractions(client: Client): void {
-  registerInteractionDispatcher(client);
+  runtime.attach(client);
   onInteraction("INTERACTION", routeInteraction);
 }
 

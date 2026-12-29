@@ -6,8 +6,7 @@ import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
-import { eventUploadPrefix, eventUploadsDir } from "../../lib/uploads.ts";
-import { reattachStoredAssets, setEmbedAsset } from "../../lib/assets.ts";
+import { reattachEventImages } from "../../lib/assets.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { on, onInteraction, onOnce } from "../events.ts";
 import { eventsTr, guildLang, guildTr } from "../../lib/i18n/bot.ts";
@@ -18,16 +17,7 @@ const withEventRoleLock = createKeyedLock();
 const publishRetryAt = new Map<string, number>();
 
 async function attachLocalImages(guildId: string, embed: EventEmbedPayload) {
-  const setAsset = (target: "thumbnail" | "image", url: string) => setEmbedAsset(embed, target, url);
-  const { assets } = await reattachStoredAssets<"thumbnail" | "image">({
-    targets: ["thumbnail", "image"],
-    urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
-    skipTargets: [],
-    prefix: eventUploadPrefix(guildId),
-    dir: eventUploadsDir(guildId),
-    setAsset,
-    optional: true,
-  });
+  const { assets } = await reattachEventImages(guildId, embed);
   return assets.map(asset => ({ attachment: asset.bytes, name: asset.filename }));
 }
 
@@ -131,7 +121,6 @@ async function handleInteraction(i: Interaction): Promise<void> {
   } catch (error) {
     failInteraction("[EVENTS] Не удалось обработать кнопку события", i, error, tr("genericError"), i.guildId ?? "dm");
   }
-  return;
 }
 
 const queues = new Map<string, Promise<void>>();

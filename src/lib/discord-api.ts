@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "./logger.ts";
 import { ttlCacheAsync } from "./cache.ts";
 
-type DiscordRole = { id: string; name?: string; managed: boolean; position: number };
+type DiscordRole = { id: string; managed: boolean; position: number };
 
 export function assignableRoles<T extends DiscordRole>(roles: readonly T[], botRoleIds: ReadonlySet<string>): T[] {
   const highest = roles.reduce((position, role) => botRoleIds.has(role.id) ? Math.max(position, role.position) : position, 0);
@@ -62,7 +62,7 @@ export async function sendDiscordDM(userId: string, content: string): Promise<bo
     const headers = { "content-type": "application/json" };
     const channelId = await dmChannels.get(userId);
     const message = await discordFetch(`/channels/${channelId}/messages`, { method: "POST", headers, body: JSON.stringify({ content: content.slice(0, 2000) }) });
-    if (!message.ok && message.status === 404) dmChannels.delete(userId);
+    if (message.status === 404) dmChannels.delete(userId);
     return message.ok;
   } catch { return false; }
 }

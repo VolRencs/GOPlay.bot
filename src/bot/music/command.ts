@@ -134,7 +134,7 @@ export async function handleMusicCommand(i: Interaction): Promise<boolean> {
     }
     let added = 0;
     let firstTitle = "";
-    for (const track of tracks.slice(0, Math.max(0, room))) {
+    for (const track of tracks.slice(0, room)) {
       if (enqueueTrack(i.guildId!, track)) { added++; if (!firstTitle) firstTitle = track.title; }
     }
     if (added === 0) { await i.editReply(t("queueFull", { max: String(MAX_QUEUE) })); leaveIfIdle(i.guildId); return true; }

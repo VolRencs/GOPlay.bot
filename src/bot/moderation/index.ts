@@ -107,14 +107,10 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     try {
       const target = await fetchModerationTarget(i.guild, user.id);
       if (command === "ban") {
-        if (target) {
-          if (!canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
-          if (logType) markBotAction(i.guildId!, logType, user.id);
-          await target.ban({ reason });
-        } else {
-          if (logType) markBotAction(i.guildId!, logType, user.id);
-          await i.guild.bans.create(user.id, { reason });
-        }
+        if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
+        if (logType) markBotAction(i.guildId!, logType, user.id);
+        if (target) await target.ban({ reason });
+        else await i.guild.bans.create(user.id, { reason });
       } else {
         if (!target || !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
         if (logType) markBotAction(i.guildId!, logType, user.id);

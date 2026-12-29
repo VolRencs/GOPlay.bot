@@ -45,8 +45,8 @@
     },
   }, () => [guildId]);
 
-  const ruleDirty = (kind: string, d = draft) => d.saved !== null && (d.saved.rules[kind] === undefined || stableJson(d.saved.rules[kind], true) !== stableJson(d.value.rules[kind], true));
-  const settingsDirty = (d = draft) => d.saved !== null && stableJson(d.saved.settings, true) !== stableJson(d.value.settings, true);
+  const ruleDirty = (kind: string, d: typeof draft) => d.saved !== null && (d.saved.rules[kind] === undefined || stableJson(d.saved.rules[kind], true) !== stableJson(d.value.rules[kind], true));
+  const settingsDirty = (d: typeof draft) => d.saved !== null && stableJson(d.saved.settings, true) !== stableJson(d.value.settings, true);
   const dirty = $derived(draft.dirty);
   const needsSync = $derived(Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "pending"));
   const hasSyncError = $derived(Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error"));

@@ -76,7 +76,7 @@ async function discordAccessToken(requestHeaders: Headers, accountId?: string): 
   }, () => { if (tokenCache.get(id) === entry) tokenCache.delete(id); });
   return promise;
 }
-export async function discordGuilds(requestHeaders: Headers, accountId?: string) {
+async function discordGuilds(requestHeaders: Headers, accountId?: string) {
   const token = await discordAccessToken(requestHeaders, accountId);
   if (!token.accessToken) throw new DiscordAuthError("Discord access token missing");
   const key = cacheKey(token.accessToken), now = Date.now();
@@ -101,7 +101,7 @@ export async function discordGuilds(requestHeaders: Headers, accountId?: string)
   entry.pending = load(); guildCache.set(key, entry);
   return entry.pending;
 }
-export function canManageGuild(guild: DiscordGuild) {
+function canManageGuild(guild: DiscordGuild) {
   if (guild.owner) return true;
   try { return (BigInt(guild.permissions) & (manage | admin)) !== 0n; }
   catch { return false; }
@@ -195,9 +195,13 @@ function noStore(response: Response): Response {
   return response;
 }
 
+function accessErrorResponse(access: { error: string; status: number; retryAfter?: number }): Response {
+  return jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
+}
+
 export async function authorizeUpload(guildId: string, requestHeaders: Headers): Promise<Response | null> {
   const access = await authorize(guildId, requestHeaders);
-  return access.ok ? null : jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
+  return access.ok ? null : accessErrorResponse(access);
 }
 
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
@@ -210,7 +214,7 @@ export function guildRoute<P extends { guildId: string } = { guildId: string }>(
       const gate = mutationGate(request);
       if (gate) return noStore(gate);
       const access = await authorize(guildId, request.headers);
-      if (!access.ok) return noStore(jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {}));
+      if (!access.ok) return noStore(accessErrorResponse(access));
       return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
     } catch (error) {
       logger.error("[API] Необработанная ошибка guild-маршрута", error);
@@ -249,9 +253,9 @@ export async function resolveSession(requestHeaders: Headers) {
 async function requireUser(requestHeaders: Headers) {
   const resolved = await resolveSession(requestHeaders);
   if (!resolved) return { ok: false as const, error: "Требуется авторизация.", status: 401 };
-  const { user, discordAccount, requestHeaders: sessionHeaders } = resolved;
-  if (!isAllowedAccount(discordAccount)) return { ok: false as const, error: "У этого аккаунта нет доступа к панели.", status: 403 };
-  return { ok: true as const, user, discordAccount, requestHeaders: sessionHeaders };
+  const { user, discordAccount } = resolved;
+  if (!discordAccount || !isAllowedAccount(discordAccount)) return { ok: false as const, error: "У этого аккаунта нет доступа к панели.", status: 403 };
+  return { ok: true as const, user, discordAccount };
 }
 
 async function requireAdmin(requestHeaders: Headers): Promise<Response | null> {
@@ -284,7 +288,7 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   const request: Promise<AuthorizeResult> = (async () => {
     let remote: DiscordGuild[];
     try {
-      remote = await discordGuilds(gate.requestHeaders, gate.discordAccount?.id);
+      remote = await discordGuilds(requestHeaders, gate.discordAccount.id);
     } catch (error) {
       logger.warn("[WARN] Discord guild access failed", error);
       return accessError(error);
@@ -299,7 +303,7 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
       logger.warn("[ACCESS] Не удалось проверить присутствие бота на сервере", guildId, error);
       return { ok: false as const, error: "Не удалось проверить доступ к серверу. Повторите позже.", status: 503 };
     }
-    return { ok: true as const, user: gate.user, discordAccount: gate.discordAccount! };
+    return { ok: true as const, user: gate.user, discordAccount: gate.discordAccount };
   })().finally(() => {
     if (authorizePending.get(key) === request) authorizePending.delete(key);
   });

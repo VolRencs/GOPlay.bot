@@ -16,12 +16,13 @@
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
-  let filters = $state.raw({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
+  const initialFilters = { status: "all", userId: "", moderatorId: "", from: "", to: "" };
+  let filters = $state.raw({ ...initialFilters });
   let expanded = $state<number | null>(null);
   let comment = $state("");
   let moreError = $state("");
   let moreController: AbortController | null = null;
-  let debouncedFilters = $state.raw({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
+  let debouncedFilters = $state.raw({ ...initialFilters });
 
   $effect(() => {
     const current = { status: filters.status, userId: filters.userId, moderatorId: filters.moderatorId, from: filters.from, to: filters.to };
@@ -33,7 +34,7 @@
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
   const moreAction = createAsyncAction();
 
-  const query = (nextOffset: number, f = debouncedFilters) => {
+  const query = (nextOffset: number, f: typeof debouncedFilters) => {
     const params = new URLSearchParams({ status: f.status, limit: "100", offset: String(nextOffset) });
     if (f.userId.trim()) params.set("userId", f.userId.trim());
     if (f.moderatorId.trim()) params.set("moderatorId", f.moderatorId.trim());

@@ -4,7 +4,7 @@
   import { GITHUB_REPO } from "../lib/constants.ts";
   import type { AccountAccess } from "../lib/access.ts";
 
-  let { access, landing = false }: { access: AccountAccess; landing?: boolean } = $props();
+  let { access }: { access: AccountAccess } = $props();
 </script>
 
 {#snippet githubMark()}
@@ -15,18 +15,14 @@
 
 <header class="site-header">
   <Brand />
-  {#if landing}
-    <nav class="site-nav" aria-label="Навигация по сайту">
-      <a href="/dashboard">Панель</a>
-      <a href={GITHUB_REPO} target="_blank" rel="noreferrer">GitHub</a>
-    </nav>
-  {/if}
+  <nav class="site-nav" aria-label="Навигация по сайту">
+    <a href="/dashboard">Панель</a>
+    <a href={GITHUB_REPO} target="_blank" rel="noreferrer">GitHub</a>
+  </nav>
   <div class="nav-user-area">
-    {#if landing}
-      <a class="btn secondary small icon-only site-github" href={GITHUB_REPO} target="_blank" rel="noreferrer" aria-label="GitHub">
-        {@render githubMark()}
-      </a>
-    {/if}
+    <a class="btn secondary small icon-only site-github" href={GITHUB_REPO} target="_blank" rel="noreferrer" aria-label="GitHub">
+      {@render githubMark()}
+    </a>
     <AccountLink {access} />
   </div>
 </header>

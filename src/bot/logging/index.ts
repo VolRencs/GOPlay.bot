@@ -8,9 +8,8 @@ import { ttlCacheAsync } from "../../lib/cache.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { guildLang } from "../../lib/i18n/bot.ts";
-import { renderLogEvent } from "../../lib/logging/render.ts";
+import { isEmbedLimitError, renderLogEvent, takeLogBatch } from "../../lib/logging/render.ts";
 import { type LogEvent, type LogType } from "../../lib/logging/registry.ts";
-import { isEmbedLimitError, takeLogBatch } from "../../lib/logging/render.ts";
 import { runtime } from "../runtime/registry.ts";
 
 let client: Client | null = null;
@@ -222,17 +221,18 @@ function pruneLogState(): void {
   for (const [key, at] of botActions) if (now - at > BOT_ACTION_TTL) botActions.delete(key);
   for (const [key, at] of recentLogs) if (now - at > DEDUPE_TTL) recentLogs.delete(key);
 }
-export function markBotAction(guildId: string, type: string, targetId: string) { botActions.set(`${guildId}:${type}:${targetId}`, Date.now()); }
-export function clearBotAction(guildId: string, type: string, targetId: string) { botActions.delete(`${guildId}:${type}:${targetId}`); }
+const botActionKey = (guildId: string, type: string, targetId: string) => `${guildId}:${type}:${targetId}`;
+export function markBotAction(guildId: string, type: string, targetId: string) { botActions.set(botActionKey(guildId, type, targetId), Date.now()); }
+export function clearBotAction(guildId: string, type: string, targetId: string) { botActions.delete(botActionKey(guildId, type, targetId)); }
 export function isBotAction(guildId: string, type: string, targetId: string): boolean {
-  const key = `${guildId}:${type}:${targetId}`;
+  const key = botActionKey(guildId, type, targetId);
   const at = botActions.get(key);
   if (at === undefined) return false;
   botActions.delete(key);
   return Date.now() - at <= BOT_ACTION_TTL;
 }
 export function hasBotAction(guildId: string, type: string, targetId: string): boolean {
-  const at = botActions.get(`${guildId}:${type}:${targetId}`);
+  const at = botActions.get(botActionKey(guildId, type, targetId));
   return at !== undefined && Date.now() - at <= BOT_ACTION_TTL;
 }
 

@@ -78,7 +78,7 @@ function readColors<const K extends string>(tokens: Record<K, string>): Record<K
     ctx.fillStyle = computed;
     ctx.fillRect(0, 0, 1, 1);
     const data = ctx.getImageData(0, 0, 1, 1).data;
-    colors[key] = [data[0] ?? 255, data[1] ?? 255, data[2] ?? 255];
+    colors[key] = [data[0]!, data[1]!, data[2]!];
   }
   probe.remove();
   return colors;
@@ -324,22 +324,6 @@ function createSnowParticle(
   };
 }
 
-function createSnowParticles(
-  width: number,
-  height: number,
-  dot: HTMLCanvasElement,
-  flake: HTMLCanvasElement,
-): SnowParticle[] {
-  const counts = snowCounts(width, height);
-  const particles: SnowParticle[] = [];
-  for (const depth of ["far", "mid", "near"] as const) {
-    for (let index = 0; index < counts[depth]; index++) {
-      particles.push(createSnowParticle(depth, width, height, dot, flake));
-    }
-  }
-  return particles;
-}
-
 function rebalanceSnowParticles(
   particles: SnowParticle[],
   width: number,
@@ -359,7 +343,7 @@ function rebalanceSnowParticles(
       difference--;
     }
     for (let index = particles.length - 1; index >= 0 && difference < 0; index--) {
-      if (particles[index]?.depth === depth) {
+      if (particles[index]!.depth === depth) {
         particles.splice(index, 1);
         difference++;
       }
@@ -465,7 +449,8 @@ function mountSnow(canvas: HTMLCanvasElement): Cleanup {
     metrics = next;
     ctx = nextCtx;
     if (particles.length === 0 || !previous) {
-      particles = createSnowParticles(next.width, next.height, dotSprite, flakeSprite);
+      particles = [];
+      rebalanceSnowParticles(particles, next.width, next.height, dotSprite, flakeSprite);
     } else {
       const scaleX = next.width / previous.width;
       const scaleY = next.height / previous.height;
@@ -659,8 +644,8 @@ function createWebCorner(size: number, glow: Rgb, violet: Rgb, accent: Rgb): HTM
   for (const fraction of rings) {
     const radius = rayLength * fraction;
     for (let index = 0; index < angles.length - 1; index++) {
-      const a1 = angles[index] ?? 0;
-      const a2 = angles[index + 1] ?? Math.PI / 2;
+      const a1 = angles[index]!;
+      const a2 = angles[index + 1]!;
       const p1: Point = { x: Math.cos(a1) * radius, y: Math.sin(a1) * radius };
       const p2: Point = { x: Math.cos(a2) * radius, y: Math.sin(a2) * radius };
       const sag = 0.92 - fraction * 0.08 + (rng() - 0.5) * 0.02;
@@ -679,8 +664,8 @@ function createWebCorner(size: number, glow: Rgb, violet: Rgb, accent: Rgb): HTM
 
   ctx.fillStyle = rgba(glow, 0.72);
   for (let index = 0; index < 12; index++) {
-    const angle = angles[Math.floor(rng() * angles.length)] ?? 0;
-    const fraction = rings[Math.floor(rng() * rings.length)] ?? 0.5;
+    const angle = angles[Math.floor(rng() * angles.length)]!;
+    const fraction = rings[Math.floor(rng() * rings.length)]!;
     const radius = rayLength * fraction;
     ctx.globalAlpha = 0.5 + rng() * 0.3;
     ctx.beginPath();
@@ -763,20 +748,6 @@ function createEmberParticle(
     alpha: near ? 0.5 + Math.random() * 0.35 : 0.3 + Math.random() * 0.25,
     twinkle: 1.5 + Math.random() * 2.5,
   };
-}
-
-function createEmberParticles(
-  width: number,
-  height: number,
-  warm: HTMLCanvasElement,
-  purple: HTMLCanvasElement,
-): EmberParticle[] {
-  const particles: EmberParticle[] = [];
-  const total = emberCount(width, height);
-  for (let index = 0; index < total; index++) {
-    particles.push(createEmberParticle(width, height, warm, purple));
-  }
-  return particles;
 }
 
 function rebalanceEmberParticles(
@@ -926,7 +897,8 @@ function mountHalloween(canvas: HTMLCanvasElement): Cleanup {
     }
 
     if (embers.length === 0 || !previous) {
-      embers = createEmberParticles(next.width, next.height, warmEmber, purpleEmber);
+      embers = [];
+      rebalanceEmberParticles(embers, next.width, next.height, warmEmber, purpleEmber);
     } else {
       const scaleX = next.width / previous.width;
       const scaleY = next.height / previous.height;
@@ -970,8 +942,6 @@ export function mountThemeEffects(
     return () => {
       stopSnow();
       stopFrost();
-      releaseCanvas(back);
-      releaseCanvas(front);
     };
   }
 
@@ -979,7 +949,6 @@ export function mountThemeEffects(
     const stopHalloween = mountHalloween(back);
     return () => {
       stopHalloween();
-      releaseCanvas(back);
       releaseCanvas(front);
     };
   }

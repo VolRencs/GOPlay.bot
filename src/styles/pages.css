@@ -142,7 +142,6 @@
 @media (max-width: 480px) {
   .color-field { flex-wrap: wrap; }
   .color-presets { flex-wrap: wrap; }
-  .color-preset { width: 30px; height: 30px; }
   .unsaved-float {
     width: calc(100vw - 2rem);
     display: grid;

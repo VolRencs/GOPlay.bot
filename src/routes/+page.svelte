@@ -19,7 +19,7 @@
 </svelte:head>
 
 <main class="container page landing">
-  <SiteHeader access={data.access} landing />
+  <SiteHeader access={data.access} />
   <section class="hero">
     <div>
       <p class="eyebrow">Discord-бот и панель управления</p>

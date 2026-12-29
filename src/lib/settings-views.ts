@@ -83,8 +83,7 @@ export const autoroleView = (state: AutoroleDto) => ({
 function loaded<Row, State>(load: (guildId: string) => Row | undefined, map: (row: Row) => State, fallback: () => State) {
   return (guildId: string) => {
     const row = load(guildId);
-    const exists = Array.isArray(row) ? row.length > 0 : row !== undefined;
-    return { state: row ? map(row) : fallback(), exists };
+    return { state: row !== undefined ? map(row) : fallback(), exists: row !== undefined };
   };
 }
 
@@ -141,11 +140,10 @@ export const levelsView = (state: LevelsDto) => ({
   "Награды": state.rewards.map(reward => `ур. ${reward.level} → ${roleRef(reward.roleId)}`),
 });
 
-export const tempchannelsState = loaded(
-  guildId => stmt.tempPresets.all(guildId),
-  rows => ({ presets: rows.map(toTempPresetDto) }),
-  () => ({ presets: [] }),
-);
+export function tempchannelsState(guildId: string): { state: TempPutBody; exists: boolean } {
+  const rows = stmt.tempPresets.all(guildId);
+  return { state: { presets: rows.map(toTempPresetDto) }, exists: rows.length > 0 };
+}
 
 export const tempchannelsView = (state: TempPutBody) => ({
   "Шаблоны": state.presets.map(preset => {

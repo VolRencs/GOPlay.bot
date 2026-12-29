@@ -126,7 +126,8 @@ test("listAppeals supports status, user, moderator and date filters", () => {
   assert.ok(listAppeals({ guildId: "g1" }).length >= 4, "все апелляции сервера");
   assert.ok(listAppeals({ guildId: "g1", status: "pending" }).every(a => a.status === "pending"));
   assert.ok(listAppeals({ guildId: "g1", userId: "u2" }).every(a => a.user_id === "u2"));
-  assert.ok(listAppeals({ guildId: "g1", moderatorId: "mod1" }).length > 0 && listAppeals({ guildId: "g1", moderatorId: "mod1" }).every(a => a.reviewed_by === "mod1"));
+  const byModerator = listAppeals({ guildId: "g1", moderatorId: "mod1" });
+  assert.ok(byModerator.length > 0 && byModerator.every(a => a.reviewed_by === "mod1"));
   assert.ok(listAppeals({ guildId: "g1", from: 2_000_000 }).every(a => a.created_at >= 2_000_000));
   assert.equal(listAppeals({ guildId: "g1", to: 1_500_000 }).length, 0, "все апелляции новее этого порога");
   assert.equal(listAppeals({ guildId: "g2", status: "approved" }).length, 0, "g1 не влияет на g2");

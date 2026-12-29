@@ -4,6 +4,7 @@ import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-events-test-");
 import type { EventInputDto } from "../src/contracts/events.ts";
+const { db } = await import("../src/db/database.ts");
 const store = await import("../src/lib/events/store.ts");
 const embed = await import("../src/lib/events/embed.ts");
 const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
@@ -142,7 +143,6 @@ test("manual live transition of a recurring event schedules the next occurrence"
   const row = insertEvent("g3", { ...baseInput(), recurrence: { freq: "daily", interval: 1 } });
   const live = updateEvent("g3", row.id, { ...baseInput(), recurrence: { freq: "daily", interval: 1 }, status: "live" })!;
   assert.equal(live.status, "live");
-  const { db } = await import("../src/db/database.ts");
   const followers = db.prepare("SELECT id FROM events WHERE series_id=? AND status='scheduled'").all(row.id) as { id: string }[];
   assert.equal(followers.length, 1, "следующее повторение запланировано");
 });

@@ -51,16 +51,20 @@ function loadProfile(discordId: string): ProfileData {
   };
 }
 
-async function resolveAccount(locals: App.Locals) {
+async function requireSession(locals: App.Locals) {
   const resolved = await locals.session();
   if (!resolved) redirect(303, "/login");
+  return resolved;
+}
+
+async function resolveAccount(locals: App.Locals) {
+  const resolved = await requireSession(locals);
   const access = await accessFrom(resolved);
   return { resolved, access, discordId: resolved.discordAccount?.accountId ?? "" };
 }
 
 async function resolveActionAccount(locals: App.Locals) {
-  const resolved = await locals.session();
-  if (!resolved) redirect(303, "/login");
+  const resolved = await requireSession(locals);
   return {
     allowed: isAllowedAccount(resolved.discordAccount),
     discordId: resolved.discordAccount?.accountId ?? "",

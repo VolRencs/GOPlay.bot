@@ -91,10 +91,6 @@ const avatarCache = ttlCacheAsync<string, Buffer | null>(async (url) => {
   }
 }, AVATAR_CACHE_TTL_MS, 50);
 
-function avatarBuffer(url: string): Promise<Buffer | null> {
-  return url ? avatarCache.get(url) : Promise.resolve(null);
-}
-
 export async function welcomeImage(input: { avatar: string; name: string; username?: string; userId?: string; server: string; count: number; serverIcon?: string; backgroundPath?: string | null; config?: unknown }) {
   const config: WelcomeImageConfig = parseImageConfig(input.config);
   const values = welcomeValues(input);
@@ -103,7 +99,7 @@ export async function welcomeImage(input: { avatar: string; name: string; userna
 
   return withWelcomeSlot(async () => {
     const background = input.backgroundPath ? await prepareBackground(input.backgroundPath) : null;
-    const avatar = await avatarBuffer(input.avatar);
+    const avatar = input.avatar ? await avatarCache.get(input.avatar) : null;
     const size = background ? { width: background.width, height: background.height } : WELCOME_DESIGN;
     const layout = welcomeLayout(config, size.width, size.height);
     const jpeg = size.width * size.height > 1_500_000;

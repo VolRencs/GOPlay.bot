@@ -6,12 +6,11 @@ import { isSnowflake } from "#lib/ids.ts";
 import { json, jsonError, stableJson } from "#lib/json.ts";
 import { readFormDataJson } from "#lib/http.ts";
 import { recordDashboardChange, recordDashboardDiff } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/labels.ts";
+import { AUDIT_SECTION, eventStatusMeta } from "#lib/labels.ts";
 import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/format.ts";
-import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { eventUploadPrefix, eventUploadsDir, rejectOversized } from "#lib/uploads.ts";
-import { AssetError, cleanupUnusedEventImages, collectFormAssets, deleteUnusedEventImages, discordMessageBody, eventImageNames, persistUploadedAssets, reattachStoredAssets, removeUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, cleanupUnusedEventImages, collectFormAssets, deleteUnusedEventImages, discordMessageBody, eventImageNames, persistUploadedAssets, reattachEventImages, removeUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
 import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
@@ -127,22 +126,19 @@ async function syncDiscord(current: EventRow, channelId: string, embed: EventEmb
   return { messageId: null, warning: "Не удалось восстановить сообщение события." };
 }
 
+async function renderStoredEvent(guildId: string, lang: ReturnType<typeof guildLang>, event: EventRow) {
+  const counts = eventCounts(event.id);
+  const renderable = renderableOf(event);
+  const embed = renderEventEmbed(lang, renderable, parseEventEmbed(event.embed_json), counts);
+  const buttons = renderEventButtons(renderable, parseEventButtons(event.buttons_json), counts);
+  const { assets } = await reattachEventImages(guildId, embed);
+  return { embed, buttons, images: assets };
+}
+
 async function restoreEventMessage(guildId: string, lang: ReturnType<typeof guildLang>, current: EventRow): Promise<void> {
   if (!current.message_id) return;
-  const counts = eventCounts(current.id);
-  const renderable = renderableOf(current);
-  const embed = renderEventEmbed(lang, renderable, parseEventEmbed(current.embed_json), counts);
-  const buttons = renderEventButtons(renderable, parseEventButtons(current.buttons_json), counts);
-  const stored = await reattachStoredAssets<EventImageTarget>({
-    targets: ["thumbnail", "image"],
-    urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
-    skipTargets: [],
-    prefix: eventUploadPrefix(guildId),
-    dir: eventUploadsDir(guildId),
-    setAsset: (target, url) => setEmbedAsset(embed, target, url),
-    optional: true,
-  });
-  const restored = await sendOrEdit(current.channel_id, current.message_id, embed, buttons, current.id, stored.assets);
+  const { embed, buttons, images } = await renderStoredEvent(guildId, lang, current);
+  const restored = await sendOrEdit(current.channel_id, current.message_id, embed, buttons, current.id, images);
   if (!("id" in restored)) throw new Error(`event message restore failed (${restored.status})`);
 }
 
@@ -195,7 +191,14 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     return jsonError(error.message);
   }
   const { assets, originals } = uploads;
-  const persistAssets = async () => persistUploadedAssets(eventUploadsDir(guildId), eventUploadPrefix(guildId), assets, originals, setAsset);
+  const persistAssets = async () => {
+    try {
+      await persistUploadedAssets(eventUploadsDir(guildId), eventUploadPrefix(guildId), assets, originals, setAsset);
+    } catch (error) {
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
+      throw error;
+    }
+  };
 
   let saved: EventRow;
   let warning: string | null = null;
@@ -206,12 +209,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const buttons = renderEventButtons(renderable, input.buttons, counts);
   const previousFilenames = current ? eventImageNames(current.embed_json, guildId) : [];
   if (current) {
-    try {
-      await persistAssets();
-    } catch (error) {
-      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
-      throw error;
-    }
+    await persistAssets();
     const sync = await syncDiscord(current, input.channelId, rendered, buttons, assets);
     if (sync.publishFailed || sync.patchFailed) {
       await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
@@ -253,12 +251,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
   } else {
     const id = crypto.randomUUID();
-    try {
-      await persistAssets();
-    } catch (error) {
-      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
-      throw error;
-    }
+    await persistAssets();
     const sent = await sendOrEdit(input.channelId, null, rendered, buttons, id, assets);
     if (!("id" in sent)) {
       await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
@@ -308,20 +301,8 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     }
     let warning: string | null = null;
     if (token && event) {
-      const counts = eventCounts(event.id);
-      const renderable = renderableOf(event);
-      const embed = renderEventEmbed(lang, renderable, parseEventEmbed(event.embed_json), counts);
-      const buttons = renderEventButtons(renderable, parseEventButtons(event.buttons_json), counts);
-      const images = await reattachStoredAssets<EventImageTarget>({
-        targets: ["thumbnail", "image"],
-        urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
-        skipTargets: [],
-        prefix: eventUploadPrefix(guildId),
-        dir: eventUploadsDir(guildId),
-        setAsset: (target, url) => setEmbedAsset(embed, target, url),
-        optional: true,
-      });
-      const sync = await syncDiscord(event, event.channel_id, embed, buttons, images.assets);
+      const { embed, buttons, images } = await renderStoredEvent(guildId, lang, event);
+      const sync = await syncDiscord(event, event.channel_id, embed, buttons, images);
       if (sync.messageId && sync.messageId !== event.message_id) updateEventMessage(event.id, sync.messageId);
       warning = sync.warning;
     }

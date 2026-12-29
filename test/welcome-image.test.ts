@@ -4,10 +4,11 @@ import { getWelcomeRenderer, normalizeWelcomeImage, probeWelcomeImage } from "..
 import { MAX_IMAGE_PIXELS } from "../src/lib/welcome.ts";
 import { logger } from "../src/lib/logger.ts";
 
+const { welcomeImage } = await import("../src/bot/utils/welcome-image.ts");
+
 const baseInput = { avatar: "", name: "Тестовый участник", server: "Тестовый сервер", count: 1 };
 
 test("welcomeImage: рендерит PNG через welcome-render", async () => {
-  const { welcomeImage } = await import("../src/bot/utils/welcome-image.ts");
   const png = await welcomeImage(baseInput);
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.equal(png.readUInt32BE(16), 900);
@@ -15,7 +16,6 @@ test("welcomeImage: рендерит PNG через welcome-render", async () =>
 });
 
 test("welcomeImage: повторный рендер попадает в нативный output cache", async () => {
-  const { welcomeImage } = await import("../src/bot/utils/welcome-image.ts");
   const input = { ...baseInput, name: "Кэш-тест" };
   const first = await welcomeImage(input);
   const renderer = await getWelcomeRenderer();
@@ -26,7 +26,6 @@ test("welcomeImage: повторный рендер попадает в нати
 });
 
 test("welcome-render: probe и normalize работают напрямую", async () => {
-  const { welcomeImage } = await import("../src/bot/utils/welcome-image.ts");
   const png = await welcomeImage({ ...baseInput, name: "Probe-тест" });
   const info = await probeWelcomeImage(png);
   assert.deepEqual({ width: info.width, height: info.height, format: info.format }, { width: 900, height: 480, format: "png" });
@@ -45,6 +44,5 @@ test("welcome-render: probe и normalize работают напрямую", asy
 
 test("welcomeImage: отсутствующий фон — ошибка без fallback-градиента", async (t) => {
   t.mock.method(logger, "warn", () => {});
-  const { welcomeImage } = await import("../src/bot/utils/welcome-image.ts");
   await assert.rejects(welcomeImage({ ...baseInput, backgroundPath: "/uploads/welcome/123456789012345678-welcome-missing.jpg" }));
 });

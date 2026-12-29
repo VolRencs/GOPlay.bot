@@ -81,7 +81,6 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   if (!member) return;
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
   if (trap) return handleTrap(client, message, member);
-  if (!rules.length) return;
   if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`)) return;
   const features = messageFeatures(message, rules);
   const lang = guildLang(guild.id);

@@ -3,8 +3,7 @@ import { json, jsonError } from "#lib/json.ts";
 import { readJson } from "#lib/http.ts";
 import { createKeyedLock } from "#lib/cache.ts";
 import { recordDashboardChange } from "#lib/dashboard-audit.ts";
-import { AUDIT_SECTION } from "#lib/labels.ts";
-import { appealStatusMeta } from "#lib/labels.ts";
+import { AUDIT_SECTION, appealStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { applyAppealReversal, claimAppeal, getAppeal, notifyAppealStatus, reviewAppeal, reversalFor } from "#lib/appeals.ts";
 import { parseAppealReviewInput, type AppealReviewDto } from "#contracts/appeals.ts";
@@ -47,6 +46,6 @@ export const POST = guildRoute<{ guildId: string; appealId: string }>(async (req
     recordDashboardChange(guildId, user, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(appeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
     const responseAppeal: AppealReviewDto = { id: appeal.id, number: appeal.number, status: appeal.status };
 
-    return json({ ok: true, appeal: responseAppeal, reversal: reversalResult ? { ...reversalResult, failed: !reversalResult.ok } : null, notified });
+    return json({ ok: true, appeal: responseAppeal, reversal: reversalResult ? { ...reversalResult, failed: false } : null, notified });
   });
 });

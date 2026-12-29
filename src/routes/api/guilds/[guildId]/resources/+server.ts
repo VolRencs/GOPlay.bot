@@ -9,9 +9,7 @@ import type { ChannelKind, ResourcesGet } from "#contracts/dashboard.ts";
 
 type DiscordEmoji = { id: string | null; name: string | null; animated: boolean };
 
-const ttl = 60_000;
-
-const resourceCache = ttlCacheAsync<string, ResourcesGet>(loadResources, ttl);
+const resourceCache = ttlCacheAsync<string, ResourcesGet>(loadResources, 60_000);
 
 async function loadEmojis(guildId: string): Promise<DiscordEmoji[]> {
   const response = await discordFetch(`/guilds/${guildId}/emojis`);

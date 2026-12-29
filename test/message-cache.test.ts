@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { useTempDb } from "./helpers.ts";
+import { seedGuilds, useTempDb } from "./helpers.ts";
 
 const dbPath = useTempDb("goplay-message-cache-");
 const { db } = await import("../src/db/database.ts");
 const { rememberMessage, messageContent, forgetMessage, flushMessageCache, enforceMessageCap, MESSAGE_CACHE_PER_GUILD } = await import("../src/db/message-cache.ts");
-for (const id of ["g1", "g2", "g3"]) db.prepare("INSERT OR IGNORE INTO guilds(id,name) VALUES(?,?)").run(id, id);
+await seedGuilds(["g1", "g2", "g3"]);
 
 const plain = <T extends object>(value: T | undefined): T | undefined => value ? { ...value } : undefined;
 const row = (messageId: string) => plain(db.prepare("SELECT guild_id,content,created_at FROM message_cache WHERE message_id=?").get(messageId) as { guild_id: string; content: string; created_at: number } | undefined);

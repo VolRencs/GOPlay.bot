@@ -64,10 +64,11 @@ async function saveRule(guildId: string, user: { id: string; name: string }, raw
   if (!parsed.ok) return jsonError(parsed.error);
   const input = parsed.value;
   const current = getAutomodRule(guildId, input.engine, input.kind);
-  if (current && stableJson(ruleInput(current), true) === stableJson(input, true)) return json({ ok: true, unchanged: true });
+  const currentInput = current ? ruleInput(current) : null;
+  if (currentInput && stableJson(currentInput, true) === stableJson(input, true)) return json({ ok: true, unchanged: true });
   const invalid = await validateRuleChannels(guildId, input);
   if (invalid) return invalid;
-  const before = current ? ruleInput(current) : ruleInput(defaultRule(input.kind));
+  const before = currentInput ?? ruleInput(defaultRule(input.kind));
   commitChange(guildId, user, `Правило «${RULES[input.kind].title.ru}»: `, describeRule(before, "ru"), describeRule(input, "ru"), () => {
     saveAutomodRule(guildId, input);
   });
