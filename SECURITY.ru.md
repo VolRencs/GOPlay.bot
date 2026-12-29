@@ -10,7 +10,7 @@
 ## Как сообщить об уязвимости
 
 - **Не создавайте публичный issue** для уязвимостей (особенно утечек токенов,
-  обхода доступа к `/api/guilds/*` или `/admin`, SSRF в музыкальном резолвере,
+  обхода доступа к `/api/guilds/*` или разделу администрирования (`/dashboard?section=admin`), SSRF в музыкальном резолвере,
   чтения чужих загрузок через `/uploads/...`).
 - Напишите владельцу репозитория через приватный канал:
   **GitHub → VolRencs → Security Advisories** (Private vulnerability reporting)
@@ -30,7 +30,7 @@
   есть лимиты тела запроса на маршрутах + `client_max_body_size 34m` в nginx.
 - Музыкальный резолвер ограничен allowlist YouTube-доменов.
 - При удалении бота с сервера данные сохраняются; стереть их можно явно
-  через `/admin` (`wipeGuildData` + `deleteGuildFiles`).
+  через раздел администрирования (`/dashboard?section=admin`) (`wipeGuildData` + `deleteGuildFiles`).
 
 ## Гигиена секретов
 

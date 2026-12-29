@@ -98,7 +98,7 @@
   position: absolute;
   width: min(680px, 90vw);
   aspect-ratio: 1;
-  background: radial-gradient(circle, rgb(139 61 255 / .22), rgb(233 53 255 / .06) 45%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--violet) 22%, transparent), color-mix(in srgb, var(--accent-2) 6%, transparent) 45%, transparent 70%);
   filter: blur(20px);
   pointer-events: none;
 }

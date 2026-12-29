@@ -52,7 +52,7 @@
   const pageSize = 50;
   let offset = $state(0);
   let total = $state(0);
-  let collected = $state<EventListItemDto[]>([]);
+  let collected = $state.raw<EventListItemDto[]>([]);
   const eventsUrl = (pageOffset: number) => `${guildEndpoint(guildId, "events")}?limit=${pageSize}&offset=${pageOffset}`;
 
   const resource = createApiResource<EventListDto | null>(

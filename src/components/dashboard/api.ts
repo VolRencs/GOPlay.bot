@@ -9,7 +9,7 @@ async function apiErrorMessage(response: Response, fallback: string): Promise<st
 }
 
 function redirectOnUnauthorized(status: number): void {
-  if (status === 401 && typeof window !== "undefined") window.location.assign("/login");
+  if (status === 401) window.location.assign("/login");
 }
 
 async function request<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {

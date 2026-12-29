@@ -14,6 +14,16 @@ CREATE TABLE IF NOT EXISTS guild_settings_version (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id TEXT PRIMARY KEY,
+  theme TEXT NOT NULL DEFAULT 'newyear' CHECK (theme IN ('base','newyear','halloween')),
+  dm_levels INTEGER NOT NULL DEFAULT 1,
+  dm_events INTEGER NOT NULL DEFAULT 1,
+  dm_appeals INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS welcome_settings (
   guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
   enabled INTEGER NOT NULL DEFAULT 0,

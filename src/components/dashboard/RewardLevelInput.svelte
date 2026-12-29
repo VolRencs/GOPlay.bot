@@ -8,7 +8,7 @@
   let invalid = $state(false);
   const errorId = $props.id();
 
-  $effect(() => {
+  $effect.pre(() => {
     text = String(level);
     invalid = false;
   });

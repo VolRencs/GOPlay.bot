@@ -1,6 +1,6 @@
 <script lang="ts">
   import Brand from "./Brand.svelte";
-  import UserMenu from "./UserMenu.svelte";
+  import AccountLink from "./AccountLink.svelte";
   import { GITHUB_REPO } from "../lib/constants.ts";
   import type { AccountAccess } from "../lib/access.ts";
 
@@ -27,6 +27,6 @@
         {@render githubMark()}
       </a>
     {/if}
-    <UserMenu {access} />
+    <AccountLink {access} />
   </div>
 </header>

@@ -16,12 +16,12 @@
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
-  let filters = $state({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
+  let filters = $state.raw({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
   let expanded = $state<number | null>(null);
   let comment = $state("");
   let moreError = $state("");
   let moreController: AbortController | null = null;
-  let debouncedFilters = $state({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
+  let debouncedFilters = $state.raw({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
 
   $effect(() => {
     const current = { status: filters.status, userId: filters.userId, moderatorId: filters.moderatorId, from: filters.from, to: filters.to };

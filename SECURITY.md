@@ -10,7 +10,7 @@ code; there are no separate LTS releases yet.
 ## How to report a vulnerability
 
 - **Do not open a public issue** for vulnerabilities (especially token leaks,
-  access bypasses for `/api/guilds/*` or `/admin`, SSRF in the music resolver,
+  access bypasses for `/api/guilds/*` or the admin section (`/dashboard?section=admin`), SSRF in the music resolver,
   or reading other guilds' uploads via `/uploads/...`).
 - Contact the repository owner through a private channel:
   **GitHub → VolRencs → Security Advisories** (Private vulnerability reporting)
@@ -30,7 +30,7 @@ code; there are no separate LTS releases yet.
   with per-route request body limits + `client_max_body_size 34m` in nginx.
 - The music resolver is restricted to the YouTube domain allowlist.
 - When the bot is removed from a server, its data is kept; an admin can wipe it
-  explicitly with `wipeGuildData` + `deleteGuildFiles` from `/admin`.
+  explicitly with `wipeGuildData` + `deleteGuildFiles` from the admin section (`/dashboard?section=admin`).
 
 ## Secret hygiene
 

@@ -31,7 +31,7 @@ body:
       options:
         - Discord bot (commands)
         - Dashboard (/dashboard)
-        - Admin panel (/admin)
+        - Admin section (/dashboard?section=admin)
         - Music
         - Automod
         - i18n (RU/EN)

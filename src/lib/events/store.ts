@@ -1,6 +1,6 @@
 import { withTransaction } from "../../db/database.ts";
 import { discordFetch, sendDiscordDM } from "../discord-api.ts";
-import { stmt } from "../../db/statements.ts";
+import { dmAllowed, stmt } from "../../db/statements.ts";
 import type { EventGuildParticipantRow } from "../../db/rows.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang } from "../i18n/bot.ts";
@@ -347,5 +347,6 @@ export function reminderContent(event: EventRow, guildName?: string | null): str
 }
 
 export async function sendReminderDm(userId: string, event: EventRow, guildName?: string | null, content?: string): Promise<boolean> {
+  if (!dmAllowed(userId, "dm_events")) return false;
   return sendDiscordDM(userId, content ?? reminderContent(event, guildName));
 }

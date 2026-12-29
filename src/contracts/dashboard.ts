@@ -1,10 +1,11 @@
 import type { CustomEmoji } from "goemoji/discord";
 import type { Locale } from "../lib/i18n/core.ts";
 import type { ParseResult } from "../lib/json.ts";
+import type { ThemeId } from "../lib/themes.ts";
 
 export type ChannelKind = "text" | "voice" | "category";
 export type Channel = { id: string; name: string; kind: ChannelKind };
-export type Role = { id: string; name: string };
+type Role = { id: string; name: string };
 export type ServerEmoji = CustomEmoji & { value: string };
 type ServerStats = { members: number | null; online: number | null };
 type ServerIdentity = { name: string; icon: string | null };
@@ -92,3 +93,18 @@ export type AuditEntrySource = {
 export function toAuditDto(row: AuditEntrySource): AuditEntryDto {
   return { id: row.id, userName: row.user_name, section: row.section, summary: row.summary, createdAt: row.created_at };
 }
+
+export type UserPreferencesDto = {
+  theme: ThemeId;
+  dmLevels: boolean;
+  dmEvents: boolean;
+  dmAppeals: boolean;
+};
+
+export type ProfileData = {
+  levels: { guildId: string; guildName: string; xp: number; level: number; messages: number; voiceSeconds: number; rank: number }[];
+  activity: { guildId: string; guildName: string; messages: number }[];
+  moderation: { id: number; guildId: string; guildName: string; type: string; reason: string | null; createdAt: number }[];
+  appeals: { id: number; guildId: string; guildName: string; number: number; type: string; status: string; reason: string; moderatorComment: string | null; createdAt: number; updatedAt: number }[];
+  events: { id: string; guildId: string; guildName: string; title: string; scheduledAt: number; status: string; waitlist: boolean }[];
+};

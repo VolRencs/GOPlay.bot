@@ -112,7 +112,7 @@
   position: absolute;
   right: .3rem;
   left: .3rem;
-  border-top: 1px dashed rgb(217 184 255 / .45);
+  border-top: 1px dashed color-mix(in srgb, var(--glow) 45%, transparent);
   pointer-events: none;
 }
 
@@ -168,7 +168,7 @@
   background: var(--panel-solid);
   border: 1px solid var(--line);
   border-radius: var(--r-full);
-  box-shadow: 0 8px 22px rgb(4 1 12 / 50%);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 50%, transparent);
   color: var(--text);
   font-size: .7rem;
   white-space: nowrap;
@@ -176,7 +176,7 @@
 
 .chart-day.top .bar {
   opacity: 1;
-  box-shadow: 0 0 14px rgb(233 53 255 / .35);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-2) 35%, transparent);
 }
 
 .chart-day.top time { color: var(--text); }
@@ -198,7 +198,13 @@
   background: rgb(255 255 255 / .025);
   border: 1px solid var(--glass-line);
   border-radius: var(--r-full);
-  backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: var(--glass-blur-soft);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .period-switch {
+    background: var(--panel-solid);
+  }
 }
 
 .period-switch button {

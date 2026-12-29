@@ -4,10 +4,12 @@
 
 ## Токены
 
-Все значения — в `src/styles/tokens.css`.
+Структурные значения — в `src/styles/tokens.css`, палитры и эффекты тем — в `src/styles/themes.css`.
 
 - Поверхности: `--ink` (фон), `--panel-solid`, `--panel-inset`, `--field`, `--grad-panel`, `--glass-bg`.
-- Стеклянные поверхности: `--glass-panel`, `--glass-blur`, `--glass-shadow`; при `prefers-reduced-transparency` панель становится плотной, а blur отключается.
+- Палитры и эффекты трёх тем — в `themes.css` (`base`, `newyear` по умолчанию, `halloween`); `tokens.css` содержит структурную базу и производные токены через `color-mix()`. Тема задаётся атрибутом `data-theme` на `<html>` (SSR через `hooks.server.ts`).
+- Сезонные эффекты (`ThemeEffects.svelte`) рисуются на Canvas 2D в `src/lib/theme-effects.ts`: снег, морозные трещины, паутина и взлетающие частицы не используют статические SVG-ассеты и работают только при включённом JavaScript. Туман, морозная дымка и виньетка остаются CSS-слоями. Новые эффекты не должны добавлять fallback ради старых браузеров или устройств без JS.
+- Стеклянные поверхности: `--glass-panel`, `--glass-blur`, `--glass-blur-soft`, `--glass-blur-overlay`, `--glass-shadow`; при `prefers-reduced-transparency` поверхности становятся плотными, а все blur-токены отключаются.
 - Текст: `--text` (основной), `--muted`, `--label`, `--soft`, `--code`.
 - Акцент: `--violet`, `--accent-2`, `--grad`; градиент — только primary-действие и акценты.
 - Статусы: `--tone-ok-*`, `--tone-err-*`, `--tone-info-*`, `--tone-accent-*`, `--tone-neutral-bg`, `--tone-warn`, `--tone-danger`.
@@ -17,14 +19,17 @@
 - Радиусы: `--r-1..4`, `--r-full`.
 - Движение: `--t`, `--t-fast`; `prefers-reduced-motion` отключает анимации.
 
-Правило для нового кода: сырые цвета/пиксели — только в `tokens.css`; используйте современный синтаксис `rgb(r g b / a%)` и `color-mix()`. В старых фичах ещё остаются hex/px; при изменении компонента переводите их на токены. Не добавляйте вендорные префиксы и fallback-дубли: только стандартные свойства (исключение — `::-webkit-slider-*` / `::-moz-range-*` для range, у которых нет стандартных псевдоэлементов) и стандартные `scrollbar-width` / `scrollbar-color`.
+Правило для нового кода: сырые цвета/пиксели — только в `tokens.css` и палитрах `themes.css`; используйте современный синтаксис `rgb(r g b / a%)` и `color-mix()`. В старых фичах ещё остаются hex/px; при изменении компонента переводите их на токены. Не добавляйте вендорные префиксы и fallback-дубли: только стандартные свойства (исключение — `::-webkit-slider-*` / `::-moz-range-*` для range, у которых нет стандартных псевдоэлементов) и стандартные `scrollbar-width` / `scrollbar-color`.
+
+Браузерный baseline: только актуальные Chrome/Edge, Firefox и Safari с JavaScript; старые браузеры, устройства без JS и полифилы не поддерживаются. Не добавляйте `@supports`-фолбэки, префиксы и legacy-транспиляцию. При этом accessibility-медиа `prefers-reduced-motion` и `prefers-reduced-transparency` сохраняются.
 
 ## CSS
 
 ```text
 src/styles/
-  tokens.css     токены, шрифты, база
-  shared.css     общие элементы сайта (header, user menu, btn, card, поля)
+  tokens.css     структурные токены, шрифты, база
+  themes.css     палитры и эффекты тем
+  shared.css     общие элементы сайта (header, AccountLink, btn, card, поля)
   app.css        манифест дашборда (@import)
   shell.css      каркас, сайдбар, список серверов
   forms.css      формы, media, color, roles, embeds
@@ -36,7 +41,7 @@ src/styles/
   landing.css    лендинг
 ```
 
-Новые стили добавляются в тематический файл, а не в конец `app.css`. Порядок импорта в `app.css` менять нельзя без визуальной проверки. Форматирование — как во всём проекте: блок с новой строки, одна декларация на строку, пустая строка между правилами; не сжимайте несколько деклараций в одну строку ради экономии строк.
+Новые стили добавляются в тематический файл, а не в конец `app.css`. Базовые `tokens.css`, `themes.css` и `shared.css` подключаются в `src/routes/+layout.svelte` (в этом порядке), остальные модули дашборда — через `app.css`; порядок импорта менять нельзя без визуальной проверки. Форматирование — как во всём проекте: блок с новой строки, одна декларация на строку, пустая строка между правилами; не сжимайте несколько деклараций в одну строку ради экономии строк.
 
 Каркас дашборда: плавающий левый glass-остров (`.sidebar`, 232px, sticky с отступом 12px), компактный контент и токены отступов, переопределённые в скоупе `.settings-shell`. На ≤768px сайдбар превращается в плавающую верхнюю панель с select. Стеклянные поверхности (сайдбар, шапка сайта, карточки, меню, модалка, select, emoji, toast, панель сохранения) используют один набор `--glass-*`-токенов. `PageHeader` компактный для всех экранов; `.pill`-статусы в разметке — только через `StatusPill`.
 
@@ -45,7 +50,7 @@ src/styles/
 Компоненты — Svelte 5 (`.svelte`, runes) и реактивные модули `.svelte.ts`. Пути ниже указаны относительно `src/components/dashboard/` (общие компоненты лежат в `src/components/`):
 
 - `ui/*.svelte` — карточки, поля, workbench, select, skeleton, модалки и общие примитивы;
-- `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker; `Select`, `EmojiPicker` и `UserMenu` используют нативные `popover` и CSS Anchor Positioning (`anchor-name`, `position-anchor`, `position-try-fallbacks`) без JS-позиционирования;
+- `ui/EmojiPicker.svelte`, `EmojiPickerBody.svelte` — emoji picker; `Select` и `EmojiPicker` используют нативные `popover` и CSS Anchor Positioning (`anchor-name`, `position-anchor`, `position-try-fallbacks`) без JS-позиционирования; `AccountLink` — прямой переход в профиль без popover-меню;
 - `ui/EmbedComposer.svelte`, `ui/MediaField.svelte` — редактор embeds (поля и счётчик текста встроены в `EmbedComposer`);
 - `ui/confirm.svelte.ts`, `ui/ModalShell.svelte`, `ui/ConfirmHost.svelte` — подтверждения и модалки;
 - `ui/SettingsGate.svelte` — единый гейт загрузки/ошибки/пустого состояния (вместо отдельных обёрток);
@@ -81,7 +86,7 @@ src/styles/
 
 ## Адаптивность
 
-Брейкпоинты (фактические в CSS): `1200 / 1100 / 1024 / 900 / 820 / 768 / 640 / 480`.
+Брейкпоинты (фактические в CSS): `900 / 820 / 768 / 640 / 480` плюс контейнерные пороги `@container settings`.
 - Stat cards: 4 → 2 → 1.
 - Workbench: 2 колонки → 1 через `@container settings` (контейнер — `.settings-content`).
 - Sidebar: плавающий левый остров → плавающая верхняя панель с мобильным select.

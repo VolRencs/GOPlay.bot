@@ -259,6 +259,35 @@ export const auditQueries = {
   countBySection: read<{ total: number }>("SELECT COUNT(*) AS total FROM dashboard_audit WHERE guild_id=? AND section=?"),
 };
 
+export const userPreferencesQueries = {
+  get: read<{ theme: string; dm_levels: number; dm_events: number; dm_appeals: number }>("SELECT theme,dm_levels,dm_events,dm_appeals FROM user_preferences WHERE user_id=?"),
+  setTheme: write("INSERT INTO user_preferences(user_id,theme,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme,updated_at=excluded.updated_at"),
+  setNotifications: write("INSERT INTO user_preferences(user_id,dm_levels,dm_events,dm_appeals,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dm_levels=excluded.dm_levels,dm_events=excluded.dm_events,dm_appeals=excluded.dm_appeals,updated_at=excluded.updated_at"),
+};
+
+export function dmAllowed(userId: string, kind: "dm_levels" | "dm_events" | "dm_appeals"): boolean {
+  const row = userPreferencesQueries.get.get(userId);
+  return !row || Boolean(row[kind]);
+}
+
+export const profileQueries = {
+  levels: read<{ guildId: string; guildName: string; xp: number; level: number; messages: number; voiceSeconds: number; rank: number }>(
+    "SELECT m.guild_id AS guildId,g.name AS guildName,m.xp,m.level,m.messages,m.voice_seconds AS voiceSeconds,(SELECT COUNT(*)+1 FROM member_levels m2 WHERE m2.guild_id=m.guild_id AND m2.xp>m.xp) AS rank FROM member_levels m JOIN guilds g ON g.id=m.guild_id WHERE m.user_id=? ORDER BY m.xp DESC LIMIT 20",
+  ),
+  activity: read<{ guildId: string; guildName: string; messages: number }>(
+    "SELECT s.guild_id AS guildId,g.name AS guildName,SUM(s.messages) AS messages FROM guild_daily_user_stats s JOIN guilds g ON g.id=s.guild_id WHERE s.user_id=? GROUP BY s.guild_id ORDER BY messages DESC LIMIT 10",
+  ),
+  moderation: read<{ id: number; guildId: string; guildName: string; type: string; reason: string | null; createdAt: number }>(
+    "SELECT m.id,m.guild_id AS guildId,g.name AS guildName,m.type,m.reason,m.created_at AS createdAt FROM moderation_actions m JOIN guilds g ON g.id=m.guild_id WHERE m.user_id=? ORDER BY m.created_at DESC LIMIT 30",
+  ),
+  appeals: read<{ id: number; guildId: string; guildName: string; number: number; type: string; status: string; reason: string; moderatorComment: string | null; createdAt: number; updatedAt: number }>(
+    "SELECT a.id,a.guild_id AS guildId,g.name AS guildName,a.number,a.type,a.status,a.reason,a.moderator_comment AS moderatorComment,a.created_at AS createdAt,a.updated_at AS updatedAt FROM appeals a JOIN guilds g ON g.id=a.guild_id WHERE a.user_id=? ORDER BY a.created_at DESC LIMIT 30",
+  ),
+  events: read<{ id: string; guildId: string; guildName: string; embedJson: string; scheduledAt: number; status: string; waitlist: number }>(
+    "SELECT e.id,e.guild_id AS guildId,g.name AS guildName,e.embed_json AS embedJson,e.scheduled_at AS scheduledAt,e.status,p.waitlist FROM event_participants p JOIN events e ON e.id=p.event_id JOIN guilds g ON g.id=e.guild_id WHERE p.user_id=? ORDER BY e.scheduled_at DESC LIMIT 20",
+  ),
+};
+
 export const adminQueries = {
   activity7d: read<{ m: number; mod: number }>("SELECT COALESCE(SUM(messages),0) AS m, COALESCE(SUM(moderation),0) AS mod FROM guild_daily_metrics WHERE day>=?"),
   guilds: read<{ id: string; name: string; messages: number; panels: number; events: number }>(`

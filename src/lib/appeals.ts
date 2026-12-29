@@ -1,6 +1,6 @@
 import { type SQLInputValue } from "node:sqlite";
 import { withTransaction } from "../db/database.ts";
-import { stmt } from "../db/statements.ts";
+import { dmAllowed, stmt } from "../db/statements.ts";
 import { read, type ReadStatement } from "../db/database.ts";
 import { discordFetch, sendDiscordDM } from "./discord-api.ts";
 import { punishmentLabel } from "./labels.ts";
@@ -147,6 +147,7 @@ export async function applyAppealReversal(lang: Locale, guildId: string, userId:
 }
 
 export async function notifyAppealStatus(appeal: Appeal, reversal?: { ok: boolean; label: string } | null): Promise<boolean> {
+  if (!dmAllowed(appeal.user_id, "dm_appeals")) return false;
   const lang = guildLang(appeal.guild_id);
   const guildRow = stmt.guildName.get(appeal.guild_id);
   const server = guildRow?.name ?? trAppeals(lang, "serverFallback");

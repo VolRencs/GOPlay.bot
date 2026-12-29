@@ -3,7 +3,7 @@
 **Language: English | [Русский](README.ru.md)**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
@@ -13,6 +13,12 @@ two processes (SvelteKit + bot) sharing one SQLite database. Stack
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
+
+Web dashboard browser baseline: only current Chrome/Edge, Firefox and Safari
+are supported, with JavaScript enabled. The UI relies on native `popover`,
+`<dialog>`, CSS Anchor Positioning, container queries and `color-mix()`
+without polyfills or fallbacks; older browsers and devices without JavaScript
+are not supported.
 
 ## Features
 
@@ -38,7 +44,7 @@ Node's native TypeScript type stripping and
 | Audit log | Who changed what in the dashboard |
 | Settings | Bot language (RU/EN) and server parameters |
 
-Plus: owner admin panel (`/admin`), Discord login (`better-auth`),
+Plus: owner administration section in the dashboard (`/dashboard?section=admin`), Discord login (`better-auth`),
 SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Screenshots
@@ -65,7 +71,7 @@ cp .env.example .env
 # fill in .env (details in the .env.example header):
 # DISCORD_TOKEN / DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET,
 # BETTER_AUTH_SECRET (generate: openssl rand -base64 32),
-# ADMIN_DISCORD_IDS (your Discord ID, otherwise /admin returns 403)
+# ADMIN_DISCORD_IDS (your Discord ID, otherwise the admin section returns 403)
 
 # 4. Discord Developer Portal (https://discord.com/developers/applications):
 # - Bot → Reset Token → enable the Server Members and Message Content intents
@@ -97,7 +103,7 @@ pnpm test    # node --test test/*.test.ts
 | `DEBUG` | optional | `1` enables debug logs when `LOG_LEVEL` is unset |
 | `NO_COLOR` | optional | any value disables ANSI colors in logs |
 | `DASHBOARD_ALLOWED_DISCORD_IDS` | optional | Dashboard allowlist (empty = anyone managing the server) |
-| `ADMIN_DISCORD_IDS` | needed for `/admin` | Owner IDs, comma-separated, otherwise 403 for everyone |
+| `ADMIN_DISCORD_IDS` | needed for the admin section | Owner IDs, comma-separated, otherwise 403 for everyone |
 | `FFMPEG_PATH` | optional | Path to `ffmpeg` (defaults to PATH lookup) |
 | `YTRUST_COOKIES` | recommended | Path to a Netscape `cookies.txt`; required on most hosts for bot-check/age-restricted videos |
 | `YTRUST_COOKIES_FROM_BROWSER` | alternative | Load cookies from a browser profile, e.g. `firefox` |
@@ -126,7 +132,7 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 ## Project structure
 
 ```
-src/routes/           SvelteKit: landing, /login, /dashboard, /admin,
+src/routes/           SvelteKit: landing, /login, /dashboard (center hub),
                       API (/api/guilds, /api/admin, /api/auth) and upload serving
                       (/uploads/...) in +server.ts
 src/styles/           CSS tokens, shared styles and page styles
@@ -175,7 +181,7 @@ pnpm start
   and make sure the host is Linux x64 with glibc 2.35+.
 - **`missingFfmpeg` / `missingOpus`** — install ffmpeg with libopus,
   or set `FFMPEG_PATH` explicitly.
-- **`/admin` returns 403** — fill in `ADMIN_DISCORD_IDS` with your Discord ID
+- **Admin section returns 403** — fill in `ADMIN_DISCORD_IDS` with your Discord ID
   (Developer Mode → Copy User ID).
 - **Self-assignable roles don't work** — the bot's role must be above the grantable
   roles in the server hierarchy (the bot logs a warning).

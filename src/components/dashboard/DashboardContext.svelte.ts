@@ -15,7 +15,7 @@ const [getDashboard, setDashboard] = createContext<DashboardState>();
 
 export function createDashboardState(guildId: string) {
   let resources = $state.raw<ResourcesGet | null>(null);
-  let toasts = $state<Toast[]>([]);
+  let toasts = $state.raw<Toast[]>([]);
   const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let toastSeq = 0;
   const changes = new SvelteMap<string, () => ChangeEntry>();

@@ -39,13 +39,16 @@ export function createSessionDraft(key: string, enabled: () => boolean, deps: ()
 export function createSessionDraftRestore(key: string, apply: (saved: Record<string, unknown>) => void): void {
   $effect(() => {
     const draftKey = key;
+    let raw: string | null = null;
     try {
-      const raw = sessionStorage.getItem(draftKey);
-      if (!raw) return;
-      const saved = safeJson<Record<string, unknown>>(raw, {});
-      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
-      untrack(() => apply(saved));
-    } catch { /* ignore */ }
+      raw = sessionStorage.getItem(draftKey);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    const saved = safeJson<Record<string, unknown>>(raw, {});
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+    untrack(() => apply(saved));
   });
 }
 

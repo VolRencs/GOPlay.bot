@@ -14,7 +14,6 @@ export type {
   Channel,
   ChannelKind,
   ResourcesGet,
-  Role,
   ServerEmoji,
   StatsGet,
 } from "../../contracts/dashboard.ts";

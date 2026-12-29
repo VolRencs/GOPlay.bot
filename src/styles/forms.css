@@ -24,7 +24,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--r-1);
-  color: #cbd3e6;
+  color: var(--soft);
   font-size: .88rem;
   font-weight: 500;
   text-align: left;
@@ -44,14 +44,14 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   flex: none;
   width: 18px;
   height: 18px;
-  border: 1px solid #59647b;
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-1);
 }
 
 .choice-item.selected .choice-check {
   background: var(--grad);
   border-color: var(--glass-line-hover);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 0 12px rgb(139 61 255 / 28%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 0 12px color-mix(in srgb, var(--violet) 28%, transparent);
 }
 
 .choice-label {
@@ -103,7 +103,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   min-height: 105px;
   padding: var(--space-3);
   background: rgb(255 255 255 / .025);
-  border: 1px dashed rgb(217 184 255 / .24);
+  border: 1px dashed color-mix(in srgb, var(--glow) 24%, transparent);
   border-radius: 14px;
   cursor: pointer;
   transition: var(--t);
@@ -115,8 +115,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 }
 
 .media-upload:hover {
-  background: rgb(139 61 255 / .08);
-  border-color: rgb(217 184 255 / .55);
+  background: color-mix(in srgb, var(--violet) 8%, transparent);
+  border-color: color-mix(in srgb, var(--glow) 55%, transparent);
 }
 
 .media-upload input { z-index: 1; }
@@ -210,7 +210,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 
 .color-preset.active {
   border-color: var(--text);
-  box-shadow: 0 0 0 2px var(--panel-solid), 0 0 18px rgb(255 79 216 / 32%);
+  box-shadow: 0 0 0 2px var(--panel-solid), 0 0 18px color-mix(in srgb, var(--pink) 32%, transparent);
 }
 
 .sending-list {
@@ -225,10 +225,10 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   align-items: center;
   gap: .3rem;
   padding: .15rem .45rem;
-  background: rgb(139 61 255 / .16);
-  border: 1px solid rgb(139 61 255 / .35);
+  background: color-mix(in srgb, var(--violet) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--violet) 35%, transparent);
   border-radius: var(--r-1);
-  color: #e0c8ff;
+  color: var(--glow);
   font-size: .72rem;
 }
 
@@ -247,7 +247,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   gap: var(--gap-field);
   align-items: start;
   padding: var(--space-4);
-  background: rgb(9 4 17 / 30%);
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-3);
 }
@@ -302,7 +302,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 
 .embed-description-input {
   min-height: 150px;
-  color: #d6daea;
+  color: var(--soft);
   font-size: .92rem;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -324,7 +324,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   display: grid;
   gap: var(--gap-field);
   padding: var(--space-4);
-  background: rgb(9 4 17 / 30%);
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-3);
 }

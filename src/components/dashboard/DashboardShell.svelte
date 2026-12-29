@@ -1,7 +1,9 @@
 <script lang="ts">
   import { beforeNavigate, goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { untrack, type Component } from "svelte";
   import { on } from "svelte/events";
+  import { MediaQuery } from "svelte/reactivity";
   import { Bot, X } from "@lucide/svelte";
   import Brand from "../Brand.svelte";
   import PageHeader from "../PageHeader.svelte";
@@ -25,12 +27,16 @@
   let savingAll = $state(false);
   let nudgeActive = $state(false);
   let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
+  let leaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let destroyed = false;
   let allowLeave = false;
   let confirmingLeave = false;
   let rootEl: HTMLElement;
   let barEl = $state<HTMLDivElement>();
   let ActivePanel = $state<Component | null>(null);
 
+  const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
+  const noHover = new MediaQuery("(hover: none)");
   const server = $derived(resources?.server ?? { name: SERVER_FALLBACK_NAME, icon: null });
   const serverIcon = $derived(guildIconUrl(guildId, server.icon));
 
@@ -45,7 +51,7 @@
   });
 
   function reveal(node: HTMLElement) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
+    if (reduceMotion.current || noHover.current) return;
     return on(node, "pointermove", event => {
       const rect = node.getBoundingClientRect();
       node.style.setProperty("--mx", `${event.clientX - rect.left}px`);
@@ -56,7 +62,7 @@
   function nudgeBar() {
     nudgeActive = true;
     const bar = barEl;
-    if (bar && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (bar && !reduceMotion.current) {
       bar.getAnimations().forEach(animation => animation.cancel());
       bar.animate([
         { transform: "translateX(-50%)" },
@@ -73,7 +79,9 @@
   }
 
   $effect(() => () => {
+    destroyed = true;
     if (nudgeTimer !== null) clearTimeout(nudgeTimer);
+    if (leaveTimer !== null) clearTimeout(leaveTimer);
   });
 
   $effect(() => {
@@ -85,7 +93,7 @@
     if (next === tab || isDirty) return;
     const previous = tab;
     tab = next;
-    const url = new URL(window.location.href);
+    const url = new URL(page.url.href);
     url.searchParams.set("tab", next);
     try {
       await goto(url, { shallow: true, replace: true });
@@ -127,17 +135,19 @@
     confirmingLeave = true;
     void confirmAction("Есть несохранённые изменения. Покинуть страницу?", "Покинуть", "danger").then(confirmed => {
       confirmingLeave = false;
+      if (destroyed) return;
       if (!confirmed) { nudgeBar(); return; }
       allowLeave = true;
       window.history.go(delta);
-      setTimeout(() => { allowLeave = false; }, 1500);
+      if (leaveTimer !== null) clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => { allowLeave = false; leaveTimer = null; }, 1500);
     });
   });
 </script>
 
 <main bind:this={rootEl} class={isDirty ? "settings-shell is-dirty" : "settings-shell"}>
   <aside class="sidebar" aria-label="Настройки сервера">
-    <Brand href="/dashboard" />
+    <Brand href="/" />
     <label class="mobile-section-picker">
       <span class="mobile-section-select">
         <select value={tab} onchange={event => { if (isTabKey(event.currentTarget.value)) selectTab(event.currentTarget.value); }} aria-label="Раздел настроек">

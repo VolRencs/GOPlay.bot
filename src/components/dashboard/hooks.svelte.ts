@@ -1,4 +1,4 @@
-import { untrack } from "svelte";
+import { getAbortSignal, untrack } from "svelte";
 import { stableJson } from "../../lib/json.ts";
 import type { ApiResult } from "./api.ts";
 import { createAsyncAction, trackSave } from "./actions.svelte.ts";
@@ -19,24 +19,22 @@ function createApiRequest<T>(
   $effect(() => {
     const key = depsKey;
     void generation;
-    let active = true;
-    const controller = new AbortController();
+    const signal = getAbortSignal();
     errorState = null;
     onLoading?.(true, key);
-    void request(controller.signal).then(
+    void request(signal).then(
       result => {
-        if (!active) return;
+        if (signal.aborted) return;
         onLoading?.(false, key);
         if (result.ok) onData(result.data, key);
         else errorState = { key, message: result.error };
       },
       () => {
-        if (!active) return;
+        if (signal.aborted) return;
         onLoading?.(false, key);
         errorState = { key, message: "Не удалось загрузить данные." };
       },
     );
-    return () => { active = false; controller.abort(); };
   });
 
   return {

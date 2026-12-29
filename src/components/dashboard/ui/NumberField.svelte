@@ -13,7 +13,7 @@
   let text = $state(untrack(() => String(value)));
   let cancel = false;
 
-  $effect(() => {
+  $effect.pre(() => {
     text = String(value);
   });
 

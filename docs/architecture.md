@@ -5,7 +5,7 @@
 ## Процессы
 
 - `src/bot/index.ts` — Discord-бот (один процесс).
-- `src/routes/` — SvelteKit: лендинг, дашборд, admin, API (`+server.ts`).
+- `src/routes/` — SvelteKit: лендинг, дашборд (центр управления с разделом администрирования), API (`+server.ts`).
 - Оба процесса используют один SQLite-файл (`DATABASE_PATH`, по умолчанию `data/bot.sqlite`).
 - WAL включён; запись из веб-процесса и бота сериализуется SQLite.
 

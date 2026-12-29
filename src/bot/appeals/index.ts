@@ -6,6 +6,7 @@ import { count } from "../../lib/perf.ts";
 import { guildLang, trFor } from "../../lib/i18n/bot.ts";
 import { trAppeals } from "../../lib/i18n/bot/appeals.ts";
 import { logger } from "../../lib/logger.ts";
+import { dmAllowed } from "../../db/statements.ts";
 import { onInteraction } from "../events.ts";
 
 export function registerAppeals() {
@@ -62,6 +63,7 @@ async function handleModal(i: ModalSubmitInteraction) {
 }
 
 export function offerAppeal(client: Client, input: { punishmentId: number; guildId: string; guildName: string; userId: string; reason: string | null; appealType: AppealPunishmentType }) {
+  if (!dmAllowed(input.userId, "dm_appeals")) return Promise.resolve(null);
   const lang = guildLang(input.guildId);
   const t = trFor(trAppeals, lang);
   const typeLabel = punishmentLabel(lang, input.appealType);

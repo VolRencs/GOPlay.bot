@@ -18,6 +18,7 @@
     return `${d ? `${d} д ` : ""}${h} ч ${m} мин`;
   }
 
+  const leaveTitleId = $props.id();
   const resource = createApiResource<AdminDataDto | null>(
     signal => apiGet<AdminDataDto>("/api/admin", signal),
     () => [],
@@ -93,13 +94,13 @@
   {/if}
 </section>
 {#if leaveTarget}
-  <ModalShell labelledBy="leave-dialog-title" onClose={() => { leaveTarget = null; }}>
-    <h2 id="leave-dialog-title">Выйти с сервера «{leaveTarget.name}»?</h2>
+  <ModalShell labelledBy={leaveTitleId} onClose={() => { if (!action.busy) leaveTarget = null; }}>
+    <h2 id={leaveTitleId}>Выйти с сервера «{leaveTarget.name}»?</h2>
     <p class="muted">Выберите, что сделать с данными этого сервера в базе бота.</p>
     <div class="modal-actions modal-actions-column">
       <button type="button" class="btn" disabled={action.busy} onclick={() => void doLeave(false)}>Просто выйти</button>
       <button type="button" class="btn danger" disabled={action.busy} onclick={() => { doLeave(true); }}>Выйти и стереть все данные</button>
-      <button type="button" data-autofocus class="btn secondary" onclick={() => { leaveTarget = null; }}>Отмена</button>
+      <button type="button" data-autofocus class="btn secondary" disabled={action.busy} onclick={() => { leaveTarget = null; }}>Отмена</button>
     </div>
   </ModalShell>
 {/if}

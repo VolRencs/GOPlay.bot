@@ -178,8 +178,8 @@
   --ge-border: var(--line);
   --ge-text: var(--text);
   --ge-muted: var(--muted);
-  --ge-hover: rgb(217 184 255 / .22);
-  --ge-active: rgb(139 61 255 / .3);
+  --ge-hover: color-mix(in srgb, var(--glow) 22%, transparent);
+  --ge-active: color-mix(in srgb, var(--violet) 30%, transparent);
   --ge-accent: var(--violet);
   --ge-radius: var(--r-2);
   --ge-list-height: 262px;
@@ -230,8 +230,8 @@ dialog.modal[open] {
 }
 
 dialog.modal::backdrop {
-  background: rgb(4 1 10 / 76%);
-  backdrop-filter: blur(8px) saturate(140%);
+  background: color-mix(in srgb, var(--ink) 76%, transparent);
+  backdrop-filter: var(--glass-blur-overlay);
 }
 
 .modal h2 {

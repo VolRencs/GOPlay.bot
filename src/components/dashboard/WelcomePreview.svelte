@@ -21,11 +21,11 @@
     onChange: (config: WelcomeImageConfig) => void;
   } = $props();
 
-  let size = $state<{ width: number; height: number }>({ width: DESIGN_W, height: DESIGN_H });
-  let gesture = $state<Gesture | null>(null);
-  let snap = $state<{ x: boolean; y: boolean }>({ x: false, y: false });
+  let size = $state.raw<{ width: number; height: number }>({ width: DESIGN_W, height: DESIGN_H });
+  let gesture = $state.raw<Gesture | null>(null);
+  let snap = $state.raw<{ x: boolean; y: boolean }>({ x: false, y: false });
   let bgState = $state<"idle" | "loading" | "ready" | "error">("idle");
-  let live = $state<WelcomeImageConfig>(untrack(() => config));
+  let live = $state.raw<WelcomeImageConfig>(untrack(() => config));
   let pending: Partial<WelcomeImageConfig> = {};
   let commitTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -46,7 +46,7 @@
     onChange(live);
   }
 
-  $effect(() => {
+  $effect.pre(() => {
     const next = config;
     untrack(() => { if (!gesture) live = next; });
   });

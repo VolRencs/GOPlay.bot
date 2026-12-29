@@ -2,7 +2,7 @@ type ConfirmTone = "default" | "danger";
 
 type ConfirmItem = { message: string; confirmLabel: string; tone: ConfirmTone; resolve: (ok: boolean) => void };
 
-let queue = $state<ConfirmItem[]>([]);
+let queue = $state.raw<ConfirmItem[]>([]);
 
 export const confirmState = {
   get queue() { return queue; },

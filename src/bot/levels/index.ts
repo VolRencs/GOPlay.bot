@@ -1,6 +1,6 @@
 import { EmbedBuilder, Events, MessageFlags, type Client, type Guild, type Interaction, type Message, type VoiceState } from "discord.js";
 import { withTransaction } from "../../db/database.ts";
-import { aliveGuildIds, isForeignKeyError, stmt } from "../../db/statements.ts";
+import { aliveGuildIds, dmAllowed, isForeignKeyError, stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
@@ -180,7 +180,7 @@ async function notifyLevelUp(client: Client, guild: Guild, settings: LevelSettin
   if (settings.notify_mode === "off") return;
   const text = levelsTr(guildLang(guild.id), "levelUp", { user: userRef(up.userId), level: String(up.level), server: guild.name });
   if (settings.notify_mode === "dm") {
-    void client.users.send(up.userId, text).catch(() => null);
+    if (dmAllowed(up.userId, "dm_levels")) void client.users.send(up.userId, text).catch(() => null);
     return;
   }
   if (settings.notify_channel_id) {

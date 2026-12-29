@@ -25,7 +25,7 @@ body:
       options:
         - Discord bot (commands)
         - Dashboard (/dashboard)
-        - Admin panel (/admin)
+        - Admin section (/dashboard?section=admin)
         - Music (/play)
         - Other
     validations:

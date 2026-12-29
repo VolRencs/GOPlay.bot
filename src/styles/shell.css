@@ -57,7 +57,7 @@
   inset: -40% -20% auto auto;
   width: 180px;
   height: 180px;
-  background: radial-gradient(circle, rgb(139 61 255 / .16), transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--violet) 16%, transparent), transparent 68%);
   pointer-events: none;
 }
 
@@ -70,9 +70,9 @@
   height: 46px;
   overflow: hidden;
   background: linear-gradient(145deg, color-mix(in srgb, var(--violet) 40%, transparent), color-mix(in srgb, var(--accent-2) 18%, transparent));
-  border: 1px solid rgb(217 184 255 / .28);
+  border: 1px solid color-mix(in srgb, var(--glow) 28%, transparent);
   border-radius: var(--r-3);
-  box-shadow: 0 10px 25px rgb(52 20 120 / .24);
+  box-shadow: 0 10px 25px color-mix(in srgb, var(--violet) 28%, transparent);
   font-weight: 800;
 }
 
@@ -118,7 +118,6 @@
   gap: var(--space-4);
   min-height: 100dvh;
   padding: var(--space-3);
-  isolation: isolate;
   --pad-card: var(--space-4);
   --gap-stack: var(--space-3);
 }
@@ -129,7 +128,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(30rem 26rem at 6% 32%, rgb(139 61 255 / 16%), transparent 72%);
+  background: radial-gradient(30rem 26rem at 6% 32%, color-mix(in srgb, var(--violet) 16%, transparent), transparent 72%);
 }
 
 .sidebar {
@@ -177,6 +176,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  text-decoration: none;
   transition: background var(--t), border-color var(--t), color var(--t);
 }
 
@@ -207,8 +207,8 @@
 }
 
 .nav-item.active {
-  background: linear-gradient(180deg, rgb(139 61 255 / 22%), rgb(139 61 255 / 10%));
-  border-color: rgb(217 184 255 / 26%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--violet) 22%, transparent), color-mix(in srgb, var(--violet) 10%, transparent));
+  border-color: color-mix(in srgb, var(--glow) 26%, transparent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
   color: var(--text);
 }
@@ -227,7 +227,7 @@
   width: 3px;
   background: var(--grad);
   border-radius: var(--r-full);
-  box-shadow: 0 0 12px rgb(139 61 255 / 65%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--violet) 65%, transparent);
 }
 
 .unsaved-float {
@@ -287,3 +287,150 @@
 }
 
 .sidebar-group-items { display: grid; gap: .1rem; }
+
+.profile-list {
+  display: grid;
+}
+
+.profile-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gap-field);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--inset-line);
+}
+
+.profile-row:last-child {
+  border-bottom: 0;
+}
+
+.profile-row-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-row-main small,
+.profile-row-side small {
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.profile-row-side {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: right;
+  color: var(--soft);
+  font-size: .82rem;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--gap-field);
+}
+
+.theme-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--glass-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t), box-shadow var(--t), transform var(--t);
+}
+
+.theme-card:hover {
+  border-color: var(--line-hover);
+  transform: translateY(-1px);
+}
+
+.theme-card.active {
+  border-color: var(--glass-line-hover);
+  box-shadow: var(--select-shadow);
+}
+
+.theme-card:disabled {
+  opacity: .7;
+  cursor: default;
+}
+
+.theme-preview {
+  position: relative;
+  display: block;
+  height: 76px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background:
+    radial-gradient(circle at 18% 20%, var(--preview-primary), transparent 55%),
+    radial-gradient(circle at 85% 85%, var(--preview-accent), transparent 55%),
+    var(--preview-panel);
+  box-shadow: inset 0 0 0 6px var(--preview-ink);
+}
+
+.theme-preview.is-newyear::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(from 6deg at 0 0, color-mix(in srgb, var(--preview-glow) 34%, transparent) 0 .7deg, transparent .7deg 16deg),
+    repeating-conic-gradient(from 186deg at 100% 100%, color-mix(in srgb, var(--preview-secondary) 28%, transparent) 0 .7deg, transparent .7deg 16deg),
+    radial-gradient(ellipse 58% 72% at 0 0, color-mix(in srgb, var(--preview-glow) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 52% 68% at 100% 100%, color-mix(in srgb, var(--preview-secondary) 24%, transparent), transparent 70%);
+  mask-image:
+    radial-gradient(circle at 0 0, #000 0, rgb(0 0 0 / 55%) 30%, transparent 60%),
+    radial-gradient(circle at 100% 100%, #000 0, rgb(0 0 0 / 45%) 28%, transparent 58%);
+}
+
+.theme-preview.is-newyear::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -72px;
+  height: calc(100% + 72px);
+  opacity: .75;
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--preview-glow) 90%, transparent) 0 1px, transparent 1.4px),
+    radial-gradient(circle, color-mix(in srgb, var(--preview-glow) 55%, transparent) 0 1px, transparent 1.4px);
+  background-size: 24px 24px, 36px 36px;
+  background-position: 0 0, 12px 8px;
+  animation: snow-preview 9s linear infinite;
+}
+
+@keyframes snow-preview {
+  to {
+    transform: translateY(72px);
+  }
+}
+
+.theme-preview.is-halloween {
+  box-shadow: inset 0 0 0 6px var(--preview-ink), inset 0 0 26px 10px color-mix(in srgb, var(--preview-ink) 72%, transparent);
+}
+
+.theme-preview.is-halloween::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(from 2deg at 0 0, color-mix(in srgb, var(--preview-glow) 46%, transparent) 0 .7deg, transparent .7deg 16deg),
+    repeating-radial-gradient(circle at 0 0, transparent 0 9px, color-mix(in srgb, var(--preview-glow) 36%, transparent) 9px 9.9px, transparent 9.9px 16px);
+  mask-image: radial-gradient(circle at 0 0, #000 0, rgb(0 0 0 / 60%) 28%, transparent 58%);
+  opacity: .8;
+}
+
+.theme-preview.is-halloween::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 74% 68% at 50% 50%, transparent 40%, color-mix(in srgb, var(--preview-ink) 82%, transparent) 100%),
+    radial-gradient(ellipse 60% 60% at 90% 92%, color-mix(in srgb, var(--preview-accent) 22%, transparent), transparent 65%);
+}

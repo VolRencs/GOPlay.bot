@@ -1,11 +1,11 @@
-import { allowedAdminIds, canManageGuild, discordGuilds, isAllowedAccount, resolveSession } from "./guild-access.ts";
+import { allowedAdminIds, isAllowedAccount, resolveSession } from "./guild-access.ts";
 import { logger } from "./logger.ts";
 import { discordFetch } from "./discord-api.ts";
 import { ttlCacheAsync } from "./cache.ts";
 
 export type AccountAccess =
-  | { authenticated: false; allowed: false; canManage: false; isAdmin: false }
-  | { authenticated: true; name: string; discordId: string; image: string | null; allowed: boolean; canManage: boolean; isAdmin: boolean };
+  | { authenticated: false; allowed: false; isAdmin: false }
+  | { authenticated: true; discordId: string; image: string | null; allowed: boolean; isAdmin: boolean };
 
 const avatarCache = ttlCacheAsync<string, string | null>(async discordId => {
   try {
@@ -20,23 +20,18 @@ const avatarCache = ttlCacheAsync<string, string | null>(async discordId => {
 }, 5 * 60_000);
 
 export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
-  if (!resolved) return { authenticated: false, allowed: false, canManage: false, isAdmin: false };
-  const { requestHeaders, user, discordAccount } = resolved;
+  if (!resolved) return { authenticated: false, allowed: false, isAdmin: false };
+  const { discordAccount } = resolved;
   const allowed = isAllowedAccount(discordAccount);
   const isAdmin = Boolean(discordAccount && allowedAdminIds().includes(discordAccount.accountId));
-  const [canManage, freshImage] = await Promise.all([
-    discordAccount
-      ? discordGuilds(requestHeaders, discordAccount.id).then(guilds => guilds.some(canManageGuild), error => { logger.warn("[WARN] Could not resolve Discord manage permission", error); return false; })
-      : false,
-    discordAccount ? avatarCache.get(discordAccount.accountId) : null,
-  ]);
-  return { authenticated: true, name: user.name, discordId: discordAccount?.accountId ?? "", image: freshImage, allowed, canManage, isAdmin };
+  const freshImage = discordAccount ? await avatarCache.get(discordAccount.accountId) : null;
+  return { authenticated: true, discordId: discordAccount?.accountId ?? "", image: freshImage, allowed, isAdmin };
 }
 
-export async function accountAccess(requestHeaders: Headers): Promise<AccountAccess> {
-  try { return accessFrom(await resolveSession(requestHeaders)); }
+export async function accountAccess(requestHeaders: Headers, resolved?: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
+  try { return accessFrom(resolved === undefined ? await resolveSession(requestHeaders) : resolved); }
   catch (error) {
     logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
-    return { authenticated: false, allowed: false, canManage: false, isAdmin: false };
+    return { authenticated: false, allowed: false, isAdmin: false };
   }
 }

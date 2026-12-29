@@ -27,7 +27,7 @@
   background: linear-gradient(115deg, var(--glow) 0%, var(--pink) 42%, var(--violet) 95%);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 24px rgb(233 53 255 / 22%));
+  filter: drop-shadow(0 0 24px color-mix(in srgb, var(--accent-2) 22%, transparent));
 }
 
 .hero .lead {
@@ -60,7 +60,7 @@
   width: min(92%, 480px);
   aspect-ratio: 1;
   background:
-    radial-gradient(circle at 50% 40%, rgb(139 61 255 / 32%), rgb(233 53 255 / 10%) 45%, transparent 70%);
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--violet) 32%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent) 45%, transparent 70%);
   filter: blur(22px);
   pointer-events: none;
 }
@@ -72,7 +72,7 @@
   aspect-ratio: 1;
   border: 1px solid var(--line);
   border-radius: 50%;
-  box-shadow: inset 0 0 70px rgb(139 61 255 / 7%);
+  box-shadow: inset 0 0 70px color-mix(in srgb, var(--violet) 7%, transparent);
   pointer-events: none;
 }
 
@@ -83,7 +83,7 @@
   height: auto;
   max-height: min(52vh, 520px);
   object-fit: contain;
-  filter: drop-shadow(0 30px 60px rgb(4 1 12 / 60%)) drop-shadow(0 0 24px rgb(139 61 255 / 18%));
+  filter: drop-shadow(0 30px 60px color-mix(in srgb, var(--ink) 60%, transparent)) drop-shadow(0 0 24px color-mix(in srgb, var(--violet) 18%, transparent));
 }
 
 .features {

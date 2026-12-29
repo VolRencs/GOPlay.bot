@@ -3,7 +3,7 @@
 **Язык: [English](README.md) | Русский**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
@@ -12,6 +12,11 @@ Discord-бот и веб-панель управления сервером в �
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0**,
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
+
+Браузерный baseline веб-панели: только актуальные Chrome/Edge, Firefox и Safari
+с включённым JavaScript. Интерфейс использует нативные `popover`, `<dialog>`,
+CSS Anchor Positioning, container queries и `color-mix()` без полифилов и
+fallback-ов; старые браузеры и устройства без JavaScript не поддерживаются.
 
 > Полная английская версия: [README.md](README.md).
 
@@ -39,7 +44,7 @@ pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 | Журнал изменений | Кто и что менял в дашборде |
 | Настройки | Язык бота (RU/EN) и параметры сервера |
 
-Плюс: админ-панель владельца (`/admin`), вход через Discord (`better-auth`),
+Плюс: раздел администрирования владельца в центре управления (`/dashboard?section=admin`), вход через Discord (`better-auth`),
 SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты `node --test`.
 
 ## Скриншоты
@@ -66,7 +71,7 @@ cp .env.example .env
 # заполните .env (подробности — в шапке .env.example):
 # DISCORD_TOKEN / DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET,
 # BETTER_AUTH_SECRET (сгенерировать: openssl rand -base64 32),
-# ADMIN_DISCORD_IDS (ваш Discord ID, иначе /admin отвечает 403)
+# ADMIN_DISCORD_IDS (ваш Discord ID, иначе раздел администрирования отвечает 403)
 
 # 4. Discord Developer Portal (https://discord.com/developers/applications):
 # - Bot → Reset Token → включите intents Server Members и Message Content
@@ -98,7 +103,7 @@ pnpm test    # node --test test/*.test.ts
 | `DEBUG` | опционально | `1` включает debug-логи, если `LOG_LEVEL` не задан |
 | `NO_COLOR` | опционально | любое значение отключает ANSI-цвета в логах |
 | `DASHBOARD_ALLOWED_DISCORD_IDS` | опционально | Allowlist дашборда (пусто = любой управляющий сервером) |
-| `ADMIN_DISCORD_IDS` | нужна для `/admin` | ID владельцев через запятую, иначе 403 всем |
+| `ADMIN_DISCORD_IDS` | нужна для раздела администрирования | ID владельцев через запятую, иначе 403 всем |
 | `FFMPEG_PATH` | опционально | Путь к `ffmpeg` (по умолчанию из PATH) |
 | `YTRUST_COOKIES` | рекомендуется | Путь к Netscape `cookies.txt`; на большинстве хостов без них не работает bot-check/возрастные видео |
 | `YTRUST_COOKIES_FROM_BROWSER` | альтернатива | Загрузить cookies из профиля браузера, напр. `firefox` |
@@ -127,7 +132,7 @@ pnpm test    # node --test test/*.test.ts
 ## Структура проекта
 
 ```
-src/routes/           SvelteKit: лендинг, /login, /dashboard, /admin,
+src/routes/           SvelteKit: лендинг, /login, /dashboard (центр управления),
                       API (/api/guilds, /api/admin, /api/auth) и раздача загрузок
                       (/uploads/...) в +server.ts
 src/styles/           CSS-токены, общие стили и стили страниц
@@ -176,7 +181,7 @@ pnpm start
   и убедитесь, что хостинг — Linux x64 с glibc 2.35+.
 - **`missingFfmpeg` / `missingOpus`** — установите ffmpeg с libopus,
   либо укажите `FFMPEG_PATH` явно.
-- **`/admin` отвечает 403** — заполните `ADMIN_DISCORD_IDS` своим Discord ID
+- **Раздел администрирования отвечает 403** — заполните `ADMIN_DISCORD_IDS` своим Discord ID
   (режим разработчика → копировать ID).
 - **Самовыдача ролей не работает** — роль бота должна быть выше выдаваемых
   в иерархии сервера (бот пишет предупреждение в лог).

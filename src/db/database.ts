@@ -36,7 +36,7 @@ for (const name of readdirSync(migrations).filter((file) => /^\d+_.+\.sql$/.test
     try {
       withTransaction(() => {
         db.exec(readFileSync(join(migrations, name), "utf8"));
-        db.prepare("INSERT INTO _migrations VALUES (?,?)").run(name, Date.now());
+        db.prepare("INSERT INTO _migrations(name, applied_at) VALUES (?,?)").run(name, Date.now());
       });
       break;
     } catch (error) {
