@@ -14,7 +14,7 @@
 
   const welcomeVariables: [string, string][] = [
     ["{user}", "упоминание"], ["{username}", "имя пользователя"], ["{displayName}", "имя на сервере"], ["{server}", "сервер"],
-    ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "иконка сервера"],
+    ["{count}", "участников"], ["{memberCount}", "участников"], ["{userId}", "ID пользователя"], ["{userAvatar}", "аватар"], ["{serverIcon}", "ссылка на иконку сервера (в тексте)"],
   ];
   const ALLOWED_BACKGROUND_TYPES = new Set<string>(WELCOME_BACKGROUND_MIME_TYPES);
 
@@ -23,7 +23,7 @@
   const resources = $derived(dash.resources);
   const tab = createSettingsTab<WelcomeDto, WelcomeDto>({
     initial: { ...welcomeDefaults },
-    fromGet: data => ({ ...welcomeDefaults, ...data }),
+    fromGet: data => data,
     toBody: value => value,
     afterSave: value => ({ ...value, imageConfig: parseImageConfig(value.imageConfig) }),
     loadError: "Не удалось загрузить настройки приветствия.",

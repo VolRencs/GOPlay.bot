@@ -50,16 +50,20 @@ test("runtime stop отключает обработчики событий и �
 
 test("runtime timers запускаются, заменяются и останавливаются", async () => {
   const bot = new BotRuntime();
-  let count = 0;
-  bot.timer("test", 5, "TIMER", () => { count++; });
-  await delay(25);
-  assert.ok(count > 0);
-  bot.timer("test", 5, "TIMER", () => { count += 10; });
-  await delay(25);
-  const afterReplace = count;
-  assert.ok(afterReplace > 0);
+  let oldRuns = 0;
+  let newRuns = 0;
+  bot.timer("test", 10, "TIMER", () => { oldRuns++; });
+  await delay(35);
+  assert.ok(oldRuns > 0);
+  bot.timer("test", 10, "TIMER", () => { newRuns++; });
+  const oldAtReplace = oldRuns;
+  await delay(35);
+  assert.ok(newRuns > 0, "новый таймер работает");
+  assert.equal(oldRuns, oldAtReplace, "старый таймер остановлен");
   bot.stopTimers();
-  const stopped = count;
-  await delay(25);
-  assert.equal(count, stopped);
+  const stoppedNew = newRuns;
+  const stoppedOld = oldRuns;
+  await delay(30);
+  assert.equal(newRuns, stoppedNew);
+  assert.equal(oldRuns, stoppedOld);
 });

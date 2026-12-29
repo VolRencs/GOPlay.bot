@@ -7,7 +7,7 @@ import { moderate } from "./moderation/index.ts";
 import type { LogType } from "../lib/logging/registry.ts";
 import { MAX_TIMEOUT_SECONDS } from "../lib/constants.ts";
 
-type CommandOption = { name: string; description: string; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
+type CommandOption = { name: string; description: string; description_localizations?: Record<string, string>; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
 type ChannelAction = "purge" | "slowmode" | "lock" | "unlock";
 type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; logType?: LogType; channelAction?: ChannelAction; options?: CommandOption[] };
 
@@ -34,8 +34,29 @@ const COMMAND_SPECS: CommandSpec[] = [
   { name: "unlock", description: "Открыть канал для отправки сообщений", descriptionEn: "Unlock channel", admin: true, channelAction: "unlock" },
 ];
 
-export const commands: ApplicationCommandDataResolvable[] = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, ...command }) => ({
+
+const OPTION_DESCRIPTION_EN: Record<string, string> = {
+  "Ссылка YouTube (видео или плейлист)": "YouTube link (video or playlist)",
+  "Кого посмотреть (по умолчанию — вы)": "User to inspect (defaults to you)",
+  "Чей аватар (по умолчанию — ваш)": "Whose avatar (defaults to yours)",
+  "Чей уровень (по умолчанию — вы)": "Whose level (defaults to yours)",
+  "Пользователь": "User",
+  "Причина": "Reason",
+  "Минуты (по умолчанию 10)": "Minutes (default 10)",
+  "Пользователь, которому снять предупреждения": "User whose warnings to clear",
+  "Снять все предупреждения на сервере": "Clear all warnings on the server",
+  "Количество (1-100)": "Amount (1-100)",
+  "Секунды между сообщениями (0 — выключить)": "Seconds between messages (0 to disable)",
+};
+
+const localizeOption = (option: CommandOption): CommandOption => {
+  const english = OPTION_DESCRIPTION_EN[option.description];
+  return english ? { ...option, description_localizations: { "en-US": english, "en-GB": english } } : option;
+};
+
+export const commands: ApplicationCommandDataResolvable[] = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, options, ...command }) => ({
   ...command,
+  ...(options ? { options: options.map(localizeOption) } : {}),
   ...(admin ? { default_member_permissions: String(PermissionFlagsBits.Administrator) } : {}),
   description_localizations: { "en-US": descriptionEn, "en-GB": descriptionEn },
 }) as ApplicationCommandDataResolvable);

@@ -9,7 +9,7 @@ import type { ResolveResult, VideoResult } from "ytrust";
 
 export { probeMusicBackend } from "./backend.ts";
 
-export const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
+export const FFMPEG = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
 
 const ALLOWED_MEDIA_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be",
@@ -60,10 +60,14 @@ export function isSingleYouTubeVideoUrl(query: string): boolean {
 }
 
 async function probeBinary(command: string, args: string[], capture: boolean, verdict: (code: number | null, stdout: string) => boolean): Promise<boolean> {
-  const proc = spawn(command, args, { stdio: capture ? ["ignore", "pipe", "ignore"] : "ignore", windowsHide: true, signal: AbortSignal.timeout(5_000) });
-  let stdout = "";
-  if (capture) proc.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
-  try { return verdict((await once(proc, "close"))[0] as number | null, stdout); } catch { return false; }
+  try {
+    const proc = spawn(command, args, { stdio: capture ? ["ignore", "pipe", "ignore"] : "ignore", windowsHide: true, signal: AbortSignal.timeout(5_000) });
+    let stdout = "";
+    if (capture) proc.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
+    return verdict((await once(proc, "close"))[0] as number | null, stdout);
+  } catch {
+    return false;
+  }
 }
 
 export const probeFfmpeg = memoProbe(() => probeBinary(FFMPEG, ["-version"], false, code => code === 0));
@@ -235,26 +239,45 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIM
 
 let orphanedResolves = 0;
 const MAX_ORPHANED_RESOLVES = 2;
-async function holdResolveSlot<T>(work: Promise<T>): Promise<void> {
-  if (orphanedResolves >= MAX_ORPHANED_RESOLVES) return;
-  orphanedResolves++;
-  try { await work.catch(() => undefined); } finally { orphanedResolves--; }
-}
 
 type ResolveRun = { meta: ResolveResult | null; error: BackendFailure | null };
 const RESOLVE_TIMEOUT: ResolveRun = { meta: null, error: { ok: false, code: "TIMEOUT", message: "resolve timed out" } };
 const MEDIA_TIMEOUT: BackendFailure = { ok: false, code: "TIMEOUT", message: "media resolve timed out" };
 
-function runInResolveSlot<T>(start: () => Promise<T>, timeoutMs: number, timeoutResult: T): Promise<T> {
-  return withResolveSlot(async () => {
-    const work = start();
-    const value = await withTimeout(work, timeoutMs);
-    if (value !== TIMED_OUT) return value;
-    // Keep the limiter slot occupied until the native resolve settles, but cap
-    // how many timed-out workers we are willing to keep in the background.
-    await holdResolveSlot(work);
-    return timeoutResult;
-  });
+export async function runInResolveSlot<T>(start: () => Promise<T>, timeoutMs: number, timeoutResult: T): Promise<T> {
+  const release = await withResolveSlot.acquire();
+  let work: Promise<T>;
+  try {
+    work = start();
+  } catch (error) {
+    release();
+    throw error;
+  }
+  let value: T | typeof TIMED_OUT;
+  try {
+    value = await withTimeout(work, timeoutMs);
+  } catch (error) {
+    release();
+    throw error;
+  }
+  if (value !== TIMED_OUT) {
+    release();
+    return value;
+  }
+  // The caller must not wait for a stuck native resolve. Keep the slot occupied
+  // in the background for a bounded number of orphaned workers so new calls can
+  // still time out and release their callers.
+  if (orphanedResolves < MAX_ORPHANED_RESOLVES) {
+    orphanedResolves++;
+    void work.then(() => undefined, () => undefined).finally(() => {
+      orphanedResolves--;
+      release();
+    });
+  } else {
+    release();
+    void work.catch(() => undefined);
+  }
+  return timeoutResult;
 }
 
 function runResolve(query: string, playlistLimit: number): Promise<ResolveRun> {

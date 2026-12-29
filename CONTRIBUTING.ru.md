@@ -6,10 +6,11 @@
 
 ## Стек и команды
 
-- Node ≥ 26.15.0, pnpm 12.31.0, ffmpeg с libopus. `ytrust 1.7.2` ставится как нативная зависимость pnpm.
+- Node ≥ 26.15.0, < 27, pnpm 12.31.0, ffmpeg с libopus. `ytrust 1.7.2` ставится как нативная зависимость pnpm.
 - `pnpm i --frozen-lockfile` — установка.
 - `cp .env.example .env` — заполнить `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
-  `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+  `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_URL` (`http://localhost:3000` локально),
+  `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — запуск (бот + веб вместе, `http://localhost:3000`).
 - `pnpm check` (`svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`) и `pnpm test` (`node --test test/*.test.ts`) —
   обязательны перед каждым PR. CI выполняет то же самое плюс `pnpm test:coverage` и `pnpm build`.
@@ -26,7 +27,7 @@
 ## Где что менять
 
 - Slash-команды бота: `src/bot/commands.ts` (RU-описание +
-  `description_localizations` для EN).
+  `description_localizations` для EN, включая описания опций).
 - Тексты бота RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
   Новую строку добавляйте сразу в оба языка.
 - Схема БД: в проекте одна база (`data/bot.sqlite`).

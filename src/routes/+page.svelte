@@ -34,8 +34,7 @@
         src="/mascot.avif"
         width={1024}
         height={1536}
-        sizes="(max-width: 900px) 100vw, 460px"
-        alt="Маскот GOPlay — аниме-котёнок в наушниках"
+              alt="Маскот GOPlay — аниме-котёнок в наушниках"
         fetchpriority="high"
       />
     </div>

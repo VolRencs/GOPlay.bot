@@ -6,10 +6,11 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 
 ## Stack and commands
 
-- Node ≥ 26.15.0, pnpm 12.31.0, ffmpeg with libopus. `ytrust 1.7.2` is installed as a native pnpm dependency.
+- Node ≥ 26.15.0, < 27, pnpm 12.31.0, ffmpeg with libopus. `ytrust 1.7.2` is installed as a native pnpm dependency.
 - `pnpm i --frozen-lockfile` — install.
 - `cp .env.example .env` — fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
-  `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+  `DISCORD_CLIENT_SECRET`, `BETTER_AUTH_URL` (`http://localhost:3000` locally),
+  `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
 - `pnpm dev` — run (bot + web together, `http://localhost:3000`).
 - `pnpm check` (`svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`) and `pnpm test` (`node --test test/*.test.ts`) —
   required before every PR. CI runs the same plus `pnpm test:coverage` and `pnpm build`.
@@ -26,7 +27,7 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 ## Where to change what
 
 - Bot slash commands: `src/bot/commands.ts` (RU description +
-  `description_localizations` for EN).
+  `description_localizations` for EN, including option descriptions).
 - Bot strings RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
   Add every new string in both languages at once.
 - DB schema: the project uses a single database (`data/bot.sqlite`).

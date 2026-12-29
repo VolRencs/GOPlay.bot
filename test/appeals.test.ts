@@ -83,7 +83,7 @@ test("status transitions follow the state machine", () => {
   assert.equal(reviewing.value.appeal.reviewed_by, "mod1");
   assert.equal(reviewing.value.reversal, null, "нет отмены наказания при взятии в работу");
   assert.equal(reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "reviewing", reviewerId: "mod1" }).ok, false, "повторное взятие запрещено");
-  const approved = reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "approved", reviewerId: "mod2", comment: "Ок, разблокирую." });
+  const approved = reviewAppeal({ guildId: "g1", appealId: appeal.value.id, action: "approved", reviewerId: "mod1", comment: "Ок, разблокирую." });
   assert.ok(approved.ok);
   assert.equal(approved.value.appeal.status, "approved");
   assert.equal(approved.value.appeal.moderator_comment, "Ок, разблокирую.");
@@ -250,7 +250,7 @@ test("recordPunishmentAndOffer writes the row and offers only for punishable typ
   assert.match(sent[0]!.content, /Тайм-аут/);
   recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "kick", reason: "ручной кик" });
   assert.equal(sent.length, 1, "кик не предлагает апелляцию");
-  assert.ok(db.prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='kick' AND reason='ручной кик'").get(), "кик всё равно записывается");
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='kick' AND reason='ручной кик'").get() as { count: number }).count, 1, "кик всё равно записывается");
   recordPunishmentAndOffer(fakeClient, { guildId: "g1", guildName: "g1", userId: "u2", type: "untimeout", reason: "снят" });
   assert.equal(sent.length, 1, "untimeout не предлагает апелляцию");
   assert.equal((db.prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE guild_id='g1' AND user_id='u2' AND type='untimeout'").get() as { count: number }).count, 1, "untimeout всё равно записывается");

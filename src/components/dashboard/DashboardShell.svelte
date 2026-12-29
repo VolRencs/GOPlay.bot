@@ -34,6 +34,8 @@
   let rootEl: HTMLElement;
   let barEl = $state<HTMLDivElement>();
   let ActivePanel = $state<Component | null>(null);
+  let panelLoadError = $state<string | null>(null);
+  let panelReloadToken = $state(0);
 
   const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
   const noHover = new MediaQuery("(hover: none)");
@@ -42,10 +44,14 @@
 
   $effect(() => {
     const current = tab;
+    void panelReloadToken;
     let cancelled = false;
+    panelLoadError = null;
     ActivePanel = null;
     void loadPanel(current).then(component => {
       if (!cancelled) ActivePanel = component;
+    }, () => {
+      if (!cancelled) panelLoadError = "Не удалось загрузить раздел. Проверьте соединение и попробуйте снова.";
     });
     return () => { cancelled = true; };
   });
@@ -121,6 +127,7 @@
 
   beforeNavigate(navigation => {
     if (allowLeave) { allowLeave = false; return; }
+    if (navigation.shallow) return;
     if (document.activeElement instanceof HTMLElement && rootEl?.contains(document.activeElement)) document.activeElement.blur();
     if (!isDirty) return;
     navigation.cancel();
@@ -150,7 +157,13 @@
     <Brand href="/" />
     <label class="mobile-section-picker">
       <span class="mobile-section-select">
-        <select value={tab} onchange={event => { if (isTabKey(event.currentTarget.value)) selectTab(event.currentTarget.value); }} aria-label="Раздел настроек">
+        <select value={tab} onchange={event => {
+          const select = event.currentTarget;
+          if (!isTabKey(select.value)) return;
+          const next = select.value;
+          selectTab(next);
+          if (select.value !== tab) select.value = tab;
+        }} aria-label="Раздел настроек">
           {#each TAB_GROUPS as group (group.label)}
             <optgroup label={group.label}>
               {#each group.keys as key (key)}
@@ -167,7 +180,7 @@
           <p class="sidebar-group-label">{group.label}</p>
           <div class="sidebar-group-items">
             {#each group.keys as key (key)}
-              {const Icon = $derived(TAB_DEFS[key].icon)}
+              {const Icon = TAB_DEFS[key].icon}
               <button type="button" class={tab === key ? "nav-item active" : "nav-item"} aria-current={tab === key ? "page" : undefined} onclick={() => selectTab(key)} {@attach reveal}>
                 <Icon size={18} />{TAB_DEFS[key].nav}
               </button>
@@ -191,12 +204,12 @@
     {#if resourcesError}
       <SectionError message={resourcesError} onRetry={dash.reloadResources} />
     {/if}
-    {#if !resourcesError || tab === "stats"}
-      {#if ActivePanel}
-        <ActivePanel />
-      {:else}
-        <SettingsSkeleton />
-      {/if}
+    {#if panelLoadError}
+      <SectionError message={panelLoadError} onRetry={() => { panelReloadToken++; }} />
+    {:else if ActivePanel && (resources !== null || tab === "stats")}
+      <ActivePanel />
+    {:else if !resourcesError}
+      <SettingsSkeleton />
     {/if}
   </section>
   {#if isDirty}

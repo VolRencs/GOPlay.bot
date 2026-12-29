@@ -20,6 +20,7 @@ export function createDashboardState(guildId: string) {
   let toastSeq = 0;
   const changes = new SvelteMap<string, () => ChangeEntry>();
   let savingAll = false;
+  let saveAllWarned = false;
 
   $effect(() => () => {
     for (const timer of toastTimers.values()) clearTimeout(timer);
@@ -48,7 +49,11 @@ export function createDashboardState(guildId: string) {
     toastTimers.set(id, timer);
   }
 
-  const notify: PanelNotify = (message, tone) => pushToast(message, tone ?? "ok");
+  const notify: PanelNotify = (message, tone) => {
+    const resolved = tone ?? "ok";
+    if (savingAll && resolved === "warn") saveAllWarned = true;
+    pushToast(message, resolved);
+  };
   const fail: PanelFail = message => pushToast(message, "error");
 
   const resourceLoad = createApiLoad<ResourcesGet>({
@@ -78,6 +83,7 @@ export function createDashboardState(guildId: string) {
     if (savingAll) return false;
     if (isSaveActive()) { notify("Дождитесь завершения текущего сохранения.", "warn"); return false; }
     savingAll = true;
+    saveAllWarned = false;
     try {
       let ok = true;
       let hadDirty = false;
@@ -88,10 +94,11 @@ export function createDashboardState(guildId: string) {
         ok = await entry.save(false) && ok;
       }
       const clean = [...changes.values()].every(entryFn => !entryFn().dirty);
-      if (ok && hadDirty && clean) notify("Все изменения сохранены.");
+      if (ok && hadDirty && clean && !saveAllWarned) notify("Все изменения сохранены.");
       return ok && clean;
     } finally {
       savingAll = false;
+      saveAllWarned = false;
     }
   }
 

@@ -75,6 +75,7 @@ export function parseTempchannelsInput(body: unknown): ParseResult<TempPutBody> 
   const rawPresets = (body as { presets?: unknown }).presets;
   if (!Array.isArray(rawPresets) || rawPresets.length > 50) return { ok: false, error: "Некорректный список шаблонов." };
   const presets: TempPresetInput[] = [];
+  const seenTriggers = new Set<string>();
   for (const raw of rawPresets) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "Некорректный шаблон." };
     const v = raw as Record<string, unknown>;
@@ -85,6 +86,8 @@ export function parseTempchannelsInput(body: unknown): ParseResult<TempPutBody> 
     if (!rawTriggers.every((id): id is string => typeof id === "string" && isSnowflake(id))) return { ok: false, error: "Некорректный канал-триггер." };
     const triggers = [...new Set(rawTriggers)];
     if (!triggers.length) return { ok: false, error: "Выберите хотя бы один канал-триггер." };
+    if (triggers.some(id => seenTriggers.has(id))) return { ok: false, error: "Канал-триггер уже используется в другом шаблоне." };
+    for (const id of triggers) seenTriggers.add(id);
     presets.push({ name, triggerChannelIds: triggers, config: configToDto(tempConfigFromValue(v.config)) });
   }
   return { ok: true, value: { presets } };

@@ -1,20 +1,41 @@
 type Entry<V> = { value: V; expiresAt: number };
 
+export type Limiter = {
+  <T>(fn: () => Promise<T>): Promise<T>;
+  acquire(): Promise<() => void>;
+};
+
 /** Runs at most `limit` async callbacks at once; queued callers wait for a free slot. */
-export function createLimiter(limit: number) {
+export function createLimiter(limit: number): Limiter {
   let active = 0;
   const queue: (() => void)[] = [];
-  return async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
+  const releaseSlot = () => {
+    active--;
+    const next = queue.shift();
+    if (next) {
+      active++;
+      next();
+    }
+  };
+  const acquire = async (): Promise<() => void> => {
     if (active >= limit) await new Promise<void>(resolve => queue.push(resolve));
     else active++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      releaseSlot();
+    };
+  };
+  const withSlot = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const release = await acquire();
     try {
       return await fn();
     } finally {
-      active--;
-      const next = queue.shift();
-      if (next) { active++; next(); }
+      release();
     }
   };
+  return Object.assign(withSlot, { acquire });
 }
 
 /** Serializes async work per key. A timeout stops waiting without releasing the active owner. */
@@ -122,19 +143,23 @@ export function memoProbe(probe: () => Promise<boolean>): () => Promise<boolean>
   const retryMs = 60_000;
   let cached: Promise<boolean> | null = null;
   let retryAt = 0;
+  const fail = (): boolean => {
+    cached = null;
+    retryAt = Date.now() + retryMs;
+    return false;
+  };
   return () => {
     if (cached) return cached;
     if (Date.now() < retryAt) return Promise.resolve(false);
-    const pending = probe();
+    let raw: Promise<boolean>;
+    try {
+      raw = probe();
+    } catch {
+      fail();
+      return Promise.resolve(false);
+    }
+    const pending = raw.then(ok => ok ? true : fail(), () => fail());
     cached = pending;
-    void pending.then(ok => {
-      if (ok) return;
-      cached = null;
-      retryAt = Date.now() + retryMs;
-    }, () => {
-      cached = null;
-      retryAt = Date.now() + retryMs;
-    });
     return pending;
   };
 }

@@ -213,3 +213,14 @@ test("утилиты очереди: время, удаление по инде�
   shuffleWithin(shuffled);
   assert.deepEqual([...shuffled].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
+
+test("runInResolveSlot возвращает таймаут, не дожидаясь зависшего native-вызова", async () => {
+  const { runInResolveSlot } = await import("../src/lib/player/resolver.ts");
+  const deferred = [Promise.withResolvers<string>(), Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+  const started = Date.now();
+  const results = await Promise.all(deferred.map((item, index) => runInResolveSlot(() => item.promise, 20, `timeout-${index}`)));
+  assert.deepEqual(results, ["timeout-0", "timeout-1", "timeout-2"]);
+  assert.ok(Date.now() - started < 500, "таймауты не ждут завершения native-вызова");
+  for (const item of deferred) item.resolve("late");
+  await new Promise(resolve => setTimeout(resolve, 20));
+});

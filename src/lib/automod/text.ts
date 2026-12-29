@@ -37,8 +37,9 @@ export function normalizeText(text: string): string {
 function deobfuscateLinks(text: string): string {
   return normalizeText(text)
     .replace(/\[\s*\.\s*\]|\(\s*\.\s*\)|\{\s*\.\s*\}/g, ".")
-    .replace(/\s+(?:dot|точка)\s+/giu, ".")
-    .replace(/\s*\.\s*/g, ".");
+    .replace(/(?<=[\p{L}\p{N}-])\s+(?:dot|точка)\s+(?=[\p{L}\p{N}-])/giu, ".")
+    .replace(/(?<=[\p{L}\p{N}-])\s+\.\s+(?=[\p{L}\p{N}-])/gu, ".")
+    .replace(/(?<=[\p{L}\p{N}-])\s+\.(?=[\p{L}\p{N}-])/gu, ".");
 }
 
 function stripTrailing(value: string): string {

@@ -86,7 +86,22 @@ export async function stopEvents(): Promise<void> {
   refreshRetries.clear();
   await Promise.allSettled([...queues.values()]);
   queues.clear();
+  queueGuilds.clear();
   pendingRefresh.clear();
+  for (const guildId of guildGenerations.keys()) guildGenerations.set(guildId, generationOf(guildId) + 1);
+}
+
+export function stopGuildEvents(guildId: string): void {
+  guildGenerations.set(guildId, generationOf(guildId) + 1);
+  const prefix = `${guildId}:`;
+  for (const [key, timer] of refreshRetries) {
+    if (!key.startsWith(prefix)) continue;
+    clearTimeout(timer);
+    refreshRetries.delete(key);
+  }
+  for (const [eventId, ownerGuild] of queueGuilds) {
+    if (ownerGuild === guildId) pendingRefresh.delete(eventId);
+  }
 }
 
 async function handleInteraction(i: Interaction): Promise<void> {
@@ -120,34 +135,42 @@ async function handleInteraction(i: Interaction): Promise<void> {
 }
 
 const queues = new Map<string, Promise<void>>();
+const queueGuilds = new Map<string, string>();
 const pendingRefresh = new Set<string>();
 const refreshRetries = new Map<string, ReturnType<typeof setTimeout>>();
+const guildGenerations = new Map<string, number>();
+const generationOf = (guildId: string): number => guildGenerations.get(guildId) ?? 0;
 function clearRefreshRetry(guildId: string, eventId: string): void {
   const key = `${guildId}:${eventId}`;
   const timer = refreshRetries.get(key);
   if (timer) { clearTimeout(timer); refreshRetries.delete(key); }
 }
-function scheduleRefreshRetry(guildId: string, eventId: string): void {
-  if (stopping) return;
+function scheduleRefreshRetry(guildId: string, eventId: string, generation = generationOf(guildId)): void {
+  if (stopping || generation !== generationOf(guildId)) return;
   const key = `${guildId}:${eventId}`;
   if (refreshRetries.has(key)) return;
   refreshRetries.set(key, setTimeout(() => {
     refreshRetries.delete(key);
-    if (!stopping) void refreshMessage(guildId, eventId);
+    if (!stopping && generation === generationOf(guildId)) void refreshMessage(guildId, eventId);
   }, 60_000).unref());
 }
 function refreshMessage(guildId: string, eventId: string): Promise<void> {
   if (stopping) return Promise.resolve();
+  const generation = generationOf(guildId);
   const running = queues.get(eventId);
   if (running) { pendingRefresh.add(eventId); return running; }
   const run = refreshMessageNow(guildId, eventId).catch((error: unknown) => {
     logger.warn("[EVENTS] Не удалось обновить сообщение события", guildId, eventId, error);
-    scheduleRefreshRetry(guildId, eventId);
+    scheduleRefreshRetry(guildId, eventId, generation);
   }).finally(() => {
-    if (queues.get(eventId) === run) queues.delete(eventId);
-    if (pendingRefresh.delete(eventId) && !stopping) void refreshMessage(guildId, eventId);
+    if (queues.get(eventId) === run) {
+      queues.delete(eventId);
+      queueGuilds.delete(eventId);
+    }
+    if (pendingRefresh.delete(eventId) && !stopping && generation === generationOf(guildId)) void refreshMessage(guildId, eventId);
   });
   queues.set(eventId, run);
+  queueGuilds.set(eventId, guildId);
   return run;
 }
 

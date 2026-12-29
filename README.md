@@ -3,13 +3,13 @@
 **Language: English | [Русский](README.ru.md)**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26.15-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15%20%3C27-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (SvelteKit + bot) sharing one SQLite database. Stack
-(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.0**,
+(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
@@ -30,7 +30,7 @@ are not supported.
 **Modules (configured from the dashboard, `/dashboard/[guildId]` tabs):**
 | Tab | What it does |
 |---|---|
-| Stats | Members/online, channels, roles, activity |
+| Stats | Members/online, messages, joins, activity |
 | Welcome | Text + image for new members and farewells (templates like `{user}`, `{server}`, `{count}`…; rendered via the native `welcome-render` package) |
 | Automod | Discord AutoMod (presets, custom words, spam, mentions, profile) + bot filters: flooding, links/invites, caps, emoji, attachments and channel requirements; exceptions, trap channel, escalation |
 | Roles | Self-assignable roles via buttons, selects and reactions |
@@ -55,7 +55,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0**, **pnpm 12.31.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0, < 27**, **pnpm 12.31.0**,
 **ffmpeg with libopus**. The native `ytrust 1.7.2` module is installed by `pnpm`.
 
 ```bash
@@ -70,6 +70,7 @@ pnpm i --frozen-lockfile
 cp .env.example .env
 # fill in .env (details in the .env.example header):
 # DISCORD_TOKEN / DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET,
+# BETTER_AUTH_URL (http://localhost:3000 is already set in .env.example),
 # BETTER_AUTH_SECRET (generate: openssl rand -base64 32),
 # ADMIN_DISCORD_IDS (your Discord ID, otherwise the admin section returns 403)
 
@@ -97,7 +98,9 @@ pnpm test    # node --test test/*.test.ts
 | `DISCORD_CLIENT_ID` | required | OAuth + invite link on the landing page |
 | `DISCORD_CLIENT_SECRET` | required | OAuth via Discord |
 | `DATABASE_PATH` | optional | SQLite path, default `data/bot.sqlite` |
-| `BETTER_AUTH_URL` | required in prod | Canonical URL (`https://…` in production) |
+| `HOST` / `PORT` | optional | Web bind address/port, default `127.0.0.1:3000` |
+| `PROTOCOL_HEADER` / `BODY_SIZE_LIMIT` | optional | Proxy protocol header and body limit, defaults `x-forwarded-proto` and `34M` |
+| `BETTER_AUTH_URL` | required | Canonical URL (local `http://localhost:3000`, production `https://…`) |
 | `BETTER_AUTH_SECRET` | required | Session secret; generate with `openssl rand -base64 32` |
 | `LOG_LEVEL` | optional | `debug` / `info` / `warn` / `error` / `silent`, default `info` |
 | `DEBUG` | optional | `1` enables debug logs when `LOG_LEVEL` is unset |

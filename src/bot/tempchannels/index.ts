@@ -54,6 +54,8 @@ export function registerTempChannels(client: Client) {
     const row = stmt.tempByChannel.get(channel.id);
     if (!row) return;
     stmt.tempDelete.run(channel.id);
+    const timer = emptinessTimers.get(channel.id);
+    if (timer) clearTimeout(timer.timer);
     emptinessTimers.delete(channel.id);
   });
 }
@@ -137,29 +139,46 @@ async function deleteTempChannel(guild: Guild, channel: VoiceChannel, failureMes
   return true;
 }
 
-const emptinessTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const emptinessTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; guildId: string }>();
+const guildGenerations = new Map<string, number>();
+const generationOf = (guildId: string): number => guildGenerations.get(guildId) ?? 0;
 export function stopTempChannels(): void {
-  for (const timer of emptinessTimers.values()) clearTimeout(timer);
+  for (const entry of emptinessTimers.values()) clearTimeout(entry.timer);
   emptinessTimers.clear();
+  for (const guildId of guildGenerations.keys()) guildGenerations.set(guildId, generationOf(guildId) + 1);
 }
-function scheduleEmptinessCheck(guild: Guild, channelId: string, delayMs = 500) {
-  const existing = emptinessTimers.get(channelId);
-  if (existing) clearTimeout(existing);
-  const timer = setTimeout(async () => {
+
+export function stopGuildTempChannels(guildId: string): void {
+  guildGenerations.set(guildId, generationOf(guildId) + 1);
+  for (const [channelId, entry] of emptinessTimers) {
+    if (entry.guildId !== guildId) continue;
+    clearTimeout(entry.timer);
     emptinessTimers.delete(channelId);
+  }
+}
+
+function scheduleEmptinessCheck(guild: Guild, channelId: string, delayMs = 500, generation = generationOf(guild.id)) {
+  if (generation !== generationOf(guild.id)) return;
+  const existing = emptinessTimers.get(channelId);
+  if (existing) clearTimeout(existing.timer);
+  const timer = setTimeout(async () => {
+    if (emptinessTimers.get(channelId)?.timer !== timer) return;
+    emptinessTimers.delete(channelId);
+    if (generation !== generationOf(guild.id)) return;
     try {
       const channel = await fetchTempChannel(guild, channelId);
-      if (channel === undefined) { scheduleEmptinessCheck(guild, channelId, 30_000); return; }
+      if (generation !== generationOf(guild.id)) return;
+      if (channel === undefined) { scheduleEmptinessCheck(guild, channelId, 30_000, generation); return; }
       if (!channel) { stmt.tempDelete.run(channelId); return; }
       if (isTempEmpty(channel) && !await deleteTempChannel(guild, channel, "[TEMP] Удаление пустого канала не удалось")) {
-        scheduleEmptinessCheck(guild, channelId, 30_000);
+        if (generation === generationOf(guild.id)) scheduleEmptinessCheck(guild, channelId, 30_000, generation);
       }
     } catch (error) {
       logger.warn("[TEMP] Проверка пустоты канала не удалась", guild.id, error);
-      scheduleEmptinessCheck(guild, channelId, 30_000);
+      if (generation === generationOf(guild.id)) scheduleEmptinessCheck(guild, channelId, 30_000, generation);
     }
   }, delayMs).unref();
-  emptinessTimers.set(channelId, timer);
+  emptinessTimers.set(channelId, { timer, guildId: guild.id });
 }
 
 async function createTempChannel(guild: Guild, member: GuildMember, settings: TempConfig, triggerChannelId: string) {
@@ -319,14 +338,18 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
     return;
   }
   const { guild, channel, row } = context;
+  const settings = tempConfigFromJson(row.config_json) ?? DEFAULT_SETTINGS;
   const value = i.fields.getTextInputValue("value").trim();
   if (action === "rename") {
+    if (settings.can_rename === 0) return respond(i, t("renameDisabled"));
     if (!value.length) return respond(i, t("emptyName"));
     try { await channel.setName(value.slice(0, 100)); }
     catch (error) { return failTempAction(i, error, "[TEMP] Переименование не удалось", guild.id, channel.id, t); }
     return respond(i, t("renamed",{name:value.slice(0,100)}));
   }
   if (action === "limit") {
+    if (settings.can_manage_access === 0) return respond(i, t("manageDisabled"));
+    if (!/^\d{1,2}$/.test(value)) return respond(i, t("limitRange"));
     const limit = Number(value);
     if (!Number.isInteger(limit) || limit < 0 || limit > 99) return respond(i, t("limitRange"));
     try { await channel.setUserLimit(limit); }
@@ -339,11 +362,13 @@ async function handleModalSubmit(i: ModalSubmitInteraction, action: string) {
   if (!target) return respond(i, t("userNotFound"));
   if (target.user.bot) return respond(i, t("badUser"));
   if (action === "allow" || action === "deny") {
+    if (settings.can_manage_access === 0) return respond(i, action === "allow" ? t("accessDisabled") : t("accessDisabled"));
     try { await channel.permissionOverwrites.edit(target, { Connect: action === "allow", Speak: action === "allow" }); }
     catch (error) { return failTempAction(i, error, "[TEMP] Доступ не изменён", guild.id, channel.id, t); }
     return respond(i, action === "allow" ? t("userAllowed",{id:targetId}) : t("userDenied",{id:targetId}));
   }
   if (action === "transfer") {
+    if (settings.can_manage_access === 0) return respond(i, t("manageDisabled"));
     if (targetId === row.owner_id) return respond(i, t("alreadyOwner"));
     const targetOwns = stmt.tempByOwner.get(guild.id, targetId);
     if (targetOwns) return respond(i, t("targetHasOwnChannel"));

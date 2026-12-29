@@ -26,8 +26,9 @@ function envIdList(name: string): string[] {
 function allowedDiscordIds(): string[] { return envIdList("DASHBOARD_ALLOWED_DISCORD_IDS"); }
 export function allowedAdminIds(): string[] { return envIdList("ADMIN_DISCORD_IDS"); }
 export function isAllowedAccount(discordAccount: { accountId: string } | undefined | null): boolean {
+  if (!discordAccount) return false;
   const allowedIds = allowedDiscordIds();
-  return !allowedIds.length || Boolean(discordAccount && allowedIds.includes(discordAccount.accountId));
+  return !allowedIds.length || allowedIds.includes(discordAccount.accountId);
 }
 // Keyed by access-token hash: a relogin naturally replaces the cache entry.
 type GuildCache = { guilds?: DiscordGuild[]; expiresAt: number; pending: Promise<DiscordGuild[]> | undefined; lastError?: unknown; errorExpiresAt?: number };
@@ -119,11 +120,8 @@ const botGuildsCache = ttlCacheAsync<string, Set<string>>(async () => {
 export async function configuredGuilds(requestHeaders: Headers, accountId?: string): Promise<DashboardGuild[]> {
   const allowed = (await discordGuilds(requestHeaders, accountId)).filter(canManageGuild);
   if (!allowed.length) return [];
-  let visible = allowed;
-  try {
-    const botGuilds = await botGuildsCache.get("bot");
-    visible = allowed.filter(guild => botGuilds.has(guild.id));
-  } catch {  }
+  const botGuilds = await botGuildsCache.get("bot");
+  const visible = allowed.filter(guild => botGuilds.has(guild.id));
   if (!visible.length) return [];
   const ids = visible.map(guild => guild.id);
   const configured = new Set(configuredGuildsStmt.all(JSON.stringify(ids)).map(row => row.id));

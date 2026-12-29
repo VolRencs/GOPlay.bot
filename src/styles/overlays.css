@@ -122,8 +122,8 @@
   right: .3rem;
   display: grid;
   place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 2rem;
+  height: 2rem;
   padding: 0;
   color: var(--muted);
   background: none;
@@ -140,9 +140,9 @@
   background: var(--veil);
 }
 
-.emoji-current .emoji-input-wrap input:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+.emoji-current .emoji-input-wrap input:not([type="checkbox"], [type="range"], [type="color"], [type="file"]) {
   margin-top: 0;
-  padding-right: 2.1rem;
+  padding-right: 2.5rem;
 }
 
 .emoji-popover {
@@ -150,9 +150,10 @@
   position-anchor: var(--emoji-anchor);
   inset: auto;
   top: anchor(bottom);
-  left: anchor(center);
-  translate: -50% 0;
-  width: min(340px, calc(100vw - 1.5rem));
+  right: anchor(right);
+  left: auto;
+  translate: 0 0;
+  width: min(340px, calc(100vw - 2rem - var(--safe-left) - var(--safe-right)));
   max-height: min(70dvh, 460px);
   margin: 8px 0 0;
   overflow: auto;
@@ -162,12 +163,38 @@
   box-shadow: var(--shadow-pop);
   color: var(--text);
   backdrop-filter: var(--glass-blur);
-  position-try-fallbacks: --emoji-above;
+  position-try-fallbacks: --emoji-viewport-right, --emoji-above, --emoji-above-viewport-right, --emoji-left, --emoji-above-left;
+}
+
+@position-try --emoji-viewport-right {
+  right: calc(1rem + var(--safe-right));
+  left: auto;
 }
 
 @position-try --emoji-above {
   top: auto;
   bottom: anchor(top);
+  margin: 0 0 8px;
+}
+
+@position-try --emoji-above-viewport-right {
+  top: auto;
+  bottom: anchor(top);
+  right: calc(1rem + var(--safe-right));
+  left: auto;
+  margin: 0 0 8px;
+}
+
+@position-try --emoji-left {
+  right: auto;
+  left: anchor(left);
+}
+
+@position-try --emoji-above-left {
+  top: auto;
+  bottom: anchor(top);
+  right: auto;
+  left: anchor(left);
   margin: 0 0 8px;
 }
 
@@ -189,7 +216,7 @@
   border-radius: 0;
 }
 
-.emoji-popover .ge-root input.ge-search:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+.emoji-popover .ge-root input.ge-search:not([type="checkbox"], [type="range"], [type="color"], [type="file"]) {
   width: 100%;
   margin-top: 0;
   padding: .42rem .6rem;
@@ -234,6 +261,12 @@ dialog.modal::backdrop {
   backdrop-filter: var(--glass-blur-overlay);
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  dialog.modal::backdrop {
+    background: var(--ink);
+  }
+}
+
 .modal h2 {
   margin: 0;
   font-size: 1.15rem;
@@ -255,12 +288,12 @@ dialog.modal::backdrop {
 
 .toast-stack {
   position: fixed;
-  right: 1.2rem;
-  bottom: max(1.2rem, env(safe-area-inset-bottom));
+  right: calc(1.2rem + var(--safe-right));
+  bottom: calc(1.2rem + var(--safe-bottom));
   z-index: 70;
   display: grid;
   gap: .5rem;
-  max-width: min(26rem, calc(100vw - 2.4rem));
+  max-width: min(26rem, calc(100vw - 2.4rem - var(--safe-left) - var(--safe-right)));
 }
 
 .toast {
@@ -318,8 +351,8 @@ dialog.modal::backdrop {
   flex: none;
   display: grid;
   place-items: center;
-  width: 1.45rem;
-  height: 1.45rem;
+  width: 1.875rem;
+  height: 1.875rem;
   padding: 0;
   background: transparent;
   border: 0;

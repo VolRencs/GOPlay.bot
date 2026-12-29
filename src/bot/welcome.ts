@@ -1,4 +1,4 @@
-import type { GuildMember, MessageCreateOptions } from "discord.js";
+import type { GuildMember, MessageCreateOptions, PartialGuildMember } from "discord.js";
 import { welcomeImage } from "./utils/welcome-image.ts";
 import { renderWelcomeTemplate, welcomeValues } from "../lib/welcome.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
@@ -18,15 +18,14 @@ export function invalidateWelcomeSettings(guildId: string): void {
   welcomeSettingsCache.delete(guildId);
 }
 
-function memberTemplate(template: string, member: GuildMember) {
+function memberTemplate(template: string, member: GuildMember | PartialGuildMember) {
   return renderWelcomeTemplate(template.replace(/\r\n?/g, "\n"), {
-    ...welcomeValues({ name: member.displayName, username: member.user.username, userId: member.id, server: member.guild.name, count: member.guild.memberCount, avatar: member.user.displayAvatarURL() }),
+    ...welcomeValues({ name: member.displayName, username: member.user.username, userId: member.id, server: member.guild.name, count: member.guild.memberCount, avatar: member.user.displayAvatarURL(), serverIcon: member.guild.iconURL() ?? "" }),
     user: userRef(member.id),
-    serverIcon: member.guild.iconURL() ?? "",
   });
 }
 
-async function renderMemberImage(member: GuildMember, setting: WelcomeDomain) {
+async function renderMemberImage(member: GuildMember | PartialGuildMember, setting: WelcomeDomain) {
   const started = performance.now();
   try {
     return await welcomeImage({
@@ -51,7 +50,7 @@ function attachmentRejected(error: unknown): boolean {
   return hasDiscordError(error, { status: [400, 403, 413], codes: [40005, 50035, 50013] });
 }
 
-export async function sendMemberEvent(member: GuildMember, event: "welcome" | "goodbye") {
+export async function sendMemberEvent(member: GuildMember | PartialGuildMember, event: "welcome" | "goodbye") {
   const setting = welcomeSettingsFor(member.guild.id);
   const welcome = event === "welcome";
   const enabled = welcome ? setting?.enabled : setting?.goodbye_enabled;

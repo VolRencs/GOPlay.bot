@@ -9,7 +9,7 @@ import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeErro
 import { escalationFactor, punishmentRank } from "../src/lib/automod/evaluate.ts";
 import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
 
-const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0, mentionCount: 0, everyone: false };
+const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0 };
 const features = (content: string, extra: Partial<typeof base> = {}) => extractFeatures({ ...base, ...extra, content });
 
 test("text: normalization and homoglyphs", () => {
@@ -26,6 +26,15 @@ test("text: links, subdomains and obfuscation", () => {
   assert.equal(matchDomain("notexample.com", "example.com"), false);
   assert.equal(features("discord.gg/abc").invites[0], "abc");
   assert.equal(features("обычный текст 5.0 и readme.md").hasLink, false);
+});
+
+test("text: sentence periods are not links, spaced and word obfuscation still work", () => {
+  for (const text of ["Привет. Как дела?", "Hello. World", "Hello. world", "It works. Great.", "Цена 5. Отлично"]) {
+    assert.equal(features(text).hasLink, false, text);
+  }
+  for (const text of ["evil [.] test", "evil . test", "evil .test", "evil dot test", "evil точка test"]) {
+    assert.ok(features(text).hosts.includes("evil.test"), text);
+  }
 });
 
 test("text: emoji, caps, media and attachments", () => {

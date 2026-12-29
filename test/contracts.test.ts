@@ -9,6 +9,7 @@ import { fromDto as fromMusic, musicDefaults, parseMusicInput, toDto as toMusic 
 import { parseAutoroleInput, toDto as toRole } from "../src/contracts/roles.ts";
 import { parseTempchannelsInput, toDto as toTempPreset } from "../src/contracts/tempchannels.ts";
 import { fromDto as fromWelcome, parseWelcomeInput, toDto as toWelcome, welcomeDefaults } from "../src/contracts/welcome.ts";
+import { welcomeValues } from "../src/lib/welcome.ts";
 
 test("welcome DTO converts booleans and image config", () => {
   const dto = toWelcome({ enabled: 1, channel_id: "1", message: "Hi", image_enabled: 0, background_path: null, image_config_json: "{}", goodbye_enabled: 1, goodbye_channel_id: null, goodbye_message: "Bye" });
@@ -107,6 +108,11 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345"], config: {} }] }).ok, true);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "", triggerChannelIds: [], config: {} }] }).ok, false);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345", "bad"], config: {} }] }).ok, false, "невалидный канал-триггер отклоняется");
+  assert.equal(parseTempchannelsInput({ presets: [
+    { name: "Room A", triggerChannelIds: ["123456789012345"], config: {} },
+    { name: "Room B", triggerChannelIds: ["123456789012345"], config: {} },
+  ] }).ok, false, "канал-триггер не может повторяться в разных шаблонах");
+  assert.equal(welcomeValues({ name: "U", server: "S", count: 1, avatar: "a", serverIcon: "https://cdn.example/icon.png" }).serverIcon, "https://cdn.example/icon.png");
   assert.equal(parseAppealReviewInput({ action: "approved", comment: " ok " }).ok, true);
   assert.equal(parseAppealReviewInput({ action: "deleted" }).ok, false);
   assert.equal(parseAppealListQuery(new URL("https://example.test/api?status=unknown"), "g1").ok, false);

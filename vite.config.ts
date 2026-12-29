@@ -8,13 +8,34 @@ import { defineConfig } from "vite";
 const envFile = join(process.cwd(), ".env");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
-export default defineConfig({
-  plugins: [
-    sveltekit({
-      adapter: adapter(),
-    }),
-  ],
-  ssr: {
-    external: ["welcome-render", "ytrust"],
-  },
+export default defineConfig(({ command }) => {
+  const dev = command === "serve";
+  return {
+    plugins: [
+      sveltekit({
+        adapter: adapter(),
+        csp: {
+          mode: "auto",
+          directives: {
+            "default-src": ["self"],
+            "script-src": dev ? ["self", "unsafe-inline", "unsafe-eval"] : ["self"],
+            "style-src": ["self", "unsafe-inline"],
+            "img-src": ["self", "data:", "blob:", "https:"],
+            "font-src": ["self", "data:"],
+            "connect-src": dev
+              ? ["self", "https://discord.com", "https://cdn.discordapp.com", "ws:", "wss:"]
+              : ["self", "https://discord.com", "https://cdn.discordapp.com"],
+            "object-src": ["none"],
+            "frame-ancestors": ["none"],
+            "frame-src": ["none"],
+            "base-uri": ["self"],
+            "form-action": ["self"],
+          },
+        },
+      }),
+    ],
+    ssr: {
+      external: ["welcome-render", "ytrust"],
+    },
+  };
 });

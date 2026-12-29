@@ -117,7 +117,10 @@
   grid-template-columns: 232px minmax(0, 1fr);
   gap: var(--space-4);
   min-height: 100dvh;
-  padding: var(--space-3);
+  padding-top: calc(var(--space-3) + var(--safe-top));
+  padding-right: calc(var(--space-3) + var(--safe-right));
+  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+  padding-left: calc(var(--space-3) + var(--safe-left));
   --pad-card: var(--space-4);
   --gap-stack: var(--space-3);
 }
@@ -133,10 +136,10 @@
 
 .sidebar {
   position: sticky;
-  top: var(--space-3);
+  top: calc(var(--space-3) + var(--safe-top));
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 2 * var(--space-3));
+  height: calc(100dvh - 2 * var(--space-3) - var(--safe-top) - var(--safe-bottom));
   padding: var(--space-3) var(--space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -233,7 +236,7 @@
 .unsaved-float {
   position: fixed;
   left: 50%;
-  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  bottom: calc(1.1rem + var(--safe-bottom));
   transform: translateX(-50%);
   z-index: 55;
   display: flex;
@@ -387,28 +390,6 @@
   mask-image:
     radial-gradient(circle at 0 0, #000 0, rgb(0 0 0 / 55%) 30%, transparent 60%),
     radial-gradient(circle at 100% 100%, #000 0, rgb(0 0 0 / 45%) 28%, transparent 58%);
-}
-
-.theme-preview.is-newyear::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -72px;
-  height: calc(100% + 72px);
-  opacity: .75;
-  background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--preview-glow) 90%, transparent) 0 1px, transparent 1.4px),
-    radial-gradient(circle, color-mix(in srgb, var(--preview-glow) 55%, transparent) 0 1px, transparent 1.4px);
-  background-size: 24px 24px, 36px 36px;
-  background-position: 0 0, 12px 8px;
-  animation: snow-preview 9s linear infinite;
-}
-
-@keyframes snow-preview {
-  to {
-    transform: translateY(72px);
-  }
 }
 
 .theme-preview.is-halloween {

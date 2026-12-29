@@ -8,6 +8,7 @@
   import HubProfile from "#components/dashboard/HubProfile.svelte";
   import HubSettings from "#components/dashboard/HubSettings.svelte";
   import StatusPill from "#components/dashboard/ui/StatusPill.svelte";
+  import ConfirmHost from "#components/dashboard/ui/ConfirmHost.svelte";
   import { guildIconUrl } from "#lib/format.ts";
   import type { PageData } from "./$types";
 
@@ -31,7 +32,7 @@
   <title>{active.title} · GOPlay</title>
 </svelte:head>
 
-<main class="settings-shell hub-shell">
+<main class="settings-shell">
   <aside class="sidebar" aria-label="Центр управления">
     <Brand href="/" />
     <label class="mobile-section-picker">
@@ -122,4 +123,5 @@
       {/if}
     {/if}
   </section>
+  <ConfirmHost />
 </main>

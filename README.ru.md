@@ -3,13 +3,13 @@
 **Язык: [English](README.md) | Русский**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26.15-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15%20%3C27-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (SvelteKit + бот) с одной SQLite-базой. Стек
-(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0**,
+(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
 pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
@@ -30,7 +30,7 @@ fallback-ов; старые браузеры и устройства без Java
 **Модули (настраиваются из дашборда, вкладки `/dashboard/[guildId]`):**
 | Вкладка | Что умеет |
 |---|---|
-| Статистика | Участники/онлайн, каналы, роли, активность |
+| Статистика | Участники/онлайн, сообщения, приток, активность |
 | Приветствие | Текст + картинка для новых участников и прощание (шаблоны `{user}`, `{server}`, `{count}`…; рендер через нативный пакет `welcome-render`) |
 | Автомодерация | Discord AutoMod (пресеты, свои слова, спам, упоминания, профиль) + фильтры бота: флуд, ссылки/инвайты, caps, emoji, вложения и требования к каналам; исключения, trap-канал, эскалация |
 | Роли | Самовыдача через кнопки, селекты и реакции |
@@ -55,7 +55,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0**, **pnpm 12.31.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0, < 27**, **pnpm 12.31.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.7.2` устанавливается через `pnpm`.
 
 ```bash
@@ -70,6 +70,7 @@ pnpm i --frozen-lockfile
 cp .env.example .env
 # заполните .env (подробности — в шапке .env.example):
 # DISCORD_TOKEN / DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET,
+# BETTER_AUTH_URL (http://localhost:3000 уже указан в .env.example),
 # BETTER_AUTH_SECRET (сгенерировать: openssl rand -base64 32),
 # ADMIN_DISCORD_IDS (ваш Discord ID, иначе раздел администрирования отвечает 403)
 
@@ -97,7 +98,9 @@ pnpm test    # node --test test/*.test.ts
 | `DISCORD_CLIENT_ID` | обязательна | OAuth + invite-ссылка на лендинге |
 | `DISCORD_CLIENT_SECRET` | обязательна | OAuth через Discord |
 | `DATABASE_PATH` | опционально | Путь к SQLite, по умолчанию `data/bot.sqlite` |
-| `BETTER_AUTH_URL` | обязательна в проде | Канонический URL (`https://…` в проде) |
+| `HOST` / `PORT` | опционально | Адрес и порт веб-сервера, по умолчанию `127.0.0.1:3000` |
+| `PROTOCOL_HEADER` / `BODY_SIZE_LIMIT` | опционально | Заголовок протокола прокси и лимит тела, по умолчанию `x-forwarded-proto` и `34M` |
+| `BETTER_AUTH_URL` | обязательна | Канонический URL (локально `http://localhost:3000`, в проде `https://…`) |
 | `BETTER_AUTH_SECRET` | обязательна | Секрет сессий; генерация: `openssl rand -base64 32` |
 | `LOG_LEVEL` | опционально | `debug` / `info` / `warn` / `error` / `silent`, по умолчанию `info` |
 | `DEBUG` | опционально | `1` включает debug-логи, если `LOG_LEVEL` не задан |

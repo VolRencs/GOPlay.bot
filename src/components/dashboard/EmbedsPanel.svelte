@@ -11,7 +11,7 @@
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import { asFields, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
-  import { apiGet, apiJson, apiSend } from "./api.ts";
+  import { apiGet, apiJson, apiSend, apiUpload } from "./api.ts";
   import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
   import { MediaField as MediaFieldState, mediaPreview } from "./actions.svelte.ts";
   import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
@@ -39,6 +39,25 @@
     thumbnail: string;
   };
   const emptyEmbedForm = (): EmbedForm => ({ published: false, name: "", mode: "embed", title: "", description: "", footer: "", author: "", authorUrl: "", authorIcon: "", color: DEFAULT_ACCENT, fields: [], image: "", thumbnail: "" });
+  function embedFormFromItem(item: EmbedDto): EmbedForm {
+    const p = item.payload;
+    return {
+      id: item.id,
+      published: Boolean(item.messageId),
+      name: item.name,
+      mode: item.mode,
+      title: p.title ?? "",
+      description: p.description ?? "",
+      footer: p.footer?.text ?? "",
+      author: p.author?.name ?? "",
+      authorUrl: p.author?.url ?? "",
+      authorIcon: p.author?.iconUrl ?? "",
+      color: colorNumberToHex(p.color),
+      fields: (p.fields ?? []).map(field => ({ ...field, inline: Boolean(field.inline) })),
+      image: p.image?.url ?? "",
+      thumbnail: p.thumbnail?.url ?? "",
+    };
+  }
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -61,6 +80,7 @@
   const loading = $derived(resource.loading);
 
   let channel = $state("");
+  let pendingBaselineId = $state<number | null>(null);
   const draft = createConfigDraft<EmbedForm>(emptyEmbedForm, true);
   const form = $derived(draft.value);
   const formDirty = $derived(draft.dirty);
@@ -78,14 +98,26 @@
   const draftKey = `goplay-draft-embeds-${dash.guildId}`;
   createSessionDraft(draftKey, () => Boolean(guildId) && dirty, () => [form], () => form);
   createSessionDraftRestore(draftKey, d => {
-    const savedId = typeof d.id === "number" ? d.id : undefined;
+    const savedId = typeof d.id === "number" && Number.isInteger(d.id) && d.id > 0 ? d.id : undefined;
     if (savedId === undefined && !Object.keys(d).length) return;
+    const savedColor = asString(d.color, DEFAULT_ACCENT);
+    if (savedId !== undefined) pendingBaselineId = savedId;
     setForm({
       ...(savedId !== undefined ? { id: savedId, published: d.published === true } : {}),
       name: asString(d.name), mode: d.mode === "text" ? "text" : "embed", title: asString(d.title), description: asString(d.description),
       footer: asString(d.footer), author: asString(d.author), authorUrl: asString(d.authorUrl), authorIcon: asString(d.authorIcon),
-      color: asString(d.color, DEFAULT_ACCENT), fields: asFields(d.fields), image: asString(d.image), thumbnail: asString(d.thumbnail),
+      color: /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : DEFAULT_ACCENT, fields: asFields(d.fields), image: asString(d.image), thumbnail: asString(d.thumbnail),
     });
+  });
+
+  $effect(() => {
+    const id = pendingBaselineId;
+    if (id === null) return;
+    if (form.id !== id) { pendingBaselineId = null; return; }
+    const item = items.find(entry => entry.id === id);
+    if (!item) return;
+    draft.markSaved(embedFormFromItem(item));
+    pendingBaselineId = null;
   });
 
   const payload: EmbedPayload = $derived({
@@ -119,37 +151,23 @@
 
   async function editTemplate(item: EmbedDto) {
     if (!(await confirmDiscard(dirty))) return;
+    pendingBaselineId = null;
     clearSessionDraft(draftKey);
-    const p = item.payload;
-    const next: EmbedForm = {
-      id: item.id,
-      published: Boolean(item.messageId),
-      name: item.name,
-      mode: item.mode,
-      title: p.title ?? "",
-      description: p.description ?? "",
-      footer: p.footer?.text ?? "",
-      author: p.author?.name ?? "",
-      authorUrl: p.author?.url ?? "",
-      authorIcon: p.author?.iconUrl ?? "",
-      color: colorNumberToHex(p.color),
-      fields: (p.fields ?? []).map(field => ({ ...field, inline: Boolean(field.inline) })),
-      image: p.image?.url ?? "",
-      thumbnail: p.thumbnail?.url ?? "",
-    };
-    draft.commit(next);
+    draft.commit(embedFormFromItem(item));
     image.clear(); thumbnail.clear(); authorIcon.clear();
     composerEl?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function reset(force = false) {
     if (!force && !(await confirmDiscard(dirty))) return;
+    pendingBaselineId = null;
     draft.commit(emptyEmbedForm());
     image.clear(); thumbnail.clear(); authorIcon.clear();
     clearSessionDraft(draftKey);
   }
 
   function restoreSaved() {
+    pendingBaselineId = null;
     draft.reset();
     image.clear(); thumbnail.clear(); authorIcon.clear();
     clearSessionDraft(draftKey);
@@ -170,7 +188,7 @@
     if (thumbnail.file) upload.set("thumbnailFile", thumbnail.file);
     if (authorIcon.file) upload.set("authorFile", authorIcon.file);
     const ok = await panelAction.run(
-      () => apiSend<{ id?: number; payload?: EmbedPayload }>(guildEndpoint(guildId, "embeds"), { method: "POST", body: upload }, "Не удалось сохранить сообщение."),
+      () => apiUpload<{ id?: number; payload?: EmbedPayload }>(guildEndpoint(guildId, "embeds"), upload, "Не удалось сохранить сообщение."),
       data => {
         const message = report ? { message: action === "save" ? "Шаблон сохранён. Его можно отправить из списка выше." : "Опубликованное сообщение обновлено." } : undefined;
         if (draft.value.id !== requestForm.id) return message;

@@ -13,7 +13,7 @@ import { channelRef } from "#lib/format.ts";
 import { embedUploadPrefix, embedUploadsDir, rejectOversized } from "#lib/uploads.ts";
 import { logger } from "#lib/logger.ts";
 import { BRAND_COLOR, colorNumberToHex } from "#lib/colors.ts";
-import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, discordMessageBody, persistUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, cleanupUnusedEmbedImages, collectFormAssets, deleteUnusedEmbedImages, discordMessageBody, embedImageNamesForGuild, persistUploadedAssets, reattachStoredAssets, removeUploadedAssets, type UploadAssetSet } from "#lib/assets.ts";
 import { embedCharacterCount, EMBED_LIMITS, normalizeEmbedContent, sendingToDto, toDiscordEmbed, toDto as toEmbedDto, type EmbedContent, type EmbedsGetDto } from "#contracts/embeds.ts";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { bumpSettingsVersion } from "#lib/settings-cache.ts";
@@ -78,6 +78,31 @@ async function verifySendings(guildId: string): Promise<EmbedsGetDto> {
   return { embeds: embedsQueries.list.all(guildId).map(toEmbedDto), sendings: sendings.map(sendingToDto) };
 }
 
+async function restorePublishedEmbedMessage(guildId: string, current: { channel_id: string | null; message_id: string | null; mode: string; payload_json: string }): Promise<void> {
+  if (!current.channel_id || !current.message_id) return;
+  const payload = safeJson<EmbedContent | null>(current.payload_json, null);
+  if (!payload) return;
+  const targets = ["author", "thumbnail", "image"] as const;
+  const stored = await reattachStoredAssets<(typeof targets)[number]>({
+    targets,
+    urlOf: target => target === "author" ? payload.author?.iconUrl : target === "image" ? payload.image?.url : payload.thumbnail?.url,
+    skipTargets: [],
+    prefix: embedUploadPrefix(guildId),
+    dir: embedUploadsDir(guildId),
+    setAsset: (target, url) => {
+      if (target === "author" && payload.author) payload.author.iconUrl = url;
+      else if (target === "thumbnail") payload.thumbnail = { url };
+      else if (target === "image") payload.image = { url };
+    },
+    optional: true,
+  });
+  const bodyData = current.mode === "text"
+    ? { content: payload.description ?? "", allowed_mentions: { parse: [] } }
+    : { embeds: [toDiscordEmbed(payload)], allowed_mentions: { parse: [] } };
+  const { body, headers } = discordMessageBody(bodyData, stored.assets);
+  await discordFetch(`/channels/${current.channel_id}/messages/${current.message_id}`, { method: "PATCH", headers, body });
+}
+
 export const GET = guildRoute(async (_request, { guildId }) => {
   return json<EmbedsGetDto>(embedsDto(guildId));
 });
@@ -134,16 +159,28 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
     const before=data.id?embedsQueries.byId.get(data.id,guildId):undefined;
     if (data.id && !before) return jsonError("Шаблон не найден.", 404);
+    const previousFilenames = before ? embedImageNamesForGuild(before.payload_json, guildId) : [];
+    const saved=JSON.stringify(payload);
+    let result;
+    try {
+      await persistAssets();
+      result=withTransaction(() => {
+        const written=data.id
+          ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,data.channelId||null,data.channelId||null,Date.now(),data.id,guildId)
+          : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
+        if (!data.id || written.changes > 0) bumpSettingsVersion(guildId);
+        return written;
+      });
+    } catch (error) {
+      await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
+      throw error;
+    }
+    if (data.id && result.changes === 0) {
+      await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
+      return jsonError("Шаблон не найден.", 404);
+    }
     after(() => cleanupUnusedEmbedImages(guildId));
-    await persistAssets();
-    const saved=JSON.stringify(payload), result=withTransaction(() => {
-      const written=data.id
-        ? embedsQueries.saveUpdate.run(data.name.trim(),saved,mode,data.channelId||null,data.channelId||null,data.channelId||null,Date.now(),data.id,guildId)
-        : embedsQueries.saveInsert.run(guildId,data.name.trim(),saved,data.channelId||null,mode,Date.now());
-      if (!data.id || written.changes > 0) bumpSettingsVersion(guildId);
-      return written;
-    });
-    if (data.id && result.changes === 0) return jsonError("Шаблон не найден.", 404);
+    after(() => deleteUnusedEmbedImages(guildId, previousFilenames));
     if(before) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}»: `,
       {"Название":before.name,"Режим":before.mode==="text"?"текст":"embed",...payloadDisplay(before.payload_json)},
       {"Название":data.name.trim(),"Режим":mode==="text"?"текст":"embed",...payloadDisplay(saved)},
@@ -158,17 +195,30 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const channelCheck = await validateResources(guildId, { channels: { ids: [channelId], types: CHANNEL_TYPES.text } });
   if (!channelCheck.ok) return resourceError(channelCheck);
   const discordPayload=toDiscordEmbed(payload);
-  const bodyData=mode==="text"?{content:payload.description??"",allowed_mentions:{parse:[]}}:{embeds:[discordPayload],allowed_mentions:{parse:[]}}; const { body, headers } = discordMessageBody(bodyData, assets);
+  const bodyData=mode==="text"?{content:payload.description??"",allowed_mentions:{parse:[]}}:{embeds:[discordPayload],allowed_mentions:{parse:[]}};
+  const { body, headers } = discordMessageBody(bodyData, assets);
+  const previousFilenames = current ? embedImageNamesForGuild(current.payload_json, guildId) : [];
+  try {
+    await persistAssets();
+  } catch (error) {
+    await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
+    throw error;
+  }
   const endpoint=`/channels/${channelId}/messages${data.updateMessage?`/${current!.message_id}`:""}`;
   const sent = await discordFetch(endpoint, { method: data.updateMessage ? "PATCH" : "POST", headers, body }).catch(() => null);
   const sendError = data.updateMessage ? "Не удалось обновить опубликованное сообщение" : "Не удалось отправить сообщение в выбранный канал";
-  if (!sent?.ok) return jsonError(sendError, 502);
+  if (!sent?.ok) {
+    await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
+    return jsonError(sendError, 502);
+  }
   const message = await sent.json().catch(() => null) as { id?: string } | null;
-  if (!message?.id) return jsonError(sendError, 502);
+  if (!message?.id) {
+    await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
+    return jsonError(sendError, 502);
+  }
   const messageId = message.id;
   let persisted = "";
   try {
-    await persistAssets();
     persisted = JSON.stringify(payload);
     withTransaction(() => {
       const result=data.id
@@ -178,10 +228,16 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
       bumpSettingsVersion(guildId);
     });
   } catch (error) {
-    if (!data.updateMessage) await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);
+    if (data.updateMessage && current) {
+      await restorePublishedEmbedMessage(guildId, current).catch(restoreError => logger.warn("[EMBEDS] Не удалось восстановить сообщение после ошибки сохранения", guildId, restoreError));
+    } else {
+      await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);
+    }
+    await removeUploadedAssets(embedUploadsDir(guildId), assets, originals);
     throw error;
   }
   after(() => cleanupUnusedEmbedImages(guildId));
+  after(() => deleteUnusedEmbedImages(guildId, previousFilenames));
   if(current) recordDashboardDiff(guildId,user,AUDIT_SECTION.embeds,`Шаблон «${data.name.trim()}» ${data.updateMessage ? "обновлён" : "отправлен заново"}: `,
     {"Название":current.name,"Режим":current.mode==="text"?"текст":"embed","Канал":current.channel_id?channelRef(current.channel_id):null,...payloadDisplay(current.payload_json)},
     {"Название":data.name.trim(),"Режим":mode==="text"?"текст":"embed","Канал":channelRef(channelId),...payloadDisplay(persisted)},
@@ -222,12 +278,14 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   for (const target of targets.values()) {
     if (!(await deleteDiscordMessage(target.channel_id, target.message_id))) failed++;
   }
+  const previousFilenames = embedImageNamesForGuild(item.payload_json, guildId);
   withTransaction(() => {
     for (const target of targets.values()) stmt.panelDelete.run(guildId,target.channel_id,target.message_id);
     embedsQueries.delete.run(id,guildId);
     bumpSettingsVersion(guildId);
   });
   after(() => cleanupUnusedEmbedImages(guildId));
+  if (!failed) after(() => deleteUnusedEmbedImages(guildId, previousFilenames));
   recordDashboardChange(guildId, user, AUDIT_SECTION.embeds, `Удалён шаблон «${item.name}»${failed ? ` (не удалено сообщений: ${failed})` : ""}`);
   return json({ok:true, ...(failed ? { warning: `Не удалось удалить сообщений в Discord: ${failed}. Шаблон удалён из панели.` } : {})});
 });

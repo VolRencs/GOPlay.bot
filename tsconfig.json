@@ -29,7 +29,8 @@
   ],
   "contentMappers": [
     {
-      "package": "@sveltejs/ts-content-mapper"
+      "package": "@sveltejs/ts-content-mapper",
+      "include": ["src/**/*.svelte"]
     }
   ]
 }

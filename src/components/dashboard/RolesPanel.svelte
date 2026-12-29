@@ -2,7 +2,8 @@
   import { Trash2 } from "@lucide/svelte";
   import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type EmbedsGetDto, type PanelOptionInput, type RolePanelRowDto, type SavedRolePanel } from "./types.ts";
   import { roleStyleLabels } from "../../lib/labels.ts";
-  import { DEFAULT_NOTIFY_TEMPLATE, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
+  import { DEFAULT_NOTIFY_TEMPLATE, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
+  import { stripVariationSelectors, toDiscordReaction } from "goemoji/discord";
   import { ROLE_MODES, type AutoroleDto, type RoleMode } from "../../contracts/roles.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import RangeField from "./ui/RangeField.svelte";
@@ -91,6 +92,7 @@
   const mode = $derived(form.mode);
   const notify = $derived(form.notify);
   const template = $derived(form.template);
+  const optionLimit = $derived(style === "reaction" ? REACTION_OPTION_LIMIT : SELECT_OPTION_LIMIT);
 
   const set = (patch: Partial<PanelDraft>) => draft.setValue(current => ({ ...current, ...patch }));
   const updateOption = (index: number, change: Partial<PanelOptionInput>) => set({ options: options.with(index, { ...options[index]!, ...change }) });
@@ -128,7 +130,13 @@
     if (panelAction.busy) return false;
     const sending = sendings.find(x => x.id === Number(form.sendingId));
     if (!sending) { dash.fail("Выберите отправленное сообщение."); return false; }
-    if (!form.options.some(o => o.roleId)) { dash.fail("Добавьте хотя бы одну роль."); return false; }
+    const activeOptions = form.options.filter(o => o.roleId);
+    if (!activeOptions.length) { dash.fail("Добавьте хотя бы одну роль."); return false; }
+    if (activeOptions.length > optionLimit) { dash.fail(`Для этого типа панели доступно не более ${optionLimit} ролей.`); return false; }
+    if (form.style === "reaction") {
+      const reactions = activeOptions.map(o => toDiscordReaction(stripVariationSelectors(o.emoji).slice(0, 96) || "✅"));
+      if (new Set(reactions).size !== reactions.length) { dash.fail("Эмодзи реакций должны быть уникальными."); return false; }
+    }
     const requestValue = draft.value;
     const requestSnapshot = stableJson(requestValue);
     const ok = await panelAction.run(
@@ -216,7 +224,11 @@
           /></label>
           <label>Тип<Select
             value={style}
-            onChange={value => set({ style: value as PanelDraft["style"] })}
+            onChange={value => {
+              const nextStyle = value as PanelDraft["style"];
+              const maxLimit = nextStyle === "reaction" ? REACTION_OPTION_LIMIT : SELECT_OPTION_LIMIT;
+              set({ style: nextStyle, limit: Math.min(limit, maxLimit) });
+            }}
             ariaLabel="Тип панели"
             options={[{ value: "buttons", label: "Кнопка" }, { value: "select", label: "Меню выбора" }, { value: "reaction", label: "Реакция" }]}
           /></label>
@@ -252,17 +264,17 @@
                 </div>
               {/each}
             </div>
-            <button type="button" class="btn secondary" disabled={options.length >= SELECT_OPTION_LIMIT} onclick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
+            <button type="button" class="btn secondary" disabled={options.length >= optionLimit} onclick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
           </div>
           <RangeField
             className="field-wide"
             label="Лимит ролей"
             value={limit}
             min={0}
-            max={SELECT_OPTION_LIMIT}
+            max={optionLimit}
             formatValue={value => value ? `${value}` : "Без лимита"}
             minLabel="0"
-            maxLabel={String(SELECT_OPTION_LIMIT)}
+            maxLabel={String(optionLimit)}
             hint="Сколько ролей участник может выбрать в этой панели одновременно."
             onChange={value => set({ limit: value })}
           />

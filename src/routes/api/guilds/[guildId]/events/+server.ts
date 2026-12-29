@@ -11,7 +11,7 @@ import { channelRef, formatTime, parsePagination, roleRef, userRef } from "#lib/
 import { eventStatusMeta } from "#lib/labels.ts";
 import { guildLang } from "#lib/i18n/bot.ts";
 import { eventUploadPrefix, eventUploadsDir, rejectOversized } from "#lib/uploads.ts";
-import { AssetError, cleanupUnusedEventImages, collectFormAssets, discordMessageBody, persistUploadedAssets, reattachStoredAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
+import { AssetError, cleanupUnusedEventImages, collectFormAssets, deleteUnusedEventImages, discordMessageBody, eventImageNames, persistUploadedAssets, reattachStoredAssets, removeUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "#lib/assets.ts";
 import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, removeParticipant, updateEvent, updateEventMessage } from "#lib/events/store.ts";
 import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "#lib/events/embed.ts";
 import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "#lib/events/types.ts";
@@ -96,29 +96,54 @@ async function sendOrEdit(channelId: string, messageId: string | null, embed: Ev
   }
 }
 
-async function syncDiscord(current: EventRow, channelId: string, embed: EventEmbedPayload, buttons: RenderedEventButton[], files: readonly StoredAsset<EventImageTarget>[]): Promise<{ messageId: string | null; warning: string | null; publishFailed?: boolean }> {
+type SyncResult = {
+  messageId: string | null;
+  warning: string | null;
+  publishFailed?: boolean;
+  patchFailed?: boolean;
+  oldMessage?: { channelId: string; messageId: string };
+};
+
+async function syncDiscord(current: EventRow, channelId: string, embed: EventEmbedPayload, buttons: RenderedEventButton[], files: readonly StoredAsset<EventImageTarget>[]): Promise<SyncResult> {
   const active = current.status === "scheduled" || current.status === "live";
   if ((!current.message_id || current.channel_id !== channelId) && active) {
     // Publish first: a failed send must not destroy the existing announcement.
     const sent = await sendOrEdit(channelId, null, embed, buttons, current.id, files);
     if (!("id" in sent)) return { messageId: null, warning: "Не удалось отправить сообщение события в канал.", ...(current.message_id ? { publishFailed: true } : {}) };
-    let warning: string | null = null;
-    if (current.message_id) {
-      const deleted = await discordFetch(`/channels/${current.channel_id}/messages/${current.message_id}`, { method: "DELETE" })
-        .then(response => response.ok || response.status === 404, () => false);
-      if (!deleted) warning = "Новое сообщение отправлено, но старое удалить не удалось.";
-    }
-    return { messageId: sent.id, warning };
+    return {
+      messageId: sent.id,
+      warning: null,
+      ...(current.message_id ? { oldMessage: { channelId: current.channel_id, messageId: current.message_id } } : {}),
+    };
   }
   const messageId = active ? current.message_id : current.message_id && current.channel_id === channelId ? current.message_id : null;
   if (!messageId) return { messageId: null, warning: null };
   const patched = await sendOrEdit(channelId, messageId, embed, buttons, current.id, files);
   if ("id" in patched) return { messageId: patched.id, warning: null };
-  if (patched.status !== 404) return { messageId, warning: "Не удалось обновить сообщение события — попробуйте ещё раз." };
+  if (patched.status !== 404) return { messageId, warning: "Не удалось обновить сообщение события — попробуйте ещё раз.", patchFailed: true };
   if (!active) return { messageId: null, warning: null };
   const resent = await sendOrEdit(channelId, null, embed, buttons, current.id, files);
   if ("id" in resent) return { messageId: resent.id, warning: null };
   return { messageId: null, warning: "Не удалось восстановить сообщение события." };
+}
+
+async function restoreEventMessage(guildId: string, lang: ReturnType<typeof guildLang>, current: EventRow): Promise<void> {
+  if (!current.message_id) return;
+  const counts = eventCounts(current.id);
+  const renderable = renderableOf(current);
+  const embed = renderEventEmbed(lang, renderable, parseEventEmbed(current.embed_json), counts);
+  const buttons = renderEventButtons(renderable, parseEventButtons(current.buttons_json), counts);
+  const stored = await reattachStoredAssets<EventImageTarget>({
+    targets: ["thumbnail", "image"],
+    urlOf: target => target === "thumbnail" ? embed.thumbnail?.url : embed.image?.url,
+    skipTargets: [],
+    prefix: eventUploadPrefix(guildId),
+    dir: eventUploadsDir(guildId),
+    setAsset: (target, url) => setEmbedAsset(embed, target, url),
+    optional: true,
+  });
+  const restored = await sendOrEdit(current.channel_id, current.message_id, embed, buttons, current.id, stored.assets);
+  if (!("id" in restored)) throw new Error(`event message restore failed (${restored.status})`);
 }
 
 export const GET = guildRoute(async (request, { guildId }) => {
@@ -179,19 +204,44 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   const renderable: RenderableEvent = { status: input.status, scheduledAt: input.scheduledAt, maxParticipants: input.maxParticipants, registrationEnabled: input.registrationEnabled, waitlistEnabled: input.waitlistEnabled };
   const rendered = renderEventEmbed(lang, renderable, embed, counts);
   const buttons = renderEventButtons(renderable, input.buttons, counts);
+  const previousFilenames = current ? eventImageNames(current.embed_json, guildId) : [];
   if (current) {
-    const sync = await syncDiscord(current, input.channelId, rendered, buttons, assets);
-    if (sync.publishFailed) return jsonError("Не удалось отправить сообщение события в новый канал. Изменения не сохранены.", 502);
-    warning = sync.warning;
-    let updated: EventRow | null;
     try {
       await persistAssets();
-      updated = updateEvent(guildId, current.id, { ...input, messageId: sync.messageId });
     } catch (error) {
-      cleanupUnusedEventImages(guildId).catch(() => null);
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
       throw error;
     }
-    if (!updated) return jsonError("Событие было удалено во время сохранения.", 409);
+    const sync = await syncDiscord(current, input.channelId, rendered, buttons, assets);
+    if (sync.publishFailed || sync.patchFailed) {
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
+      return jsonError(sync.patchFailed ? "Не удалось обновить сообщение события. Изменения не сохранены." : "Не удалось отправить сообщение события в новый канал. Изменения не сохранены.", 502);
+    }
+    warning = sync.warning;
+    const rollbackDiscord = async () => {
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
+      if (sync.messageId && sync.messageId !== current.message_id) {
+        await discordFetch(`/channels/${input.channelId}/messages/${sync.messageId}`, { method: "DELETE" }).catch(() => null);
+      } else {
+        await restoreEventMessage(guildId, lang, current).catch(error => logger.warn("[EVENTS] Не удалось восстановить сообщение события", guildId, current.id, error));
+      }
+    };
+    let updated: EventRow | null;
+    try {
+      updated = updateEvent(guildId, current.id, { ...input, messageId: sync.messageId });
+      if (!updated) {
+        await rollbackDiscord();
+        return jsonError("Событие было удалено во время сохранения.", 409);
+      }
+    } catch (error) {
+      await rollbackDiscord();
+      throw error;
+    }
+    if (sync.oldMessage) {
+      const deleted = await discordFetch(`/channels/${sync.oldMessage.channelId}/messages/${sync.oldMessage.messageId}`, { method: "DELETE" })
+        .then(response => response.ok || response.status === 404, () => false);
+      if (!deleted) warning = "Новое сообщение отправлено, но старое удалить не удалось.";
+    }
     saved = updated;
     const active = input.status !== "completed" && input.status !== "cancelled";
     const participants = eventParticipants(current.id);
@@ -203,18 +253,27 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     }
   } else {
     const id = crypto.randomUUID();
-    const sent = await sendOrEdit(input.channelId, null, rendered, buttons, id, assets);
-    if (!("id" in sent)) return jsonError("Не удалось отправить сообщение в выбранный канал.", 502);
     try {
       await persistAssets();
+    } catch (error) {
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
+      throw error;
+    }
+    const sent = await sendOrEdit(input.channelId, null, rendered, buttons, id, assets);
+    if (!("id" in sent)) {
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
+      return jsonError("Не удалось отправить сообщение в выбранный канал.", 502);
+    }
+    try {
       saved = insertEvent(guildId, { ...input, id, messageId: sent.id });
     } catch (error) {
       await discordFetch(`/channels/${input.channelId}/messages/${sent.id}`, { method: "DELETE" }).catch(() => null);
-      cleanupUnusedEventImages(guildId).catch(() => null);
+      await removeUploadedAssets(eventUploadsDir(guildId), assets, originals);
       throw error;
     }
   }
   after(() => cleanupUnusedEventImages(guildId));
+  after(() => deleteUnusedEventImages(guildId, previousFilenames));
   if (roleAssignments.length) {
     after(async () => {
       await Promise.allSettled(roleAssignments.map(item => applyEventRole(guildId, item.userId, item.roleId, item.add)));
@@ -271,6 +330,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   }
   const beforeDelete = getEventInGuild(guildId, id);
   const roleUsers = beforeDelete?.event_role_id ? eventParticipants(id).map(participant => participant.user_id) : [];
+  const previousFilenames = beforeDelete ? eventImageNames(beforeDelete.embed_json, guildId) : [];
   const removed = deleteEvent(guildId, id);
   if (!removed) return jsonError("Событие не найдено.", 404);
   if (beforeDelete?.event_role_id && roleUsers.length) {
@@ -286,6 +346,7 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
     recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Событие «${removed.embed.title ?? "без названия"}» удалено, сообщение в Discord не удалено`);
     return json({ ok: true, warning: "Событие удалено, но сообщение в Discord удалить не удалось." });
   }
+  after(() => deleteUnusedEventImages(guildId, previousFilenames));
   recordDashboardChange(guildId, user, AUDIT_SECTION.events, `Событие «${removed.embed.title ?? "без названия"}» удалено`);
   return json({ ok: true });
 });

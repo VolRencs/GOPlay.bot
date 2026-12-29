@@ -7,15 +7,18 @@ if (mode !== "dev" && mode !== "start") throw new Error("run-both: expected dev|
 const root = join(import.meta.dirname, "..");
 try { process.loadEnvFile(join(root, ".env")); } catch { /* .env is optional */ }
 
+const host = process.env.HOST ?? "127.0.0.1";
+const port = process.env.PORT ?? "3000";
 const serverArgs = mode === "dev"
-  ? [join(root, "node_modules", "vite", "bin", "vite.js"), "dev", "--host", "127.0.0.1", "--port", "3000"]
+  ? [join(root, "node_modules", "vite", "bin", "vite.js"), "dev", "--host", host, "--port", port, "--strictPort"]
   : [join(root, "build", "index.js")];
 const serverEnv = {
   ...process.env,
-  HOST: "127.0.0.1",
-  PORT: "3000",
-  PROTOCOL_HEADER: "x-forwarded-proto",
-  BODY_SIZE_LIMIT: "34M",
+  HOST: host,
+  PORT: port,
+  PROTOCOL_HEADER: process.env.PROTOCOL_HEADER ?? "x-forwarded-proto",
+  // The app accepts 32 MiB forms; the proxy/adapter cap leaves room for multipart overhead.
+  BODY_SIZE_LIMIT: process.env.BODY_SIZE_LIMIT ?? "34M",
 };
 const children: ChildProcess[] = [
   spawn(process.execPath, serverArgs, { stdio: "inherit", cwd: root, env: serverEnv }),

@@ -13,9 +13,9 @@ import { getWelcomeRenderer, probeWelcomeImage } from "../../lib/welcome-render.
 import { logger } from "../../lib/logger.ts";
 import { createLimiter, ttlCacheAsync } from "../../lib/cache.ts";
 import { MAX_UPLOAD_BYTES } from "../../lib/constants.ts";
-import { WELCOME_PATH_PATTERN } from "../../lib/uploads.ts";
+import { projectPath, WELCOME_PATH_PATTERN } from "../../lib/uploads.ts";
 
-const DATA_ROOT = resolve(process.cwd(), "data");
+const DATA_ROOT = projectPath("data");
 const WELCOME_ROOT = resolve(DATA_ROOT, "uploads/welcome");
 const MAX_WELCOME_CONCURRENCY = 2;
 const withWelcomeSlot = createLimiter(MAX_WELCOME_CONCURRENCY);
@@ -95,7 +95,7 @@ function avatarBuffer(url: string): Promise<Buffer | null> {
   return url ? avatarCache.get(url) : Promise.resolve(null);
 }
 
-export async function welcomeImage(input: { avatar: string; name: string; username?: string; userId?: string; server: string; count: number; backgroundPath?: string | null; config?: unknown }) {
+export async function welcomeImage(input: { avatar: string; name: string; username?: string; userId?: string; server: string; count: number; serverIcon?: string; backgroundPath?: string | null; config?: unknown }) {
   const config: WelcomeImageConfig = parseImageConfig(input.config);
   const values = welcomeValues(input);
   const title = renderWelcomeTemplate(config.title, values);

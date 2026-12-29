@@ -10,7 +10,7 @@ import { logger } from "../lib/logger.ts";
 const ROLE_LOCK_TIMEOUT_MS = 10_000;
 const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
 
-async function applyPanelRole(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string) {
+async function applyPanelRole(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string, intent?: "add" | "remove") {
   return withRoleLock(`${guildId}:${userId}`, async () => {
     // Role mutations return clones and do not update the guild cache, so force a REST read here.
     const fresh = await fetchMemberFresh(guild, userId, guild.members.cache.get(userId) ?? null);
@@ -21,7 +21,7 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
     const options = panel.options;
     if (!options.some(option => option.role_id === roleId)) return { text: selfRolesTr(lang, "roleUnavailable"), notify: true };
     const has = fresh.roles.cache.has(roleId);
-    const action = panel.role_mode === "add" ? "add" : panel.role_mode === "remove" ? "remove" : has ? "remove" : "add";
+    const action = panel.role_mode === "add" ? "add" : panel.role_mode === "remove" ? "remove" : intent ?? (has ? "remove" : "add");
     if ((action === "add" && has) || (action === "remove" && !has)) return { text: "", notify: false };
     if (action === "add" && !has && panel.role_limit > 0) {
       if (options.map(x => x.role_id).filter(id => fresh.roles.cache.has(id)).length >= panel.role_limit) return { text: selfRolesTr(lang, "roleLimitReached", { n: String(panel.role_limit) }), notify: true };
@@ -34,8 +34,8 @@ async function applyPanelRole(guildId: string, panelId: number, roleId: string, 
   });
 }
 
-export function applyPanelRoleSafe(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string): Promise<{ text: string; notify: boolean }> {
-  return applyPanelRole(guildId, panelId, roleId, guild, userId).catch((error: unknown) => {
+export function applyPanelRoleSafe(guildId: string, panelId: number, roleId: string, guild: Guild, userId: string, intent?: "add" | "remove"): Promise<{ text: string; notify: boolean }> {
+  return applyPanelRole(guildId, panelId, roleId, guild, userId, intent).catch((error: unknown) => {
     logger.warn("[SELF-ROLES] Не удалось обновить роль", guildId, panelId, roleId, error);
     return { text: selfRolesTr(guildLang(guildId), "roleUpdateFail"), notify: true };
   });
@@ -59,6 +59,6 @@ export async function handleReaction(reaction: MessageReaction | PartialMessageR
   if (!message?.guild) return;
   const option = panel.options.find(o => samePanelEmoji(o.emoji, reaction.emoji.name, reaction.emoji.identifier));
   if (!option || (removing && panel.role_mode === "add")) return;
-  const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, message.guild, author.id);
+  const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, message.guild, author.id, removing ? "remove" : "add");
   if (result.notify && !removing && result.text) await author.send(result.text).catch(() => null);
 }

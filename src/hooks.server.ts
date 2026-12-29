@@ -1,23 +1,12 @@
-import { dev } from "$app/env";
-import type { Handle } from "@sveltejs/kit/hooks";
+import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { userPreferencesQueries } from "./db/statements.ts";
 import { resolveSession } from "./lib/guild-access.ts";
 import { logger } from "./lib/logger.ts";
 import { DEFAULT_THEME, isThemeId, themeColor } from "./lib/themes.ts";
 
-const scriptSrc = dev
-  ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-  : "script-src 'self' 'unsafe-inline'";
-const csp = [
-  "default-src 'self'",
-  scriptSrc,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  `connect-src 'self' https://discord.com https://cdn.discordapp.com${dev ? " ws: wss:" : ""}`,
-  "object-src 'none'",
+const fallbackCsp = [
+  "default-src 'none'",
   "frame-ancestors 'none'",
-  "frame-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");
@@ -26,7 +15,6 @@ const securityHeaders: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-  "Content-Security-Policy": csp,
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -58,5 +46,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   for (const [key, value] of Object.entries(securityHeaders)) {
     if (!response.headers.has(key)) response.headers.set(key, value);
   }
+  if (!response.headers.has("content-security-policy")) response.headers.set("content-security-policy", fallbackCsp);
   return response;
+};
+
+export const handleError: HandleServerError = ({ kind, error }) => {
+  if (kind === "unknown" || kind === "validation") logger.error("[SVELTEKIT]", error);
 };

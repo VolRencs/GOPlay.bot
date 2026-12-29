@@ -44,7 +44,7 @@
 
 <div class="role-emoji-field">
   <span class="field-label">Эмодзи</span>
-  <div class="emoji-picker">
+  <div>
     <div class="emoji-current">
       <div class="emoji-input-wrap" style={anchorStyle}>
         <input value={value} maxlength={96} oninput={e => onChange(e.currentTarget.value)} placeholder="Выберите эмодзи" aria-label="Эмодзи" />
@@ -72,7 +72,10 @@
           {#if Body}
             <Body {serverEmojis} onSelect={select} onEscape={hide} />
           {:else if bodyError}
-            <p class="emoji-note">Не удалось загрузить эмодзи</p>
+            <div class="emoji-note">
+              <span>Не удалось загрузить эмодзи</span>
+              <button type="button" class="btn secondary small" onclick={() => loadBody()}>Повторить</button>
+            </div>
           {:else}
             <p class="emoji-note">Загружаем эмодзи…</p>
           {/if}

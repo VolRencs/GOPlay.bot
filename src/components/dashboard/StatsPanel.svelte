@@ -74,13 +74,15 @@
         <p class="hint">Пока нет данных {periodLabel}.</p>
       {:else}
         <div class="activity-chart" role="img" aria-label={`Активность сообщества ${periodLabel}: пик ${formatNumber(max)} сообщений, среднее ${formatNumber(avg)}.`}>
-          <i class="chart-average" style={`bottom: ${Math.min(97, (avg / max) * 100)}%`}></i>
-          {#each points as p, index (`${p.label}-${index}`)}
-            <div class={`chart-day${p.messages === max ? " top" : ""}`} data-v={`${p.label} · ${formatNumber(p.messages)}`}>
-              <span class="bar-wrap"><i class="bar" style={`height: ${Math.max(2, (p.messages / max) * 100)}%`}></i></span>
-              <time>{p.label}</time>
-            </div>
-          {/each}
+          <div class="chart-track" style={`--chart-count: ${points.length}`}>
+            <i class="chart-average" style={`bottom: ${Math.min(97, (avg / max) * 100)}%`}></i>
+            {#each points as p, index (`${p.label}-${index}`)}
+              <div class={`chart-day${p.messages === max ? " top" : ""}`} data-v={`${p.label} · ${formatNumber(p.messages)}`}>
+                <span class="bar-wrap"><i class="bar" style={`height: ${Math.max(2, (p.messages / max) * 100)}%`}></i></span>
+                <time>{p.label}</time>
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
     </article>

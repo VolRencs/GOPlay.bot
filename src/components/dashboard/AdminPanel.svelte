@@ -3,7 +3,6 @@
   import { apiGet, apiJson } from "./api.ts";
   import { createApiResource } from "./hooks.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
-  import ConfirmHost from "./ui/ConfirmHost.svelte";
   import ModalShell from "./ui/ModalShell.svelte";
   import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
   import StatCard from "./ui/StatCard.svelte";
@@ -104,4 +103,3 @@
     </div>
   </ModalShell>
 {/if}
-<ConfirmHost />

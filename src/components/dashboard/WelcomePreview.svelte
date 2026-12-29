@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { buildWelcomeSvg, clampAvatarSize, clampImageSize, renderWelcomeTemplate, WELCOME_DESIGN, welcomePreviewValues, type WelcomeImageConfig } from "#lib/welcome.ts";
+  import { avatarSizeBounds, buildWelcomeSvg, clampAvatarSize, clampImageSize, renderWelcomeTemplate, WELCOME_DESIGN, welcomePreviewValues, type WelcomeImageConfig } from "#lib/welcome.ts";
 
   const { width: DESIGN_W, height: DESIGN_H } = WELCOME_DESIGN;
   const CENTER_X = DESIGN_W / 2;
@@ -81,9 +81,10 @@
   }
 
   function startMove(event: PointerEvent, target: DragTarget): void {
+    const currentTarget = event.currentTarget as HTMLElement;
+    currentTarget.focus({ preventScroll: true });
     event.preventDefault();
     event.stopPropagation();
-    const currentTarget = event.currentTarget as HTMLElement;
     const rect = currentTarget.closest(".welcome-canvas")?.getBoundingClientRect();
     const px = rect ? ((event.clientX - rect.left) / rect.width) * DESIGN_W : 0;
     const py = rect ? ((event.clientY - rect.top) / rect.height) * DESIGN_H : 0;
@@ -94,9 +95,10 @@
   }
 
   function startResize(event: PointerEvent): void {
+    const currentTarget = event.currentTarget as HTMLElement;
+    currentTarget.focus({ preventScroll: true });
     event.preventDefault();
     event.stopPropagation();
-    const currentTarget = event.currentTarget as HTMLElement;
     const rect = currentTarget.closest(".welcome-canvas")?.getBoundingClientRect();
     if (!rect) return;
     const centerX = rect.left + (live.avatarX / DESIGN_W) * rect.width;
@@ -195,6 +197,7 @@
 
   const scaleX = $derived(size.width / DESIGN_W);
   const scaleY = $derived(size.height / DESIGN_H);
+  const avatarBounds = $derived(avatarSizeBounds(live.avatarWidth / live.avatarHeight));
   const dirLabels: Record<ResizeDir, string> = { ne: "северо-восток", nw: "северо-запад", se: "юго-восток", sw: "юго-запад" };
   const dirs: ResizeDir[] = ["ne", "nw", "se", "sw"];
 </script>
@@ -225,12 +228,16 @@
       {#if snap.x}<i class="drag-guide guide-v"></i>{/if}
       {#if snap.y}<i class="drag-guide guide-h"></i>{/if}
       <div
-        class={`preview-hit hit-avatar${gesture?.kind === "move" && gesture.target === "avatar" ? " grabbed" : ""}${gesture?.kind === "resize" ? " grabbed" : ""}`}
-        role="button" tabindex={0} aria-label="Аватар: стрелки — переместить, Shift — быстрее"
-        onkeydown={event => arrowNudge(event, "avatar")}
-        onpointerdown={e => startMove(e, "avatar")}
+        class={`avatar-edit${gesture?.kind === "resize" ? " grabbed" : ""}`}
         style={`left: ${((live.avatarX - live.avatarWidth / 2) / DESIGN_W) * 100}%; top: ${((live.avatarY * scaleY - (live.avatarHeight * scaleX) / 2) / size.height) * 100}%; width: ${(live.avatarWidth / DESIGN_W) * 100}%; height: ${((live.avatarHeight * scaleX) / size.height) * 100}%;`}
       >
+        <button
+          type="button"
+          class={`preview-hit hit-avatar${gesture?.kind === "move" && gesture.target === "avatar" ? " grabbed" : ""}`}
+          aria-label="Аватар: стрелки — переместить, Shift — быстрее"
+          onkeydown={event => arrowNudge(event, "avatar")}
+          onpointerdown={e => startMove(e, "avatar")}
+        ></button>
         {#each dirs as dir (dir)}
           <span
             class="r-handle"
@@ -238,8 +245,8 @@
             role="slider"
             tabindex={0}
             aria-label={`Размер аватара: ${dirLabels[dir]}`}
-            aria-valuemin={48}
-            aria-valuemax={420}
+            aria-valuemin={avatarBounds.min}
+            aria-valuemax={avatarBounds.max}
             aria-valuenow={live.avatarWidth}
             aria-valuetext={`${live.avatarWidth}px`}
             onkeydown={resizeKey}

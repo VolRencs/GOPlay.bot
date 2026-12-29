@@ -1,17 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { MAX_FORM_BYTES, parseContentLength } from "./http.ts";
 import { jsonError } from "./json.ts";
 import { WELCOME_BACKGROUND_MIME_TYPES } from "./welcome.ts";
 
-export const embedUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "embeds", guildId);
+function findProjectRoot(start: string): string {
+  let current = start;
+  for (let depth = 0; depth < 12; depth++) {
+    if (existsSync(join(current, "package.json")) && existsSync(join(current, "src", "db", "migrations"))) return current;
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return process.cwd();
+}
+
+export const projectRoot = findProjectRoot(import.meta.dirname);
+export function projectPath(...parts: string[]): string {
+  return join(projectRoot, ...parts);
+}
+export function resolveProjectPath(value: string): string {
+  return isAbsolute(value) ? value : join(projectRoot, value);
+}
+
+export const embedUploadsDir = (guildId: string) => projectPath("data", "uploads", "embeds", guildId);
 export const embedUploadPrefix = (guildId: string) => `/uploads/embeds/${guildId}/`;
-export const eventUploadsDir = (guildId: string) => join(process.cwd(), "data", "uploads", "events", guildId);
+export const eventUploadsDir = (guildId: string) => projectPath("data", "uploads", "events", guildId);
 export const eventUploadPrefix = (guildId: string) => `/uploads/events/${guildId}/`;
-export const welcomeUploadsDir = () => join(process.cwd(), "data", "uploads", "welcome");
+export const welcomeUploadsDir = () => projectPath("data", "uploads", "welcome");
 export const WELCOME_UPLOAD_PREFIX = "/uploads/welcome/";
 export const WELCOME_FILENAME_PATTERN = /^(\d{15,22})-welcome-[A-Za-z0-9_-]+\.([a-z0-9]+)$/i;
 export const WELCOME_PATH_PATTERN = /^\/uploads\/welcome\/\d{15,22}-welcome-[A-Za-z0-9_-]+\.(png|jpg|webp)$/;
@@ -87,11 +106,21 @@ export async function serveUploadFile(dir: string, filename: string, contentType
       "last-modified": info.mtime.toUTCString(),
       ...headers,
     };
-    if (request?.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: responseHeaders });
-    const since = request?.headers.get("if-modified-since");
-    if (since) {
-      const timestamp = Date.parse(since);
-      if (Number.isFinite(timestamp) && info.mtime.getTime() <= timestamp) return new Response(null, { status: 304, headers: responseHeaders });
+    const ifNoneMatch = request?.headers.get("if-none-match");
+    if (ifNoneMatch) {
+      const matches = ifNoneMatch.split(",").map(tag => tag.trim()).some(tag => {
+        if (tag === "*") return true;
+        const normalize = (value: string) => value.replace(/^W\//, "");
+        return normalize(tag) === normalize(etag);
+      });
+      if (matches) return new Response(null, { status: 304, headers: responseHeaders });
+    } else {
+      const since = request?.headers.get("if-modified-since");
+      if (since) {
+        const timestamp = Date.parse(since);
+        const mtimeSeconds = Math.floor(info.mtimeMs / 1000) * 1000;
+        if (Number.isFinite(timestamp) && mtimeSeconds <= timestamp) return new Response(null, { status: 304, headers: responseHeaders });
+      }
     }
     const stream = createReadStream(path);
     stream.on("error", () => null);
@@ -99,6 +128,14 @@ export async function serveUploadFile(dir: string, filename: string, contentType
   } catch {
     return new Response(null, { status: 404 });
   }
+}
+
+
+export async function deleteUploadFiles(dir: string, filenames: readonly string[]): Promise<void> {
+  await Promise.all([...new Set(filenames)].map(async filename => {
+    if (!filename || filename === "." || filename === ".." || filename.includes("/") || filename.includes("\\")) return;
+    await unlink(join(dir, filename)).catch(() => undefined);
+  }));
 }
 
 export async function cleanupUnusedUploads<T>(dir: string, rows: Iterable<T>, filenamesOf: (row: T) => string[], minAgeMs: number): Promise<number> {

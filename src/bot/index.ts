@@ -10,9 +10,9 @@ import { addMessage, addMetric } from "./metrics.ts";
 import { emitLog, initLogging, messageLoggingEnabled } from "./logging/index.ts";
 import { purgeConfigCaches } from "./config-cache.ts";
 import { registerAutomod } from "./automod/index.ts";
-import { registerTempChannels, cleanupTempChannels } from "./tempchannels/index.ts";
+import { registerTempChannels, cleanupTempChannels, stopGuildTempChannels } from "./tempchannels/index.ts";
 import { registerAppeals } from "./appeals/index.ts";
-import { registerEvents } from "./events/index.ts";
+import { registerEvents, stopGuildEvents } from "./events/index.ts";
 import { registerMusic } from "./music/index.ts";
 import { commands } from "./commands.ts";
 import { handleReaction } from "./self-roles.ts";
@@ -22,6 +22,7 @@ import { getWelcomeRenderer } from "../lib/welcome-render.ts";
 import { registerLevels } from "./levels/index.ts";
 import { stopAndLeave } from "../lib/player/index.ts";
 import { startHeartbeat } from "./heartbeat.ts";
+import { sweepUnusedUploads } from "../lib/assets.ts";
 import { registerLoggingEvents } from "./logging/events.ts";
 import { registerInteractions } from "./interactions.ts";
 import { shutdown } from "./shutdown.ts";
@@ -60,8 +61,14 @@ initLogging(client);
 registerInteractions(client);
 registerLoggingEvents(client);
 
+let uploadSweepTimer: ReturnType<typeof setInterval> | null = null;
 on(client, Events.ClientReady, "CLIENT_READY", async c => {
   startHeartbeat();
+  if (!uploadSweepTimer) {
+    const sweep = () => { void sweepUnusedUploads().catch(error => logger.warn("[UPLOADS] Не удалось очистить осиротевшие файлы", error)); };
+    sweep();
+    uploadSweepTimer = setInterval(sweep, 60 * 60_000).unref();
+  }
   logger.info("Бот готов:", c.user.username);
   // Register guilds before any awaited startup work so early messages have a valid FK row.
   for (const guild of c.guilds.cache.values()) {
@@ -137,6 +144,8 @@ on(client, Events.GuildUpdate, "GUILD_UPDATE", (_oldGuild, guild) => {
 
 on(client, Events.GuildDelete, "GUILD_DELETE", guild => {
   stopAndLeave(guild.id);
+  stopGuildTempChannels(guild.id);
+  stopGuildEvents(guild.id);
   purgeConfigCaches(guild.id);
   logger.info("[GUILD] Бот удалён с сервера, данные сохранены:", guild.id);
 });

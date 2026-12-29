@@ -68,6 +68,7 @@ export const stmt = {
   tempUpdatePanel: write("UPDATE temp_channels SET panel_message_id=? WHERE channel_id=?"),
   panel: read<SelfRolePanelReadRow>("SELECT role_limit,role_mode,notify_enabled,notify_template FROM self_role_panels WHERE id=? AND guild_id=?"),
   panelOptionEmoji: read<SelfRoleOptionEmojiRow>("SELECT role_id,emoji FROM self_role_options WHERE panel_id=?"),
+  panelOptions: read<{ role_id: string; label: string; emoji: string | null; button_color: string }>("SELECT role_id,label,emoji,button_color FROM self_role_options WHERE panel_id=?"),
   panelDelete: write("DELETE FROM self_role_panels WHERE guild_id=? AND channel_id=? AND message_id=?"),
   panelDeleteByChannel: write("DELETE FROM self_role_panels WHERE guild_id=? AND channel_id=?"),
   embedDetach: write("UPDATE embeds SET channel_id=NULL,message_id=NULL,updated_at=? WHERE guild_id=? AND channel_id=? AND message_id=?"),

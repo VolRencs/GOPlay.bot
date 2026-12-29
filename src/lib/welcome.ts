@@ -124,12 +124,13 @@ export function renderWelcomeTemplate(template: string, values: Record<string, s
 export const welcomePreviewValues: Record<string, string> = welcomeValues({
   name: "Новый участник", username: "new_user", userId: "000000000000000000",
   server: "Ваш сервер", count: 123, avatar: "",
+  serverIcon: "https://cdn.discordapp.com/embed/avatars/0.png",
 });
 
-export function welcomeValues(input: { name: string; username?: string; userId?: string; server: string; count: number; avatar: string }): Record<string, string> {
+export function welcomeValues(input: { name: string; username?: string; userId?: string; server: string; count: number; avatar: string; serverIcon?: string }): Record<string, string> {
   return {
     user: input.name, username: input.username ?? input.name, displayName: input.name, server: input.server,
-    count: String(input.count), memberCount: String(input.count), userId: input.userId ?? "", userAvatar: input.avatar, serverIcon: "",
+    count: String(input.count), memberCount: String(input.count), userId: input.userId ?? "", userAvatar: input.avatar, serverIcon: input.serverIcon ?? "",
   };
 }
 

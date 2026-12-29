@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { adminQueries } from "../db/statements.ts";
 import { ttlCacheAsync } from "./cache.ts";
+import { projectPath } from "./uploads.ts";
 import { DAY_MS } from "./constants.ts";
 import { discordFetch } from "./discord-api.ts";
 import { isoDay } from "./format.ts";
@@ -9,7 +9,7 @@ import type { AdminDataDto } from "../contracts/dashboard.ts";
 
 async function botStatus(): Promise<{ online: boolean; uptimeMs: number | null }> {
   try {
-    const hb = JSON.parse(await readFile(join(process.cwd(), "data", "heartbeat"), "utf8")) as { startedAt?: number; ts?: number };
+    const hb = JSON.parse(await readFile(projectPath("data", "heartbeat"), "utf8")) as { startedAt?: number; ts?: number };
     if (typeof hb.startedAt !== "number" || typeof hb.ts !== "number") return { online: false, uptimeMs: null };
     const online = Date.now() - hb.ts < 3 * 60_000;
     return { online, uptimeMs: online ? Date.now() - hb.startedAt : null };

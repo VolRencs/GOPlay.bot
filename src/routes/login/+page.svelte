@@ -1,5 +1,5 @@
 <script lang="ts">
-  import "../../styles/app.css";
+  import "../../styles/pages.css";
   import { ShieldCheck } from "@lucide/svelte";
   import { authClient } from "#lib/auth-client.ts";
   import Brand from "#components/Brand.svelte";

@@ -3,10 +3,9 @@
   import { Trash2 } from "@lucide/svelte";
   import { eventStatusMeta } from "#lib/labels.ts";
   import { userRef } from "#lib/format.ts";
-  import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
+  import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, eventStatuses, eventButtonStyles, recurrenceFrequencies, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
   import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
-  import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField } from "./types.ts";
-  import { channelOptions } from "./types.ts";
+  import { buttonColorOptionsList, channelOptions, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import EmojiPicker from "./ui/EmojiPicker.svelte";
@@ -23,7 +22,7 @@
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import { asBoolean, asFields, asNumber, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
-  import { apiGet, apiSend } from "./api.ts";
+  import { apiGet, apiSend, apiUpload } from "./api.ts";
   import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
   import { MediaField, mediaPreview } from "./actions.svelte.ts";
   import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
@@ -42,6 +41,24 @@
   };
   const defaultEventDraft = (): EventDraft => ({ channelId: "", scheduledAt: toLocalInput(Date.now() + 3_600_000), maxParticipants: 0, registrationEnabled: true, waitlistEnabled: true, status: "scheduled", eventRoleId: "", reminders: "", recurrenceFreq: "none", recurrenceInterval: 7, title: "", description: "", color: DEFAULT_ACCENT, footer: "", timestamp: true, thumbnail: "", image: "", fields: [], joinLabel: JOIN_DEFAULT.label, joinEmoji: JOIN_DEFAULT.emoji, joinStyle: JOIN_DEFAULT.style, joinEnabled: JOIN_DEFAULT.enabled, leaveLabel: LEAVE_DEFAULT.label, leaveEmoji: LEAVE_DEFAULT.emoji, leaveStyle: LEAVE_DEFAULT.style, leaveEnabled: LEAVE_DEFAULT.enabled });
   const emptyEventForm = (): EventFormState => ({ editingId: null, draft: defaultEventDraft() });
+const isEventStatus = (value: string): value is EventStatus => (eventStatuses as readonly string[]).includes(value);
+const isRecurrenceFrequency = (value: string): value is RecurrenceFrequency => (recurrenceFrequencies as readonly string[]).includes(value);
+const isButtonStyle = (value: string): value is EventButtonStyle => (eventButtonStyles as readonly string[]).includes(value);
+const isHexColor = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(value);
+function eventDraftFromItem(e: EventListItemDto): EventDraft {
+  const join = e.buttons.find(b => b.key === "join");
+  const leave = e.buttons.find(b => b.key === "leave");
+  return {
+    channelId: e.channelId, scheduledAt: toLocalInput(e.scheduledAt), maxParticipants: e.maxParticipants,
+    registrationEnabled: e.registrationEnabled, waitlistEnabled: e.waitlistEnabled, status: e.status, eventRoleId: e.eventRoleId ?? "",
+    reminders: e.reminders.join(", "), recurrenceFreq: e.recurrence.freq, recurrenceInterval: e.recurrence.interval,
+    title: e.embed.title ?? "", description: e.embed.description ?? "", color: colorNumberToHex(e.embed.color), footer: e.embed.footer?.text ?? "", timestamp: Boolean(e.embed.timestamp),
+    thumbnail: e.embed.thumbnail?.url ?? "", image: e.embed.image?.url ?? "",
+    fields: (e.embed.fields ?? []).map(f => ({ name: f.name, value: f.value, inline: Boolean(f.inline) })),
+    joinLabel: join?.label ?? JOIN_DEFAULT.label, joinEmoji: join?.emoji ?? JOIN_DEFAULT.emoji, joinStyle: join?.style ?? JOIN_DEFAULT.style, joinEnabled: join?.enabled ?? true,
+    leaveLabel: leave?.label ?? LEAVE_DEFAULT.label, leaveEmoji: leave?.emoji ?? LEAVE_DEFAULT.emoji, leaveStyle: leave?.style ?? LEAVE_DEFAULT.style, leaveEnabled: leave?.enabled ?? true,
+  };
+}
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -79,16 +96,20 @@
   });
 
   const config = createConfigDraft<EventFormState>(emptyEventForm, true);
+  let pendingBaselineId = $state<string | null>(null);
   const formState = $derived(config.value);
   const editingId = $derived(formState.editingId);
   const draft = $derived(formState.draft);
   const formDirty = $derived(config.dirty);
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
 
+  let reloadGeneration = 0;
   async function reloadEvents(): Promise<void> {
+    const generation = ++reloadGeneration;
     if (offset === 0) { resource.reload(); return; }
     const offsets = Array.from({ length: offset / pageSize + 1 }, (_, index) => index * pageSize);
     const results = await Promise.all(offsets.map(pageOffset => apiGet<EventListDto>(eventsUrl(pageOffset))));
+    if (generation !== reloadGeneration) return;
     const last = results.at(-1);
     const lastOffset = offsets.at(-1)!;
     if (!last?.ok) { if (last) dash.fail(last.error); return; }
@@ -113,8 +134,14 @@
   createSessionDraft(draftKey, () => Boolean(guildId) && dirty, () => [editingId, draft], () => ({ editingId, ...draft }));
   createSessionDraftRestore(draftKey, saved => {
     if (!Object.keys(saved).some(key => key !== "editingId")) return;
+    const restoredEditingId = asString(saved.editingId) || null;
+    const savedStatus = asString(saved.status, "scheduled");
+    const savedFreq = asString(saved.recurrenceFreq, "none");
+    const savedJoinStyle = asString(saved.joinStyle, JOIN_DEFAULT.style);
+    const savedLeaveStyle = asString(saved.leaveStyle, LEAVE_DEFAULT.style);
+    const savedColor = asString(saved.color, DEFAULT_ACCENT);
     config.setValue(current => ({
-      editingId: asString(saved.editingId) || null,
+      editingId: restoredEditingId,
       draft: {
         ...current.draft,
         channelId: asString(saved.channelId, current.draft.channelId),
@@ -122,14 +149,14 @@
         maxParticipants: asNumber(saved.maxParticipants, current.draft.maxParticipants),
         registrationEnabled: asBoolean(saved.registrationEnabled, current.draft.registrationEnabled),
         waitlistEnabled: asBoolean(saved.waitlistEnabled, current.draft.waitlistEnabled),
-        status: asString(saved.status, current.draft.status) as EventStatus,
+        status: isEventStatus(savedStatus) ? savedStatus : current.draft.status,
         eventRoleId: asString(saved.eventRoleId),
         reminders: asString(saved.reminders),
-        recurrenceFreq: asString(saved.recurrenceFreq, current.draft.recurrenceFreq) as RecurrenceFrequency,
+        recurrenceFreq: isRecurrenceFrequency(savedFreq) ? savedFreq : current.draft.recurrenceFreq,
         recurrenceInterval: asNumber(saved.recurrenceInterval, current.draft.recurrenceInterval),
         title: asString(saved.title),
         description: asString(saved.description),
-        color: asString(saved.color, DEFAULT_ACCENT),
+        color: isHexColor(savedColor) ? savedColor : current.draft.color,
         footer: asString(saved.footer),
         timestamp: asBoolean(saved.timestamp, false),
         thumbnail: asString(saved.thumbnail),
@@ -137,45 +164,47 @@
         fields: asFields(saved.fields),
         joinLabel: asString(saved.joinLabel, current.draft.joinLabel),
         joinEmoji: asString(saved.joinEmoji, current.draft.joinEmoji),
-        joinStyle: asString(saved.joinStyle, current.draft.joinStyle) as EventButtonStyle,
+        joinStyle: isButtonStyle(savedJoinStyle) ? savedJoinStyle : current.draft.joinStyle,
         joinEnabled: asBoolean(saved.joinEnabled, true),
         leaveLabel: asString(saved.leaveLabel, current.draft.leaveLabel),
         leaveEmoji: asString(saved.leaveEmoji, current.draft.leaveEmoji),
-        leaveStyle: asString(saved.leaveStyle, current.draft.leaveStyle) as EventButtonStyle,
+        leaveStyle: isButtonStyle(savedLeaveStyle) ? savedLeaveStyle : current.draft.leaveStyle,
         leaveEnabled: asBoolean(saved.leaveEnabled, true),
       },
     }));
+    if (restoredEditingId) pendingBaselineId = restoredEditingId;
   });
 
   const editing = $derived(events.find(e => e.id === editingId) ?? null);
 
+  $effect(() => {
+    const id = pendingBaselineId;
+    if (!id) return;
+    if (editingId !== id) { pendingBaselineId = null; return; }
+    const item = events.find(e => e.id === id);
+    if (!item) return;
+    config.markSaved({ editingId: item.id, draft: eventDraftFromItem(item) });
+    pendingBaselineId = null;
+  });
+
   async function edit(e: EventListItemDto) {
     if (!(await confirmDiscard(dirty))) return;
+    pendingBaselineId = null;
     clearSessionDraft(draftKey);
-    const join = e.buttons.find(b => b.key === "join");
-    const leave = e.buttons.find(b => b.key === "leave");
-    const next: EventDraft = {
-      channelId: e.channelId, scheduledAt: toLocalInput(e.scheduledAt), maxParticipants: e.maxParticipants,
-      registrationEnabled: e.registrationEnabled, waitlistEnabled: e.waitlistEnabled, status: e.status, eventRoleId: e.eventRoleId ?? "",
-      reminders: e.reminders.join(", "), recurrenceFreq: e.recurrence.freq, recurrenceInterval: e.recurrence.interval,
-      title: e.embed.title ?? "", description: e.embed.description ?? "", color: colorNumberToHex(e.embed.color), footer: e.embed.footer?.text ?? "", timestamp: Boolean(e.embed.timestamp),
-      thumbnail: e.embed.thumbnail?.url ?? "", image: e.embed.image?.url ?? "",
-      fields: (e.embed.fields ?? []).map(f => ({ name: f.name, value: f.value, inline: Boolean(f.inline) })),
-      joinLabel: join?.label ?? JOIN_DEFAULT.label, joinEmoji: join?.emoji ?? JOIN_DEFAULT.emoji, joinStyle: join?.style ?? JOIN_DEFAULT.style, joinEnabled: join?.enabled ?? true,
-      leaveLabel: leave?.label ?? LEAVE_DEFAULT.label, leaveEmoji: leave?.emoji ?? LEAVE_DEFAULT.emoji, leaveStyle: leave?.style ?? LEAVE_DEFAULT.style, leaveEnabled: leave?.enabled ?? true,
-    };
-    config.commit({ editingId: e.id, draft: next });
+    config.commit({ editingId: e.id, draft: eventDraftFromItem(e) });
     image.clear(); thumbnail.clear();
   }
 
   const reset = async (force = false) => {
     if (!force && !(await confirmDiscard(dirty))) return;
+    pendingBaselineId = null;
     config.commit(emptyEventForm());
     image.clear(); thumbnail.clear();
     clearSessionDraft(draftKey);
   };
 
   const restoreSaved = () => {
+    pendingBaselineId = null;
     config.reset();
     image.clear(); thumbnail.clear();
     clearSessionDraft(draftKey);
@@ -206,10 +235,12 @@
     if (thumbnail.file) form.set("thumbnailFile", thumbnail.file);
     if (image.file) form.set("imageFile", image.file);
     const ok = await panelAction.run(
-      () => apiSend<{ warning?: string; id?: string; image?: string; thumbnail?: string }>(guildEndpoint(guildId, "events"), { method: "POST", body: form }, "Не удалось сохранить событие."),
+      () => apiUpload<{ warning?: string; id?: string; image?: string; thumbnail?: string }>(guildEndpoint(guildId, "events"), form, "Не удалось сохранить событие."),
       data => {
         const okMessage = statusOverride ? `Событие переведено в «${eventStatusMeta[statusOverride]?.label.ru ?? statusOverride}».` : requestEditingId ? "Событие обновлено." : "Событие создано.";
-        const message = report ? { message: data.warning ?? okMessage, ...(data.warning ? { tone: "warn" as const } : {}) } : undefined;
+        const message = data.warning
+          ? { message: data.warning, tone: "warn" as const }
+          : report ? { message: okMessage } : undefined;
         const currentValue = config.value;
         if (currentValue.editingId !== requestEditingId) return message;
         const contentChanged = stableJson(currentValue.draft) !== stableJson(requestDraft);
@@ -342,8 +373,10 @@
           <h2>{editingId ? "Редактирование события" : "Новое событие"}</h2>
           <div class="row-actions">
             <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"} />
-            {#if editingId}<button type="button" class="btn success small" disabled={panelAction.busy} onclick={() => void save("live")}>Начать сейчас</button>{/if}
-            {#if editingId}
+            {#if editingId && draft.status === "scheduled"}
+              <button type="button" class="btn success small" disabled={panelAction.busy} onclick={() => void save("live")}>Начать сейчас</button>
+            {/if}
+            {#if editingId && (draft.status === "scheduled" || draft.status === "live")}
               <button type="button" class="btn danger small" disabled={panelAction.busy} onclick={() => void confirmAction("Завершить событие? Запись и кнопки будут отключены.", "Завершить", "danger").then(ok => ok && save("completed"))}>Завершить</button>
             {/if}
           </div>

@@ -15,8 +15,26 @@ import { ROLE_MODES, ROLE_STYLES, toDto as toRolePanelDto, type RolePanelInput, 
 import { stripVariationSelectors, toDiscordEmoji, toDiscordReaction } from "goemoji/discord";
 import { CHANNEL_TYPES, resourceError, validateResources } from "#lib/guild-resources.ts";
 import { bumpSettingsVersion } from "#lib/settings-cache.ts";
+import { createKeyedLock } from "#lib/cache.ts";
+import { guildLang, selfRolesTr } from "#lib/i18n/bot.ts";
 
 const isButtonStyle = (value: unknown): value is ButtonStyleName => typeof value === "string" && Object.hasOwn(BUTTON_STYLE_IDS, value);
+const panelLocks = createKeyedLock(15_000);
+
+type PanelOption = { roleId: string; label: string; emoji: string; buttonColor: ButtonStyleName };
+
+function storedOptions(panelId: number): PanelOption[] {
+  return stmt.panelOptions.all(panelId).map(row => ({
+    roleId: row.role_id,
+    label: row.label,
+    emoji: row.emoji ?? "",
+    buttonColor: isButtonStyle(row.button_color) ? row.button_color : "primary",
+  }));
+}
+
+function reactionEmoji(option: PanelOption): string {
+  return toDiscordReaction(option.emoji || "✅");
+}
 
 const panelAuditView = (title: string, roleIds: readonly string[], style: string, limit: number, mode: string, notify: boolean, template: string | null) => ({
   "Название": title,
@@ -28,7 +46,7 @@ const panelAuditView = (title: string, roleIds: readonly string[], style: string
   "Шаблон уведомления": template,
 });
 
-function readOptions(value: RolePanelInput) {
+function readOptions(value: RolePanelInput): PanelOption[] {
   const valid = (raw: { roleId: string; label?: string; emoji?: string; buttonColor?: string }[]) => {
     const seen = new Set<string>();
     return raw
@@ -53,7 +71,7 @@ export const GET = guildRoute(async (_, { guildId }) => {
   return json<RolePanelRowDto[]>(rolesQueries.list.all(guildId).map(toRolePanelDto));
 });
 
-export const POST = guildRoute(async (request, { guildId, user }) => {
+const postPanel = guildRoute(async (request, { guildId, user }) => {
   const value = await readJson<RolePanelInput>(request);
   if (!value) return jsonError("Некорректный запрос.");
   if (Array.isArray(value.options) && value.options.length > SELECT_OPTION_LIMIT) return jsonError(`Для панели доступно не более ${SELECT_OPTION_LIMIT} ролей.`);
@@ -94,6 +112,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   let created = false;
   let beforePanel: { channel_id: string | null; message_id: string | null; title: string; style: string; role_limit: number; role_mode: string; notify_enabled: number; notify_template: string | null } | undefined;
   let beforeRoleIds: string[] = [];
+  let beforeOptions: PanelOption[] = [];
   if (value.panelId !== undefined && value.panelId !== null) {
     if (!Number.isInteger(value.panelId) || value.panelId < 1) return jsonError("Некорректная панель.");
     beforePanel = rolesQueries.panelGet.get(value.panelId, guildId);
@@ -102,6 +121,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     if (occupied && occupied.id !== value.panelId) return jsonError("На этом сообщении уже есть другая панель самовыдачи.", 409);
     panelId = value.panelId;
     beforeRoleIds = stmt.panelOptionEmoji.all(panelId).map(row => row.role_id);
+    beforeOptions = storedOptions(panelId);
   } else {
     const existing = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
     if (existing) return jsonError("На этом сообщении уже есть панель самовыдачи. Откройте её в списке и сохраните изменения.", 409);
@@ -140,6 +160,53 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
     const response = await discordFetch(`/channels/${channelId}/messages/${messageId}/reactions`, { method: "DELETE" });
     if (!response.ok) throw new Error(`reactions ${response.status}`);
   };
+  const addReactions = async (channelId: string, messageId: string, list: readonly PanelOption[]) => {
+    for (const option of list) {
+      const added = await discordFetch(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(reactionEmoji(option))}/@me`, { method: "PUT" });
+      if (!added.ok) throw new Error(`reaction ${added.status}`);
+    }
+  };
+  const removeReaction = async (channelId: string, messageId: string, option: PanelOption) => {
+    const removed = await discordFetch(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(reactionEmoji(option))}/@me`, { method: "DELETE" });
+    if (!removed.ok && removed.status !== 404) throw new Error(`reaction delete ${removed.status}`);
+  };
+  const applyDiscordState = async (
+    targetStyle: string,
+    targetPanelId: number,
+    channelId: string,
+    messageId: string,
+    embedName: string,
+    limit: number,
+    list: readonly PanelOption[],
+    previous?: { style: string; channelId: string; messageId: string; options: readonly PanelOption[] },
+  ) => {
+    if (targetStyle === "reaction") {
+      // Add new reactions first, then remove stale ones so a failed request does not erase the old panel.
+      await addReactions(channelId, messageId, list);
+      if (previous?.style === "reaction" && previous.channelId === channelId && previous.messageId === messageId) {
+        const desired = new Set(list.map(reactionEmoji));
+        for (const option of previous.options) {
+          if (!desired.has(reactionEmoji(option))) await removeReaction(channelId, messageId, option);
+        }
+      }
+    } else if (targetStyle === "select") {
+      const maxValues = limit <= 0 ? Math.min(list.length, SELECT_OPTION_LIMIT) : Math.min(limit, list.length);
+      const component = {
+        type: 3,
+        custom_id: `roles:${targetPanelId}`,
+        placeholder: selfRolesTr(guildLang(guildId), "selectPlaceholder"),
+        min_values: 0,
+        max_values: maxValues,
+        options: list.map(o => ({ label: (o.label || embedName).slice(0, 100), value: o.roleId, emoji: toDiscordEmoji(o.emoji) })),
+      };
+      await patchMessage(channelId, messageId, [{ type: 1, components: [component] }]);
+    } else {
+      const buttons = list.map(o => ({ type: 2, style: buttonStyleId(o.buttonColor), label: (o.label || embedName).slice(0, 80), custom_id: `role:${targetPanelId}:${o.roleId}`, emoji: toDiscordEmoji(o.emoji) }));
+      const rows = [];
+      for (let index = 0; index < buttons.length; index += 5) rows.push({ type: 1, components: buttons.slice(index, index + 5) });
+      await patchMessage(channelId, messageId, rows);
+    }
+  };
   const rollbackCreatedPanel = async () => {
     if (!created) return;
     withTransaction(() => {
@@ -151,28 +218,38 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
       else await patchMessage(embed.channel_id, embed.message_id, []);
     } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
   };
+  const restoreBeforePanel = async () => {
+    if (!beforePanel?.channel_id || !beforePanel.message_id) return;
+    const oldChannel = beforePanel.channel_id;
+    const oldMessage = beforePanel.message_id;
+    const sameTarget = oldChannel === embed.channel_id && oldMessage === embed.message_id;
+    try {
+      if (!sameTarget) {
+        if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
+        else await patchMessage(embed.channel_id, embed.message_id, []);
+        return;
+      }
+      if (beforePanel.style === "reaction") {
+        await clearReactions(oldChannel, oldMessage);
+        await patchMessage(oldChannel, oldMessage, []);
+        await addReactions(oldChannel, oldMessage, beforeOptions);
+      } else {
+        if (style === "reaction") await clearReactions(oldChannel, oldMessage);
+        await applyDiscordState(beforePanel.style, panelId, oldChannel, oldMessage, beforePanel.title, beforePanel.role_limit, beforeOptions);
+      }
+    } catch (rollbackError) {
+      logger.warn("[ROLES] Не удалось восстановить старые элементы панели", guildId, panelId, rollbackError);
+    }
+  };
   try {
-  if (style === "reaction") {
-    if (beforePanel?.style === "reaction" && beforePanel.channel_id === embed.channel_id && beforePanel.message_id === embed.message_id) {
-      await clearReactions(embed.channel_id, embed.message_id);
-    }
-    for (const option of options) {
-      const added = await discordFetch(`/channels/${embed.channel_id}/messages/${embed.message_id}/reactions/${encodeURIComponent(toDiscordReaction(option.emoji || "✅"))}/@me`, { method: "PUT" });
-      if (!added.ok) throw new Error(`reaction ${added.status}`);
-    }
-  } else if (style === "select") {
-    const maxValues = roleLimit <= 0 ? Math.min(options.length, SELECT_OPTION_LIMIT) : Math.min(roleLimit, options.length);
-    const component = { type: 3, custom_id: `roles:${panelId}`, placeholder: "Выберите роли", min_values: 0, max_values: maxValues, options: options.map(o => ({ label: (o.label || embed.name).slice(0, 100), value: o.roleId, emoji: toDiscordEmoji(o.emoji) })) };
-    await patchMessage(embed.channel_id, embed.message_id, [{ type: 1, components: [component] }]);
-  } else {
-    const buttons = options.map(o => ({ type: 2, style: buttonStyleId(o.buttonColor), label: (o.label || embed.name).slice(0, 80), custom_id: `role:${panelId}:${o.roleId}`, emoji: toDiscordEmoji(o.emoji) }));
-    const rows = [];
-    for (let i = 0; i < buttons.length; i += 5) rows.push({ type: 1, components: buttons.slice(i, i + 5) });
-    await patchMessage(embed.channel_id, embed.message_id, rows);
-  }
+    await applyDiscordState(style, panelId, embed.channel_id, embed.message_id, embed.name, roleLimit, options,
+      beforePanel?.style === "reaction" || style === "reaction"
+        ? { style: beforePanel?.style ?? style, channelId: beforePanel?.channel_id ?? embed.channel_id, messageId: beforePanel?.message_id ?? embed.message_id, options: beforeOptions }
+        : undefined);
   } catch (error) {
     logger.warn("[ROLES] Привязка панели к сообщению не удалась", guildId, error);
-    await rollbackCreatedPanel();
+    if (created) await rollbackCreatedPanel();
+    else await restoreBeforePanel();
     return jsonError("Не удалось привязать элементы к исходному сообщению", 502);
   }
   try {
@@ -180,6 +257,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   } catch (error) {
     const concurrent = error instanceof Error && error.message === "panel deleted concurrently";
     logger.warn(concurrent ? "[ROLES] Панель удалена параллельно во время сохранения" : "[ROLES] Не удалось сохранить панель", guildId, error);
+    if (!created) await restoreBeforePanel();
     return concurrent
       ? jsonError("Панель была удалена другим модератором во время сохранения.", 409)
       : jsonError("Не удалось сохранить панель.", 500);
@@ -210,7 +288,7 @@ export const POST = guildRoute(async (request, { guildId, user }) => {
   return json({ ok: true, panelId });
 });
 
-export const DELETE = guildRoute(async (request, { guildId, user }) => {
+const deletePanel = guildRoute(async (request, { guildId, user }) => {
   const id = Number(new URL(request.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id < 1) return jsonError("Некорректный идентификатор панели.");
   const panel = rolesQueries.forDelete.get(id, guildId);
@@ -242,3 +320,6 @@ export const DELETE = guildRoute(async (request, { guildId, user }) => {
   if (discordFailed || (response && !response.ok && response.status !== 404)) return json({ ok: true, warning: "Панель удалена из dashboard, но Discord не подтвердил удаление элементов." });
   return json({ ok: true });
 });
+
+export const POST: typeof postPanel = (event) => panelLocks(`${event.params.guildId}:roles`, async () => postPanel(event));
+export const DELETE: typeof deletePanel = (event) => panelLocks(`${event.params.guildId}:roles`, async () => deletePanel(event));

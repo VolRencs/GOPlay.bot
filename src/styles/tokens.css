@@ -84,6 +84,11 @@
   --tone-neutral-bg: rgb(255 255 255 / 6.5%);
   --tone-warn: #fbbf24;
   --tone-danger: #ff5a6a;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
@@ -186,6 +191,10 @@ samp {
     --glass-panel: var(--grad-panel);
     --glass-bg: var(--grad-panel);
     --glass-bg-hover: var(--grad-panel);
+    --panel-inset: var(--panel-solid);
+    --field: var(--panel-solid);
+    --veil: rgb(255 255 255 / 8%);
+    --select-bg: var(--grad-panel);
     --glass-blur: none;
     --glass-blur-soft: none;
     --glass-blur-overlay: none;

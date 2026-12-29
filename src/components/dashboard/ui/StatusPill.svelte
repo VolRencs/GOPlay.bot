@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let { tone, children }: { tone?: string; children: Snippet } = $props();
+  let { tone, label, children }: { tone?: string; label?: string; children: Snippet } = $props();
 </script>
 
-<span class={tone ? `pill ${tone}` : "pill"}>{@render children()}</span>
+<span class={tone ? `pill ${tone}` : "pill"} aria-label={label}>{@render children()}</span>

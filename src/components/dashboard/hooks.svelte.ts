@@ -82,13 +82,17 @@ export function createPanelAction(options: { onDone: PanelNotify; onError: Panel
   const run = <T,>(
     request: () => Promise<ApiResult<T>>,
     done: (data: T) => PanelOutcome,
-    reload?: () => void,
+    reload?: () => void | Promise<void>,
   ) => action.run(() => trackSave((async () => {
     const result = await request();
     if (!result.ok) { options.onError(result.error); return false; }
     const outcome = done(result.data);
     if (outcome?.message) options.onDone(outcome.message, outcome.tone);
-    reload?.();
+    try {
+      await reload?.();
+    } catch {
+      options.onError("Сохранено, но не удалось обновить список. Обновите страницу.");
+    }
     return true;
   })()));
   return { get busy() { return action.busy; }, run };

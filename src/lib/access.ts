@@ -29,7 +29,7 @@ export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSess
 }
 
 export async function accountAccess(requestHeaders: Headers, resolved?: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
-  try { return accessFrom(resolved === undefined ? await resolveSession(requestHeaders) : resolved); }
+  try { return await accessFrom(resolved === undefined ? await resolveSession(requestHeaders) : resolved); }
   catch (error) {
     logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
     return { authenticated: false, allowed: false, isAdmin: false };

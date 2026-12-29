@@ -1,22 +1,12 @@
 import { DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync } from "node:sqlite";
 import { chmodSync, existsSync, readdirSync, readFileSync, mkdirSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join } from "node:path";
+import { projectRoot, resolveProjectPath } from "../lib/uploads.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const moduleDir = import.meta.dirname;
-function findProjectRoot(start: string): string {
-  let current = start;
-  for (let depth = 0; depth < 12; depth++) {
-    if (existsSync(join(current, "package.json")) && existsSync(join(current, "src", "db", "migrations"))) return current;
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  return process.cwd();
-}
-const projectRoot = findProjectRoot(moduleDir);
 const configuredPath = process.env.DATABASE_PATH ?? "data/bot.sqlite";
-const path = isAbsolute(configuredPath) ? configuredPath : join(projectRoot, configuredPath);
+const path = resolveProjectPath(configuredPath);
 mkdirSync(dirname(path), { recursive: true });
 // WAL lets dashboard reads run while the bot writes.
 export const db = new DatabaseSync(path, { timeout: 5000 });

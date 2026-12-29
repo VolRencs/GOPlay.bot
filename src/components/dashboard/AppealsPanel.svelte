@@ -38,7 +38,7 @@
     if (f.userId.trim()) params.set("userId", f.userId.trim());
     if (f.moderatorId.trim()) params.set("moderatorId", f.moderatorId.trim());
     if (f.from) params.set("from", String(new Date(`${f.from}T00:00:00`).getTime()));
-    if (f.to) params.set("to", String(new Date(`${f.to}T23:59:59`).getTime()));
+    if (f.to) params.set("to", String(new Date(`${f.to}T23:59:59.999`).getTime()));
     return params;
   };
   const loadPage = (nextOffset: number, signal?: AbortSignal, f = debouncedFilters) =>

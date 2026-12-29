@@ -1,10 +1,10 @@
 import { rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { logger } from "../lib/logger.ts";
-import { writeFileAtomic } from "../lib/uploads.ts";
+import { projectPath, writeFileAtomic } from "../lib/uploads.ts";
 
-const FILE = join(process.cwd(), "data", "heartbeat");
+const FILE = projectPath("data", "heartbeat");
 const startedAt = Date.now();
 let failures = 0;
 let timer: ReturnType<typeof setInterval> | null = null;

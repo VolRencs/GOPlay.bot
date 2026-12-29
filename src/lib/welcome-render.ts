@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "./welcome.ts";
 import type {
   ImageInfo,
@@ -8,9 +8,11 @@ import type {
   WelcomeRenderer,
 } from "welcome-render";
 
-const moduleFontDir = resolve(import.meta.dirname, "../../static/fonts");
-const cwdFontDir = resolve(process.cwd(), "static/fonts");
-const fontDir = existsSync(join(moduleFontDir, "Onest-Regular.ttf")) ? moduleFontDir : cwdFontDir;
+import { projectPath } from "./uploads.ts";
+
+const sourceFontDir = projectPath("static", "fonts");
+const builtFontDir = projectPath("build", "client", "fonts");
+const fontDir = existsSync(join(sourceFontDir, "Onest-Regular.ttf")) ? sourceFontDir : builtFontDir;
 const regularFont = join(fontDir, "Onest-Regular.ttf");
 const boldFont = join(fontDir, "Onest-Bold.ttf");
 

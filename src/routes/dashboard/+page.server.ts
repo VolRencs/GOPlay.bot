@@ -73,7 +73,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
   let guilds: DashboardGuild[] = [];
   let loadError = "";
-  if (access.allowed) {
+  if (access.allowed && section === "servers") {
     try { guilds = await configuredGuilds(resolved.requestHeaders, resolved.discordAccount?.id); }
     catch (error) {
       loadError = error instanceof DiscordRateLimitError

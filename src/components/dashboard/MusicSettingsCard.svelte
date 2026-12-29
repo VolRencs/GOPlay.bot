@@ -7,7 +7,7 @@
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { channelOptions } from "./types.ts";
   import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
-  import { MAX_MUSIC_LEAVE_SECONDS } from "#lib/constants.ts";
+  import { MAX_MUSIC_LEAVE_SECONDS, clampMusicSeconds } from "#lib/constants.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
   import { createSettingsTab } from "./settingsTab.svelte.ts";
 
@@ -88,7 +88,7 @@
               min={0}
               max={MAX_MUSIC_LEAVE_SECONDS}
               value={value.leaveAfterSeconds}
-              onChange={leaveAfterSeconds => tab.setValue({ ...value, leaveAfterSeconds })}
+              onChange={leaveAfterSeconds => tab.setValue({ ...value, leaveAfterSeconds: clampMusicSeconds(leaveAfterSeconds) })}
             />
             <div class="music-presets" role="group" aria-label="Быстрый выбор автовыхода">
               {#each leavePresets as preset (preset.value)}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 
-const { ttlCacheAsync, createLimiter, createKeyedLock } = await import("../src/lib/cache.ts");
+const { ttlCacheAsync, createLimiter, createKeyedLock, memoProbe } = await import("../src/lib/cache.ts");
 
 test("ttlCacheAsync не отдаёт устаревшее значение при ошибке", async () => {
   let calls = 0;
@@ -100,4 +100,14 @@ test("ttlCacheAsync не кеширует результат loader-а посл�
   assert.equal(await freshRequest, "fresh");
   assert.equal(await cache.get("key"), "fresh");
   assert.equal(calls, 2);
+});
+
+test("memoProbe превращает rejection и синхронный throw в false и ставит cooldown", async () => {
+  let calls = 0;
+  const rejecting = memoProbe(async () => { calls++; throw new Error("probe failed"); });
+  assert.equal(await rejecting(), false);
+  assert.equal(await rejecting(), false);
+  assert.equal(calls, 1);
+  const throwing = memoProbe(() => { throw new Error("spawn EINVAL"); });
+  assert.equal(await throwing(), false);
 });

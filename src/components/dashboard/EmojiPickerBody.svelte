@@ -24,10 +24,13 @@
 
   let data = $state<EmojiData | null>(cachedData);
   let error = $state(false);
+  let retryToken = $state(0);
 
   $effect(() => {
+    void retryToken;
     if (data) return;
     let active = true;
+    error = false;
     void loadEmojiData().then(
       parsed => { cachedData = parsed; if (active) data = parsed; },
       () => { if (active) error = true; },
@@ -41,7 +44,10 @@
 </script>
 
 {#if error}
-  <p class="emoji-note">Не удалось загрузить эмодзи</p>
+  <div class="emoji-note">
+    <span>Не удалось загрузить эмодзи</span>
+    <button type="button" class="btn secondary small" onclick={() => { retryToken++; }}>Повторить</button>
+  </div>
 {:else if !data}
   <p class="emoji-note">Загружаем эмодзи…</p>
 {:else}

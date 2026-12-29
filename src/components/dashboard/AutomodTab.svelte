@@ -11,6 +11,7 @@
   import Select from "./ui/Select.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
+  import StatusPill from "./ui/StatusPill.svelte";
   import { channelOptions } from "./types.ts";
   import AutomodRuleEditor from "./AutomodRuleEditor.svelte";
   import { guildEndpoint } from "#contracts/dashboard.ts";
@@ -139,7 +140,7 @@
       <small>{summaryOf(rule)}</small>
     </span>
     {#if rule.engine === "discord" && rule.syncState === "error"}
-      <span class="pill pill-err" aria-label="Ошибка синхронизации">!</span>
+      <StatusPill tone="pill-err" label="Ошибка синхронизации">!</StatusPill>
     {/if}
   </button>
 {/snippet}

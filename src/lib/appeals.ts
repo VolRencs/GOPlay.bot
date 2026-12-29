@@ -1,7 +1,6 @@
 import { type SQLInputValue } from "node:sqlite";
-import { withTransaction } from "../db/database.ts";
+import { read, withTransaction, type ReadStatement } from "../db/database.ts";
 import { dmAllowed, stmt } from "../db/statements.ts";
-import { read, type ReadStatement } from "../db/database.ts";
 import { discordFetch, sendDiscordDM } from "./discord-api.ts";
 import { punishmentLabel } from "./labels.ts";
 import { logger } from "./logger.ts";
@@ -105,7 +104,9 @@ export function getAppeal(guildId: string, appealId: number): Appeal | undefined
 /** Atomically moves a pending/reviewing appeal to "reviewing" before Discord side effects. */
 export function claimAppeal(guildId: string, appealId: number, reviewerId: string, comment: string | null): Appeal | null {
   const appeal = stmt.appealById.get(appealId, guildId);
-  if (!appeal || (appeal.status !== "pending" && appeal.status !== "reviewing")) return null;
+  if (!appeal) return null;
+  if (appeal.status === "reviewing" && appeal.reviewed_by && appeal.reviewed_by !== reviewerId) return null;
+  if (appeal.status !== "pending" && appeal.status !== "reviewing") return null;
   const at = Date.now();
   const result = stmt.appealUpdate.run("reviewing", comment, at, reviewerId, at, appealId, guildId, appeal.status);
   return result.changes === 0 ? null : stmt.appealById.get(appealId, guildId) ?? null;
@@ -117,6 +118,9 @@ export function reviewAppeal(input: { guildId: string; appealId: number; action:
   const appeal = stmt.appealById.get(input.appealId, input.guildId);
   if (!appeal) return { ok: false, error: trAppeals(lang, "appealNotFound"), status: 404 };
   if (appeal.status !== "pending" && appeal.status !== "reviewing") return { ok: false, error: trAppeals(lang, "appealClosedAlready"), status: 409 };
+  if (appeal.status === "reviewing" && appeal.reviewed_by && appeal.reviewed_by !== input.reviewerId && input.action !== "reviewing") {
+    return { ok: false, error: trAppeals(lang, "alreadyReviewing"), status: 409 };
+  }
   if (input.action === "reviewing" && appeal.status === "reviewing") return { ok: false, error: trAppeals(lang, "alreadyReviewing"), status: 409 };
   const comment = typeof input.comment === "string" ? input.comment.trim().slice(0, 500) || null : null;
   const at = Date.now();

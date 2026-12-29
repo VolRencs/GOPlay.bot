@@ -44,6 +44,7 @@ export function guildTr<K extends string>(tr: (lang: Locale, key: K, vars?: Reco
 }
 
 export const selfRolesTr = makeTr({
+  selectPlaceholder: { ru: "Выберите роли", en: "Select roles" },
   roleUnavailable: { ru: "❌ Эта роль недоступна.", en: "❌ This role is unavailable." },
   roleLimitReached: { ru: "❌ Достигнут лимит ролей: {n}.", en: "❌ Role limit reached: {n}." },
   roleRemoved: { ru: "❌ Роль **{role}** снята.", en: "❌ Role **{role}** removed." },

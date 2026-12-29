@@ -4,8 +4,10 @@
 
   let { access }: { access: AccountAccess } = $props();
 
-  const avatarSrc = $derived(access.authenticated ? access.image || "/bot-logo.avif" : "/bot-logo.avif");
-  const useFallbackAvatar = (event: Event) => { (event.currentTarget as HTMLImageElement).src = "/bot-logo.avif"; };
+  let failedSrc = $state<string | null>(null);
+  const avatarImage = $derived(access.authenticated ? access.image : null);
+  const avatarSrc = $derived(avatarImage && failedSrc !== avatarImage ? avatarImage : "/bot-logo.avif");
+  const useFallbackAvatar = () => { if (avatarImage) failedSrc = avatarImage; };
 </script>
 
 {#if !access.authenticated}

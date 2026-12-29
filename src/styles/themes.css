@@ -152,9 +152,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .theme-fx .fx,
-  .theme-preview::before,
-  .theme-preview::after {
+  .theme-fx .fx {
     animation: none !important;
   }
 }

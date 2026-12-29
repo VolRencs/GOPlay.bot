@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { cleanupUnusedUploads, embedUploadPrefix, embedUploadsDir, eventUploadPrefix, eventUploadsDir, extractFilenames, filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
+import { cleanupUnusedUploads, deleteUploadFiles, embedUploadPrefix, embedUploadsDir, eventUploadPrefix, eventUploadsDir, extractFilenames, filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
 import { safeJson } from "./json.ts";
 import { parseEventEmbed } from "./events/embed.ts";
 import { embedsQueries, stmt } from "../db/statements.ts";
+import { logger } from "./logger.ts";
 
 const imageMimeTypes: readonly string[] = Object.keys(IMAGE_TYPE_BY_MIME);
 
@@ -124,9 +125,24 @@ export async function persistUploadedAssets<T extends string>(dir: string, prefi
   }
 }
 
+export function uploadedFilenames<T extends string>(assets: readonly StoredAsset<T>[], originals: readonly OriginalAsset<T>[]): string[] {
+  const kept = new Set(originals.map(entry => entry.target));
+  return assets.filter(asset => !kept.has(asset.target)).map(asset => asset.filename);
+}
+
+export async function removeUploadedAssets<T extends string>(dir: string, assets: readonly StoredAsset<T>[], originals: readonly OriginalAsset<T>[]): Promise<void> {
+  await deleteUploadFiles(dir, uploadedFilenames(assets, originals));
+}
+
 export function eventImageNames(embedJson: string, guildId: string): string[] {
   const embed = parseEventEmbed(embedJson);
   return extractFilenames(eventUploadPrefix(guildId), [embed.thumbnail?.url, embed.image?.url]);
+}
+
+export async function deleteUnusedEventImages(guildId: string, filenames: readonly string[]): Promise<void> {
+  if (!filenames.length) return;
+  const referenced = new Set(stmt.eventEmbeds.all(guildId).flatMap(row => eventImageNames(row.embed_json, guildId)));
+  await deleteUploadFiles(eventUploadsDir(guildId), filenames.filter(filename => !referenced.has(filename)));
 }
 
 export async function cleanupUnusedEventImages(guildId: string): Promise<void> {
@@ -140,4 +156,21 @@ function embedImageNames(payloadJson: string, guildId: string): string[] {
 
 export async function cleanupUnusedEmbedImages(guildId: string): Promise<void> {
   await cleanupUnusedUploads(embedUploadsDir(guildId), embedsQueries.payloads.all(guildId), row => embedImageNames(row.payload_json, guildId), 60 * 60_000);
+}
+
+export function embedImageNamesForGuild(payloadJson: string, guildId: string): string[] {
+  return embedImageNames(payloadJson, guildId);
+}
+
+export async function deleteUnusedEmbedImages(guildId: string, filenames: readonly string[]): Promise<void> {
+  if (!filenames.length) return;
+  const referenced = new Set(embedsQueries.payloads.all(guildId).flatMap(row => embedImageNames(row.payload_json, guildId)));
+  await deleteUploadFiles(embedUploadsDir(guildId), filenames.filter(filename => !referenced.has(filename)));
+}
+
+export async function sweepUnusedUploads(): Promise<void> {
+  for (const { id: guildId } of stmt.guildIds.all()) {
+    await cleanupUnusedEmbedImages(guildId).catch(error => logger.warn("[UPLOADS] Ошибка очистки embed-файлов", guildId, error));
+    await cleanupUnusedEventImages(guildId).catch(error => logger.warn("[UPLOADS] Ошибка очистки файлов событий", guildId, error));
+  }
 }

@@ -164,7 +164,7 @@ export function registerLoggingEvents(client: Client): void {
     const banKey = `${guild.id}:${userId}`;
     const kickedByBot = isBotAction(guild.id, "member_kick", userId);
     if (!kickedByBot && !recentBans.has(banKey)) {
-      guard("GOODBYE", () => (member.partial ? member.fetch().then(full => sendMemberEvent(full, "goodbye")).catch(() => null) : sendMemberEvent(member, "goodbye")));
+      guard("GOODBYE", () => sendMemberEvent(member, "goodbye"));
     }
     if (kickedByBot) return;
     if (recentBans.delete(banKey)) return;
