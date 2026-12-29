@@ -1,6 +1,7 @@
 <script lang="ts">
   import { beforeNavigate, goto } from "$app/navigation";
   import { untrack, type Component } from "svelte";
+  import { on } from "svelte/events";
   import { Bot, X } from "@lucide/svelte";
   import Brand from "../Brand.svelte";
   import PageHeader from "../PageHeader.svelte";
@@ -23,7 +24,7 @@
   let tab = $state<TabKey>(untrack(() => initialTab));
   let savingAll = $state(false);
   let nudgeActive = $state(false);
-  let nudgeTimer: number | null = null;
+  let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
   let allowLeave = false;
   let confirmingLeave = false;
   let rootEl: HTMLElement;
@@ -43,6 +44,15 @@
     return () => { cancelled = true; };
   });
 
+  function reveal(node: HTMLElement) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
+    return on(node, "pointermove", event => {
+      const rect = node.getBoundingClientRect();
+      node.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+      node.style.setProperty("--my", `${event.clientY - rect.top}px`);
+    });
+  }
+
   function nudgeBar() {
     nudgeActive = true;
     const bar = barEl;
@@ -55,15 +65,15 @@
         { transform: "translateX(-50%)" },
       ], { duration: 550, easing: "cubic-bezier(.36, .07, .19, .97)" });
     }
-    if (nudgeTimer !== null) window.clearTimeout(nudgeTimer);
-    nudgeTimer = window.setTimeout(() => {
+    if (nudgeTimer !== null) clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(() => {
       nudgeTimer = null;
       nudgeActive = false;
     }, 900);
   }
 
   $effect(() => () => {
-    if (nudgeTimer !== null) window.clearTimeout(nudgeTimer);
+    if (nudgeTimer !== null) clearTimeout(nudgeTimer);
   });
 
   $effect(() => {
@@ -120,7 +130,7 @@
       if (!confirmed) { nudgeBar(); return; }
       allowLeave = true;
       window.history.go(delta);
-      window.setTimeout(() => { allowLeave = false; }, 1500);
+      setTimeout(() => { allowLeave = false; }, 1500);
     });
   });
 </script>
@@ -129,7 +139,6 @@
   <aside class="sidebar" aria-label="Настройки сервера">
     <Brand href="/dashboard" />
     <label class="mobile-section-picker">
-      <span class="mobile-section-picker-label">Раздел</span>
       <span class="mobile-section-select">
         <select value={tab} onchange={event => { if (isTabKey(event.currentTarget.value)) selectTab(event.currentTarget.value); }} aria-label="Раздел настроек">
           {#each TAB_GROUPS as group (group.label)}
@@ -149,7 +158,7 @@
           <div class="sidebar-group-items">
             {#each group.keys as key (key)}
               {const Icon = $derived(TAB_DEFS[key].icon)}
-              <button type="button" class={tab === key ? "nav-item active" : "nav-item"} aria-current={tab === key ? "page" : undefined} onclick={() => selectTab(key)}>
+              <button type="button" class={tab === key ? "nav-item active" : "nav-item"} aria-current={tab === key ? "page" : undefined} onclick={() => selectTab(key)} {@attach reveal}>
                 <Icon size={18} />{TAB_DEFS[key].nav}
               </button>
             {/each}

@@ -1,15 +1,12 @@
 <script lang="ts">
   import { Send, Trash2 } from "@lucide/svelte";
-  import CardHeader from "./ui/CardHeader.svelte";
   import { channelOptions } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
-  import SectionError from "./ui/SectionError.svelte";
   import Select from "./ui/Select.svelte";
-  import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import Workbench from "./ui/Workbench.svelte";
-  import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import { asFields, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
@@ -249,33 +246,11 @@
   const selectedSendings = $derived(form.id ? sendings.filter(sending => sending.embedId === form.id) : []);
 </script>
 
-{#if error}
-  <SectionError message={error} onRetry={resource.reload} />
-{:else if loading && !items.length}
-  <SettingsSkeleton label="Загрузка сообщений" />
-{:else}
+<SettingsGate error={error} loaded={!loading || items.length > 0} onRetry={resource.reload} loading="Загрузка сообщений">
   <section class="panel-stack">
-    <article class="card settings-card">
-      <CardHeader title="Embeds" note={`${items.length} шаблонов`}>
-        {#snippet action()}
-          <div class="row-actions">
-            <button type="button" class="btn secondary" disabled={verifyAction.busy} onclick={() => void verifySendings()}>{verifyAction.busy ? "Проверяем…" : "Проверить"}</button>
-            <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void submit("save")} label="Сохранить шаблон" />
-            {#if form.published}
-              <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void submit("update")} label="Обновить" savingLabel="Обновляем…" />
-            {/if}
-          </div>
-        {/snippet}
-      </CardHeader>
-      <label>
-        Канал для отправки
-        <Select value={channel} onChange={value => { channel = value; }} ariaLabel="Канал для отправки" placeholder={INHERIT_CHANNEL} options={channelOptions(channels, INHERIT_CHANNEL)} />
-      </label>
-    </article>
-
     <Workbench>
       {#snippet list()}
-        <WorkbenchSideHead label="Шаблоны">
+        <WorkbenchSideHead label={`Шаблоны · ${items.length}`}>
           {#snippet action()}
             <button type="button" class="btn secondary small" disabled={panelAction.busy} onclick={() => void reset()}>Новый</button>
           {/snippet}
@@ -300,14 +275,23 @@
           <h2>{form.id ? "Редактирование сообщения" : "Новое сообщение"}</h2>
           <div class="row-actions">
             {#if selectedItem}<button type="button" class="btn success small" disabled={panelAction.busy} onclick={() => void resend(selectedItem)}>Отправить</button>{/if}
+            <button type="button" class="btn secondary small" disabled={verifyAction.busy} onclick={() => void verifySendings()}>{verifyAction.busy ? "Проверяем…" : "Проверить"}</button>
+            <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void submit("save")} label="Сохранить шаблон" />
+            {#if form.published}
+              <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void submit("update")} label="Обновить" savingLabel="Обновляем…" />
+            {/if}
             {#if form.id}<button type="button" class="btn secondary small" disabled={panelAction.busy} onclick={() => void reset()}>Новый</button>{/if}
           </div>
         </div>
-        <WorkbenchEditorBody>
+        <div class="workbench-editor-body is-simple">
+          <div class="rule-config">
           <div class="settings-field-grid field-wide">
             <label>Название<input value={form.name} maxlength={100} oninput={e => setForm({ name: e.currentTarget.value })} /></label>
             <label>Тип
               <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения" options={[{ value: "embed", label: "Embed" }, { value: "text", label: "Текст" }]} />
+            </label>
+            <label>Канал для отправки
+              <Select value={channel} onChange={value => { channel = value; }} ariaLabel="Канал для отправки" placeholder={INHERIT_CHANNEL} options={channelOptions(channels, INHERIT_CHANNEL)} />
             </label>
           </div>
           {#if form.mode === "embed"}
@@ -348,8 +332,9 @@
               </div>
             </details>
           {/if}
-        </WorkbenchEditorBody>
+          </div>
+        </div>
       </section>
     </Workbench>
   </section>
-{/if}
+</SettingsGate>

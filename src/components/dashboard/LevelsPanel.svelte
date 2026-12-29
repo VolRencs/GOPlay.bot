@@ -7,8 +7,8 @@
   import NumberField from "./ui/NumberField.svelte";
   import RangeField from "./ui/RangeField.svelte";
   import Select from "./ui/Select.svelte";
-  import SettingsColumns from "./ui/SettingsColumns.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
+  import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { channelOptions } from "./types.ts";
   import { confirmAction } from "./ui/confirm.svelte.ts";
@@ -78,10 +78,7 @@
           <StatusPill tone={value.enabled ? "pill-ok" : ""}>{value.enabled ? "Включена" : "Выключена"}</StatusPill>
         {/snippet}
         {#snippet action()}
-          <label class="switch">
-            <input type="checkbox" aria-label="Включить систему уровней" checked={value.enabled} onchange={e => set({ enabled: e.currentTarget.checked })} />
-            <span></span>
-          </label>
+          <ToggleRow label="Включить систему уровней" checked={value.enabled} onChange={enabled => set({ enabled })} hideLabel />
         {/snippet}
       </CardHeader>
       <div class="level-metrics">
@@ -93,8 +90,8 @@
       {#if !value.enabled}<p class="level-note">Опыт не начисляется, пока система выключена. Настройки можно подготовить заранее.</p>{/if}
     </article>
 
-    <SettingsColumns>
-      {#snippet left()}
+    <div class="settings-columns">
+      <div class="settings-column">
         <article class="card settings-card">
           <CardHeader title="Сообщения" muted="Опыт за активность в текстовых каналах." />
           <div class="settings-field-grid">
@@ -131,8 +128,8 @@
           </div>
           <p class="hint">«Всего XP» — суммарный опыт для уровня, «Прирост» — сколько нужно на сам уровень.</p>
         </article>
-      {/snippet}
-      {#snippet right()}
+      </div>
+      <div class="settings-column">
         <article class="card settings-card">
           <CardHeader title="Голос" muted="Опыт за время в голосовых каналах." />
           <div class="settings-field-grid">
@@ -174,8 +171,8 @@
             </div>
           </div>
         </article>
-      {/snippet}
-    </SettingsColumns>
+      </div>
+    </div>
 
     <article class="card settings-card">
       <CardHeader title="Роли за уровни" muted="Награда выдаётся только при точном достижении уровня; следующая заменяет предыдущую." />

@@ -40,10 +40,7 @@
           <StatusPill tone="pill-ok">Готово</StatusPill>
         {/if}
       {/if}
-      <label class="switch">
-        <input type="checkbox" aria-label={`Включить правило «${def.title.ru}»`} checked={rule.enabled} onchange={event => onChange({ ...rule, enabled: event.currentTarget.checked })} />
-        <span></span>
-      </label>
+      <ToggleRow label={`Включить правило «${def.title.ru}»`} checked={rule.enabled} onChange={enabled => onChange({ ...rule, enabled })} hideLabel />
     </div>
   </div>
   <div class={`workbench-editor-body${def.fields.length === 0 ? " is-simple" : ""}`}>

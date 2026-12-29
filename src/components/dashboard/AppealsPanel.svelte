@@ -1,28 +1,25 @@
 <script lang="ts">
   import { appealStatusMeta, punishmentLabel } from "#lib/labels.ts";
   import type { AppealsListDto, AppealDto } from "#contracts/appeals.ts";
-  import AsyncContent from "./ui/AsyncContent.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
-  import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
+  import StatusPill from "./ui/StatusPill.svelte";
   import { createAsyncAction } from "./actions.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson } from "./api.ts";
-  import { createPanelAction } from "./hooks.svelte.ts";
+  import { createApiResource, createPanelAction } from "./hooks.svelte.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
+  type AppealsPage = { appeals: AppealDto[]; hasMore: boolean };
+
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
-  let appeals = $state<AppealDto[] | null>(null);
   let filters = $state({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
   let expanded = $state<number | null>(null);
   let comment = $state("");
-  let error = $state("");
   let moreError = $state("");
-  let refresh = $state(0);
-  let hasMore = $state(false);
-  let loadGen = 0;
   let moreController: AbortController | null = null;
   let debouncedFilters = $state({ status: "all", userId: "", moderatorId: "", from: "", to: "" });
 
@@ -46,45 +43,39 @@
   };
   const loadPage = (nextOffset: number, signal?: AbortSignal, f = debouncedFilters) =>
     apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset, f)}`), signal);
+  const toPage = (appeals: AppealDto[], hasMore = appeals.length >= 100): AppealsPage => ({ appeals, hasMore });
+
+  const res = createApiResource<AppealsPage | null>(
+    async signal => {
+      const result = await loadPage(0, signal);
+      return result.ok ? { ok: true, data: toPage(result.data.appeals) } : result;
+    },
+    () => [guildId, debouncedFilters],
+    null,
+  );
+  const appeals = $derived(res.data?.appeals ?? null);
+  const hasMore = $derived(res.data?.hasMore ?? false);
 
   $effect(() => {
-    const gid = guildId;
-    const f = debouncedFilters;
-    void refresh;
-    if (!gid) return;
-    let active = true;
-    const controller = new AbortController();
-    const gen = ++loadGen;
-    appeals = null;
-    error = "";
-    moreError = "";
+    void guildId;
+    void debouncedFilters;
     expanded = null;
     comment = "";
-    hasMore = false;
-    void loadPage(0, controller.signal, f).then(result => {
-      if (!active || gen !== loadGen) return;
-      if (!result.ok) { error = result.error; appeals = []; return; }
-      const rows = result.data.appeals;
-      appeals = rows;
-      hasMore = rows.length >= 100;
-    });
-    return () => { active = false; controller.abort(); moreController?.abort(); moreController = null; };
+    moreError = "";
+    return () => { moreController?.abort(); moreController = null; };
   });
 
   const more = () => {
-    const gen = loadGen;
     moreError = "";
     moreController?.abort();
     const controller = new AbortController();
     moreController = controller;
     void moreAction.run(async () => {
       const result = await loadPage(appeals?.length ?? 0, controller.signal);
-      if (controller.signal.aborted || gen !== loadGen) return;
+      if (controller.signal.aborted) return;
       if (!result.ok) { moreError = result.error; return; }
       const rows = result.data.appeals;
-      if (!rows.length) { hasMore = false; return; }
-      appeals = [...(appeals ?? []), ...rows];
-      hasMore = rows.length >= 100;
+      res.setData(current => toPage([...(current?.appeals ?? []), ...rows], rows.length >= 100));
     }).finally(() => { if (moreController === controller) moreController = null; });
   };
 
@@ -108,7 +99,7 @@
           ...(failed ? { tone: "warn" as const } : {}),
         };
       },
-      () => { refresh++; },
+      res.reload,
     );
   };
 
@@ -121,9 +112,6 @@
 </script>
 
 <section class="panel-stack">
-  <article class="card settings-card">
-    <CardHeader title="Апелляции на наказания" muted="При смене статуса пользователь получает личное сообщение с комментарием." />
-  </article>
   <article class="card settings-card">
     <div class="appeals-filters">
       <label>Статус
@@ -147,9 +135,10 @@
         <input type="date" value={filters.to} oninput={e => setFilters({ to: e.currentTarget.value })} />
       </label>
     </div>
+    <p class="hint">При смене статуса пользователь получает личное сообщение с комментарием.</p>
   </article>
   <article class="card appeal-list">
-    <AsyncContent loading={appeals === null && !error} error={error} onRetry={() => { refresh++; }} empty={appeals?.length === 0} emptyText="Апелляций не найдено">
+    <SettingsGate error={res.error} loaded={!res.loading} onRetry={res.reload} empty={appeals?.length === 0} emptyText="Апелляций не найдено">
       {#each appeals ?? [] as row (row.id)}
         {const meta = $derived(appealStatusMeta[row.status] ?? { label: { ru: row.status }, tone: "" })}
         {const activeAppeal = $derived(row.status === "pending" || row.status === "reviewing")}
@@ -157,7 +146,7 @@
           <button type="button" class="appeal-toggle" disabled={panelAction.busy} onclick={() => { expanded = expanded === row.id ? null : row.id; comment = ""; }} aria-expanded={expanded === row.id}>
             <span class="appeal-head">
               <strong>#{row.number}</strong>
-              <span class={`pill ${meta.tone}`}>{meta.label.ru}</span>
+              <StatusPill tone={meta.tone}>{meta.label.ru}</StatusPill>
             </span>
             <span class="appeal-user">
               {#if row.userName}<strong title={row.userName}>{row.userName}</strong>{/if}
@@ -220,6 +209,6 @@
       {#if appeals && hasMore}
         <button type="button" class="btn secondary" disabled={moreAction.busy} onclick={more}>{moreAction.busy ? "Загружаем…" : "Показать ещё"}</button>
       {/if}
-    </AsyncContent>
+    </SettingsGate>
   </article>
 </section>

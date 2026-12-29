@@ -7,6 +7,7 @@
   import ModalShell from "./ui/ModalShell.svelte";
   import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
   import StatCard from "./ui/StatCard.svelte";
+  import StatusPill from "./ui/StatusPill.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
   import { createAsyncAction } from "./actions.svelte.ts";
   import { formatNumber } from "../../lib/format.ts";
@@ -62,7 +63,7 @@
   {:else}
     <article class="card settings-card">
       <CardHeader muted={data.uptimeMs !== null ? `Uptime: ${uptime(data.uptimeMs)}.` : "Uptime недоступен."}>
-        {#snippet title()}Статус бота <span class={`pill ${data.online ? "pill-ok" : "pill-err"}`}>{data.online ? "онлайн" : "оффлайн"}</span>{/snippet}
+        {#snippet title()}Статус бота <StatusPill tone={data.online ? "pill-ok" : "pill-err"}>{data.online ? "онлайн" : "оффлайн"}</StatusPill>{/snippet}
       </CardHeader>
       <div class="stat-cards">
         <StatCard label="Серверов" value={formatNumber(data.guildCount)} hint="всего у бота" />

@@ -24,11 +24,11 @@
   justify-content: space-between;
   gap: 1rem;
   padding: .42rem .48rem .42rem .65rem;
-  background: rgb(9 4 18 / 72%);
+  background: var(--glass-panel);
   border: 1px solid var(--line);
   border-radius: var(--r-full);
-  box-shadow: 0 14px 40px rgb(0 0 0 / 26%), inset 0 1px 0 rgb(255 255 255 / 5%);
-  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
 }
 
 .brand {
@@ -36,7 +36,7 @@
   align-items: center;
   gap: .6rem;
   min-width: 0;
-  color: #fff;
+  color: var(--text);
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: -.015em;
@@ -57,7 +57,7 @@
   white-space: nowrap;
 }
 
-.sidebar .brand { margin: 0 .35rem 1.5rem; }
+.sidebar .brand { margin: 0 .35rem .85rem; }
 
 .site-nav {
   position: absolute;
@@ -80,7 +80,7 @@
 
 .site-nav a:hover {
   background: var(--veil);
-  color: #fff;
+  color: var(--text);
 }
 
 .site-header .site-github { display: none; }
@@ -91,11 +91,8 @@
   gap: .55rem;
 }
 
-.user-menu {
-  position: relative;
-}
-
 .user-menu-trigger {
+  anchor-name: --user-menu;
   display: flex;
   padding: 0;
   background: none;
@@ -117,18 +114,25 @@
 .user-menu-avatar.large { width: 42px; height: 42px; }
 
 .user-menu-dropdown {
-  position: absolute;
-  top: calc(100% + .55rem);
-  right: 0;
-  z-index: 30;
-  display: grid;
-  gap: .5rem;
+  position: fixed;
+  position-anchor: --user-menu;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
   min-width: 260px;
+  margin: .55rem 0 0;
+  gap: .5rem;
   padding: .75rem;
-  background: var(--grad-panel);
+  background: var(--glass-panel);
   border: 1px solid var(--line);
   border-radius: var(--r-3);
   box-shadow: var(--shadow-pop);
+  color: var(--text);
+  backdrop-filter: var(--glass-blur);
+}
+
+.user-menu-dropdown:popover-open {
+  display: grid;
 }
 
 .user-menu-header {
@@ -175,7 +179,7 @@
   --btn-bg: linear-gradient(180deg, rgb(139 61 255 / 24%), rgb(139 61 255 / 9%));
   --btn-border: rgb(217 184 255 / 34%);
   --btn-glow: rgb(86 31 176 / 18%);
-  --btn-ink: #f3e8ff;
+  --btn-ink: var(--tone-accent-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -216,7 +220,7 @@
   --btn-border: var(--glass-line);
   --btn-glow: rgb(0 0 0 / 18%);
   --btn-ink: var(--text);
-  backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: var(--glass-blur);
 }
 
 .btn.secondary:hover {
@@ -229,14 +233,14 @@
   --btn-bg: linear-gradient(180deg, rgb(244 63 94 / 18%), rgb(244 63 94 / 7%));
   --btn-border: rgb(251 113 133 / 36%);
   --btn-glow: rgb(244 63 94 / 14%);
-  --btn-ink: #fecdd3;
+  --btn-ink: var(--tone-err-text);
 }
 
 .btn.success {
   --btn-bg: linear-gradient(180deg, rgb(52 211 153 / 18%), rgb(52 211 153 / 7%));
   --btn-border: rgb(110 231 183 / 36%);
   --btn-glow: rgb(16 185 129 / 14%);
-  --btn-ink: #d9ffec;
+  --btn-ink: var(--tone-ok-text);
 }
 
 .btn.small {
@@ -326,8 +330,8 @@ input[type="range"]::-webkit-slider-thumb {
   height: 20px;
   margin-top: -6px;
   background:
-    radial-gradient(circle at 35% 30%, #fff 0 26%, rgb(255 255 255 / 0%) 27%),
-    linear-gradient(180deg, #d9b8ff, var(--violet));
+    radial-gradient(circle at 35% 30%, var(--text) 0 26%, rgb(255 255 255 / 0%) 27%),
+    linear-gradient(180deg, var(--glow), var(--violet));
   border: 1px solid var(--glass-line-hover);
   border-radius: 50%;
   box-shadow: 0 0 0 3px rgb(139 61 255 / 14%), 0 0 14px rgb(139 61 255 / 52%);
@@ -365,7 +369,7 @@ input[type="range"]:focus-visible::-moz-range-track {
 input[type="range"]::-moz-range-thumb {
   width: 20px;
   height: 20px;
-  background: linear-gradient(180deg, #d9b8ff, var(--violet));
+  background: linear-gradient(180deg, var(--glow), var(--violet));
   border: 1px solid var(--glass-line-hover);
   border-radius: 50%;
   box-shadow: 0 0 0 3px rgb(139 61 255 / 14%), 0 0 14px rgb(139 61 255 / 52%);
@@ -432,7 +436,7 @@ input[type="range"]:hover::-moz-range-thumb {
   display: block;
   width: 46px;
   height: 26px;
-  background: #2e2740;
+  background: color-mix(in srgb, var(--violet) 18%, var(--panel-solid));
   border: 1px solid var(--line);
   border-radius: var(--r-full);
   cursor: pointer;
@@ -446,7 +450,7 @@ input[type="range"]:hover::-moz-range-thumb {
   left: 3px;
   width: 18px;
   height: 18px;
-  background: #fff;
+  background: var(--text);
   border-radius: 50%;
   box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
   transition: transform var(--t);
@@ -479,6 +483,11 @@ input[type="range"]:hover::-moz-range-thumb {
   cursor: pointer;
 }
 
+.toggle-row.compact {
+  min-height: 0;
+  gap: 0;
+}
+
 .toggle-row-text {
   display: grid;
   gap: var(--space-1);
@@ -507,34 +516,36 @@ input[type="range"]:hover::-moz-range-thumb {
 .card,
 .guild-card,
 .feature-card {
-  background: var(--grad-panel);
+  background: var(--glass-panel);
   border: 1px solid var(--line);
   border-radius: var(--r-4);
   box-shadow: var(--shadow-card);
+  backdrop-filter: var(--glass-blur);
 }
 
 .card {
   padding: var(--pad-card);
 }
 
-.settings-card {
+.panel-stack,
+.settings-stack,
+.settings-card,
+.chart-card,
+.event-settings,
+.event-grid {
   display: grid;
   gap: var(--gap-stack);
   align-content: start;
   min-width: 0;
-  animation: rise-in .3s ease-out both;
 }
 
-.settings-stack {
-  display: grid;
-  gap: var(--gap-stack);
-  align-content: start;
-  min-width: 0;
+.settings-card {
+  animation: rise-in .3s ease-out both;
 }
 
 .settings-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--gap-grid);
   align-items: start;
 }
@@ -548,7 +559,7 @@ input[type="range"]:hover::-moz-range-thumb {
 
 .settings-field-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--gap-field) var(--gap-grid);
   align-items: start;
 }
@@ -573,7 +584,7 @@ input[type="range"]:hover::-moz-range-thumb {
 
 .hint {
   margin: 0;
-  color: #938aa4;
+  color: var(--muted);
   font-size: .8rem;
   line-height: 1.6;
 }
@@ -629,7 +640,7 @@ code {
   background: rgb(244 63 94 / 9%);
   border: 1px solid rgb(251 113 133 / 32%);
   border-radius: var(--r-2);
-  color: #fecdd3;
+  color: var(--tone-err-text);
 }
 
 @keyframes rise-in {
@@ -642,7 +653,7 @@ code {
   padding: .18rem .55rem;
   background: var(--tone-neutral-bg);
   border-radius: var(--r-full);
-  color: #cdc4da;
+  color: var(--soft);
   font-size: .68rem;
   font-weight: 700;
   white-space: nowrap;
@@ -652,7 +663,7 @@ code {
 .pill-err { background: var(--tone-err-bg); color: var(--tone-err-text); }
 .pill-info { background: var(--tone-info-bg); color: var(--tone-info-text); }
 .pill-accent { background: var(--tone-accent-bg); color: var(--tone-accent-text); }
-.pill-dim { background: var(--tone-neutral-bg); color: #938aa4; }
+.pill-dim { background: var(--tone-neutral-bg); color: var(--muted); }
 
 .user-status {
   display: flex;
@@ -665,19 +676,19 @@ code {
 }
 
 .user-status.ok { background: rgb(52 211 153 / 10%); color: var(--tone-ok-text); }
-.user-status.bad { background: rgb(244 63 94 / 10%); color: #fda4af; }
+.user-status.bad { background: rgb(244 63 94 / 10%); color: var(--tone-err-text); }
 
 .page-header {
   display: grid;
-  gap: .55rem;
-  margin-bottom: 1.25rem;
+  gap: .5rem;
+  margin-bottom: 1rem;
 }
 
 .page-header-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .85rem;
+  gap: .75rem;
   min-width: 0;
 }
 
@@ -688,17 +699,17 @@ code {
 
 .page-header h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
   letter-spacing: -.035em;
   line-height: 1.15;
 }
 
 .page-description {
   max-width: 68ch;
-  margin: .28rem 0 0;
+  margin: .25rem 0 0;
   color: var(--muted);
-  font-size: .88rem;
-  line-height: 1.55;
+  font-size: .84rem;
+  line-height: 1.5;
 }
 
 .page-header-actions {
@@ -714,8 +725,8 @@ code {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   overflow: hidden;
   background: linear-gradient(145deg, rgb(139 61 255 / 32%), rgb(233 53 255 / 14%));
   border: 1px solid rgb(217 184 255 / 28%);
@@ -746,7 +757,7 @@ code {
   transition: color var(--t-fast), border-color var(--t-fast);
 }
 
-.back-link:hover { border-color: var(--line-hover); color: #fff; }
+.back-link:hover { border-color: var(--line-hover); color: var(--text); }
 
 .empty-state {
   display: grid;

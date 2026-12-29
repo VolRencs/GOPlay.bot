@@ -27,7 +27,7 @@
   let bgState = $state<"idle" | "loading" | "ready" | "error">("idle");
   let live = $state<WelcomeImageConfig>(untrack(() => config));
   let pending: Partial<WelcomeImageConfig> = {};
-  let commitTimer: number | null = null;
+  let commitTimer: ReturnType<typeof setTimeout> | null = null;
 
   function flushPending(): void {
     const patch = pending;
@@ -37,7 +37,7 @@
 
   function queueCommit(patch: Partial<WelcomeImageConfig>): void {
     pending = { ...pending, ...patch };
-    if (commitTimer === null) commitTimer = window.setTimeout(() => { commitTimer = null; flushPending(); }, 120);
+    if (commitTimer === null) commitTimer = setTimeout(() => { commitTimer = null; flushPending(); }, 120);
   }
 
   function commitNow(): void {
@@ -193,17 +193,6 @@
     config: live,
   }) : "");
 
-  const RESIZE_STYLE_BASE = "position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--violet); border-radius: 2px;";
-  const RESIZE_CURSOR: Record<ResizeDir, string> = {
-    ne: "top: -5px; right: -5px; cursor: nesw-resize;",
-    nw: "top: -5px; left: -5px; cursor: nwse-resize;",
-    se: "bottom: -5px; right: -5px; cursor: nwse-resize;",
-    sw: "bottom: -5px; left: -5px; cursor: nesw-resize;",
-  };
-  function handleStyle(dir: ResizeDir): string {
-    return `${RESIZE_STYLE_BASE} ${RESIZE_CURSOR[dir]}`;
-  }
-
   const scaleX = $derived(size.width / DESIGN_W);
   const scaleY = $derived(size.height / DESIGN_H);
   const dirLabels: Record<ResizeDir, string> = { ne: "северо-восток", nw: "северо-запад", se: "юго-восток", sw: "юго-запад" };
@@ -246,7 +235,6 @@
           <span
             class="r-handle"
             data-dir={dir}
-            style={handleStyle(dir)}
             role="slider"
             tabindex={0}
             aria-label={`Размер аватара: ${dirLabels[dir]}`}

@@ -6,7 +6,6 @@
   import { DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventButtonStyle, type EventStatus, type RecurrenceFrequency } from "#lib/events/types.ts";
   import type { EventListDto, EventListItemDto } from "#contracts/events.ts";
   import { buttonColorOptionsList, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField } from "./types.ts";
-  import CardHeader from "./ui/CardHeader.svelte";
   import { channelOptions } from "./types.ts";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
@@ -20,7 +19,6 @@
   import ToggleList from "./ui/ToggleList.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import Workbench from "./ui/Workbench.svelte";
-  import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import { asBoolean, asFields, asNumber, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
@@ -309,17 +307,9 @@
 {:else}
   <section class="panel-stack">
     {#if error}<div class="card settings-card" role="alert"><p class="error-note">⚠ {error}</p><button type="button" class="btn secondary small" onclick={resource.reload}>Повторить</button></div>{/if}
-    <article class="card settings-card">
-      <CardHeader title="События" note={total > events.length ? `${events.length} из ${total}` : `${events.length}`}>
-        {#snippet action()}
-          <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"} />
-        {/snippet}
-      </CardHeader>
-    </article>
-
     <Workbench>
       {#snippet list()}
-        <WorkbenchSideHead label="События">
+        <WorkbenchSideHead label={total > events.length ? `События · ${events.length} из ${total}` : `События · ${events.length}`}>
           {#snippet action()}
             <button type="button" class="btn secondary small" disabled={panelAction.busy} onclick={() => void reset()}>Новое</button>
           {/snippet}
@@ -351,13 +341,15 @@
         <div class="workbench-editor-head">
           <h2>{editingId ? "Редактирование события" : "Новое событие"}</h2>
           <div class="row-actions">
+            <SaveButton saving={panelAction.busy} disabled={!dirty} onClick={() => void save()} label={editingId ? "Сохранить изменения" : "Создать событие"} />
             {#if editingId}<button type="button" class="btn success small" disabled={panelAction.busy} onclick={() => void save("live")}>Начать сейчас</button>{/if}
             {#if editingId}
               <button type="button" class="btn danger small" disabled={panelAction.busy} onclick={() => void confirmAction("Завершить событие? Запись и кнопки будут отключены.", "Завершить", "danger").then(ok => ok && save("completed"))}>Завершить</button>
             {/if}
           </div>
         </div>
-        <WorkbenchEditorBody>
+        <div class="workbench-editor-body is-simple">
+          <div class="rule-config">
           <div class="settings-field-grid field-wide">
             <label>Канал<Select value={draft.channelId} onChange={channelId => set({ channelId })} ariaLabel="Канал события" options={channelOptions(channels, "Выберите канал")} /></label>
             <label>Дата и время<input type="datetime-local" value={draft.scheduledAt} oninput={e => set({ scheduledAt: e.currentTarget.value })} /></label>
@@ -411,7 +403,7 @@
                       <div class="event-participant-main">
                         <div class="event-participant-head">
                           <span class="event-participant-name" title={p.userId}>{p.name ?? (p.userId.length > 14 ? `${p.userId.slice(0, 6)}…${p.userId.slice(-4)}` : p.userId)}</span>
-                          {#if p.waitlist}<span class="pill pill-err">В очереди</span>{/if}
+                          {#if p.waitlist}<StatusPill tone="pill-err">В очереди</StatusPill>{/if}
                         </div>
                         <time class="muted">{formatTime(p.joinedAt)}</time>
                       </div>
@@ -437,7 +429,8 @@
               {/if}
             </details>
           {/if}
-        </WorkbenchEditorBody>
+          </div>
+        </div>
       </section>
     </Workbench>
   </section>

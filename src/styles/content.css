@@ -24,7 +24,7 @@
 
 .variables-list code {
   padding: .12rem .3rem;
-  background: rgba(255, 255, 255, .08);
+  background: rgb(255 255 255 / .08);
   border-radius: var(--r-1);
   color: var(--code);
 }
@@ -48,7 +48,7 @@
 
 .chip {
   padding: .42rem .65rem;
-  background: rgba(255, 255, 255, .055);
+  background: rgb(255 255 255 / .055);
   border: 1px solid var(--line);
   border-radius: var(--r-full);
   color: var(--soft);
@@ -59,14 +59,14 @@
 }
 
 .chip:hover {
-  background: rgba(255, 255, 255, .1);
+  background: rgb(255 255 255 / .1);
   border-color: var(--line-hover);
-  color: #fff;
+  color: var(--text);
 }
 
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: .7rem;
 }
 
@@ -107,8 +107,6 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-
-.activity-chart::-webkit-scrollbar { height: 0; }
 
 .chart-average {
   position: absolute;
@@ -171,7 +169,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-full);
   box-shadow: 0 8px 22px rgb(4 1 12 / 50%);
-  color: #fff;
+  color: var(--text);
   font-size: .7rem;
   white-space: nowrap;
 }
@@ -181,7 +179,7 @@
   box-shadow: 0 0 14px rgb(233 53 255 / .35);
 }
 
-.chart-day.top time { color: #fff; }
+.chart-day.top time { color: var(--text); }
 
 .chart-day time {
   max-width: 100%;
@@ -197,7 +195,7 @@
   gap: .25rem;
   justify-self: start;
   padding: .3rem;
-  background: rgba(255, 255, 255, .025);
+  background: rgb(255 255 255 / .025);
   border: 1px solid var(--glass-line);
   border-radius: var(--r-full);
   backdrop-filter: blur(12px) saturate(140%);
@@ -216,8 +214,8 @@
 }
 
 .period-switch button:hover {
-  background: rgba(255, 255, 255, .06);
-  color: #fff;
+  background: rgb(255 255 255 / .06);
+  color: var(--text);
 }
 
 .top-list {
@@ -240,7 +238,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  background: rgba(255, 255, 255, .08);
+  background: rgb(255 255 255 / .08);
   border-radius: var(--r-1);
   color: var(--muted);
   font-size: .72rem;
@@ -418,17 +416,12 @@ button.workbench-item-main {
   grid-column: 1 / -1;
 }
 
-@media (max-width: 1200px) {
+@container settings (max-width: 880px) {
   .workbench-editor-body { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 1100px) {
-  .workbench { grid-template-columns: 260px minmax(0, 1fr); }
-}
-
-@media (max-width: 900px) {
-  .workbench,
-  .workbench-editor-body { grid-template-columns: 1fr; }
+@container settings (max-width: 620px) {
+  .workbench { grid-template-columns: 1fr; }
   .workbench-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -436,7 +429,6 @@ button.workbench-item-main {
   .workbench-group-title { grid-column: 1 / -1; }
 }
 
-@media (max-width: 640px) {
+@container settings (max-width: 420px) {
   .workbench-list { grid-template-columns: 1fr; }
-  .role-option { grid-template-columns: 1fr; }
 }

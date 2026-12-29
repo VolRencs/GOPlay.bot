@@ -7,14 +7,11 @@
   import CardHeader from "./ui/CardHeader.svelte";
   import RangeField from "./ui/RangeField.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
-  import SectionError from "./ui/SectionError.svelte";
   import Select from "./ui/Select.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import EmojiPicker from "./ui/EmojiPicker.svelte";
   import Workbench from "./ui/Workbench.svelte";
-  import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
@@ -181,26 +178,11 @@
       {/if}
     </section>
   </SettingsGate>
-  {#if error}
-    <SectionError message={error} onRetry={resource.reload} />
-  {:else if loading && !panels.length}
-    <SettingsSkeleton label="Загрузка панелей" />
-  {:else}
+  <SettingsGate error={error} loaded={!loading || panels.length > 0} onRetry={resource.reload} loading="Загрузка панелей">
     <section class="panel-stack">
-    <article class="card settings-card">
-      <CardHeader title="Панели самовыдачи" note={`${panels.length} панелей`}>
-        {#snippet action()}
-          <SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"} />
-        {/snippet}
-      </CardHeader>
-    </article>
     <Workbench>
       {#snippet list()}
-        <WorkbenchSideHead label="Панели">
-          {#snippet action()}
-            <button type="button" class="btn secondary small" disabled={busy} onclick={() => void reset()}>Новая</button>
-          {/snippet}
-        </WorkbenchSideHead>
+        <WorkbenchSideHead label={`Панели · ${panels.length}`} />
         {#if panels.length}
           {#each panels as panel (panel.id)}
             <WorkbenchItem active={panelId === panel.id} onClick={() => void edit(panel)}>
@@ -218,9 +200,13 @@
       <article class="card workbench-editor">
         <div class="workbench-editor-head">
           <h2>{panelId ? "Редактирование панели" : "Новая панель самовыдачи"}</h2>
-          {#if panelId}<button type="button" class="btn secondary small" disabled={busy} onclick={() => void reset()}>Новая</button>{/if}
+          <div class="row-actions">
+            <SaveButton saving={busy} disabled={!dirty || !roles.length} onClick={() => void publish()} label={panelId ? "Сохранить изменения" : "Сохранить панель"} />
+            {#if panelId}<button type="button" class="btn secondary small" disabled={busy} onclick={() => void reset()}>Новая</button>{/if}
+          </div>
         </div>
-        <WorkbenchEditorBody>
+        <div class="workbench-editor-body is-simple">
+          <div class="rule-config">
           <label>Отправленное сообщение<Select
             value={sendingId}
             onChange={sendingId => set({ sendingId })}
@@ -288,9 +274,10 @@
           /></label>
           <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={notify => set({ notify })} />
           {#if notify}<label>Текст уведомления<input value={template} maxlength={500} oninput={e => set({ template: e.currentTarget.value })} /></label>{/if}
-        </WorkbenchEditorBody>
+          </div>
+        </div>
       </article>
     </Workbench>
     </section>
-  {/if}
+  </SettingsGate>
 </section>

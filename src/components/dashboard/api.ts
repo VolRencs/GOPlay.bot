@@ -1,7 +1,6 @@
 type ApiError = { error?: unknown };
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
-export type UploadProgress = { loaded: number; total: number; percent: number };
 
 async function apiErrorMessage(response: Response, fallback: string): Promise<string> {
   const data = await response.json().catch(() => ({}) as ApiError);
@@ -17,8 +16,9 @@ async function request<T>(url: string, init: RequestInit, failMessage: string): 
   let response: Response;
   try {
     response = await fetch(url, init);
-  } catch {
-    return { ok: false, error: "Нет соединения с сервером." };
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+    return { ok: false, error: timedOut ? "Сервер не ответил вовремя." : "Нет соединения с сервером." };
   }
   if (!response.ok) {
     redirectOnUnauthorized(response.status);
@@ -40,40 +40,8 @@ export function apiSend<T>(url: string, init: RequestInit, failMessage: string):
   return request<T>(url, method === "GET" ? { cache: "no-store", ...init } : init, failMessage);
 }
 
-export function apiUpload<T>(url: string, body: FormData, failMessage: string, onProgress?: (progress: UploadProgress) => void): Promise<ApiResult<T>> {
-  return new Promise(resolve => {
-    const xhr = new XMLHttpRequest();
-    let settled = false;
-    let total = 0;
-    const finish = (result: ApiResult<T>) => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
-    xhr.open("POST", url);
-    xhr.responseType = "text";
-    xhr.timeout = 60_000;
-    xhr.upload.onprogress = event => {
-      if (!event.lengthComputable) return;
-      total = event.total;
-      onProgress?.({ loaded: event.loaded, total: event.total, percent: Math.min(100, Math.round((event.loaded / event.total) * 100)) });
-    };
-    xhr.onload = () => {
-      let data: unknown = {};
-      try { data = JSON.parse(xhr.responseText) as unknown; } catch {  }
-      const payload = data && typeof data === "object" ? data as ApiError : {};
-      if (xhr.status >= 200 && xhr.status < 300) {
-        if (total) onProgress?.({ loaded: total, total, percent: 100 });
-        finish({ ok: true, data: data as T });
-      } else {
-        redirectOnUnauthorized(xhr.status);
-        finish({ ok: false, error: typeof payload.error === "string" && payload.error ? payload.error : failMessage });
-      }
-    };
-    xhr.onerror = () => finish({ ok: false, error: "Нет соединения с сервером." });
-    xhr.ontimeout = () => finish({ ok: false, error: "Сервер не ответил вовремя." });
-    xhr.send(body);
-  });
+export function apiUpload<T>(url: string, body: FormData, failMessage: string): Promise<ApiResult<T>> {
+  return apiSend<T>(url, { method: "POST", body, signal: AbortSignal.timeout(60_000) }, failMessage);
 }
 
 export function apiJson<T>(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body: unknown, failMessage: string): Promise<ApiResult<T>> {

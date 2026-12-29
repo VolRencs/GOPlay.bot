@@ -33,8 +33,7 @@
   const group = $derived(LOG_GROUPS.find(item => item.key === selectedGroup)!);
 
   const setCategory = (type: LogType, enabled: boolean) => tab.setValue({ ...value, categories: { ...categories, [type]: enabled } });
-  const toggleGroup = () => {
-    const enabled = groupEnabled < groupEvents.length;
+  const toggleGroup = (enabled: boolean) => {
     const next = { ...categories };
     for (const type of groupEvents) next[type] = enabled;
     tab.setValue({ ...value, categories: next });
@@ -71,10 +70,7 @@
             <h2>{group.title.ru}</h2>
             <p class="muted">{groupEnabled} из {groupEvents.length}</p>
           </div>
-          <label class="switch">
-            <input type="checkbox" aria-label={`Включить группу «${group.title.ru}»`} checked={groupEnabled === groupEvents.length} onchange={toggleGroup} />
-            <span></span>
-          </label>
+          <ToggleRow label={`Включить группу «${group.title.ru}»`} checked={groupEnabled === groupEvents.length} onChange={toggleGroup} hideLabel />
         </div>
         <ToggleList label={group.title.ru}>
           {#each groupEvents as type (type)}

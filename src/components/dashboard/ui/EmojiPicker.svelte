@@ -2,7 +2,6 @@
   import type { Component } from "svelte";
   import { Smile } from "@lucide/svelte";
   import { stripVariationSelectors } from "goemoji/discord";
-  import { listenPopoverDismiss, placeEmojiPopover, portal, type PopoverCoords } from "../popover.ts";
   import type { ServerEmoji } from "../types.ts";
 
   let { value, onChange, serverEmojis }: {
@@ -16,78 +15,69 @@
   let bodyError = $state(false);
   let bodyLoading = false;
 
-  let rootEl: HTMLDivElement;
   let anchorEl: HTMLButtonElement;
-  let popoverEl: HTMLDivElement | undefined = $state();
+  let popoverEl = $state<HTMLDivElement>();
   let open = $state(false);
-  let coords = $state<PopoverCoords | null>(null);
+  const popoverId = $props.id();
+  const anchorStyle = `--emoji-anchor: --emoji-${popoverId}`;
 
-  function close(): void {
-    open = false;
-    coords = null;
+  function loadBody(): void {
+    if (Body || bodyLoading) return;
+    bodyError = false;
+    bodyLoading = true;
+    void import("../EmojiPickerBody.svelte").then(
+      module => { Body = module.default; },
+      () => { bodyError = true; },
+    ).finally(() => { bodyLoading = false; });
   }
 
-  function openPopover(): void {
-    const rect = anchorEl?.getBoundingClientRect();
-    if (!rect) return;
-    coords = placeEmojiPopover(rect);
-    open = true;
-    if (!Body && !bodyLoading) {
-      bodyError = false;
-      bodyLoading = true;
-      void import("../EmojiPickerBody.svelte").then(
-        module => { Body = module.default; },
-        () => { bodyError = true; },
-      ).finally(() => { bodyLoading = false; });
-    }
+  function hide(): void {
+    if (popoverEl?.matches(":popover-open")) popoverEl.hidePopover();
+    anchorEl?.focus();
   }
 
   function select(emoji: string): void {
     onChange(stripVariationSelectors(emoji));
-    close();
-    anchorEl?.focus();
+    hide();
   }
-
-  function dismiss(): void {
-    close();
-    anchorEl?.focus();
-  }
-
-  $effect(() => {
-    if (!open) return;
-    return listenPopoverDismiss({
-      isInside: target => Boolean(rootEl?.contains(target) || popoverEl?.contains(target)),
-      onDismiss: close,
-    });
-  });
 </script>
 
 <div class="role-emoji-field">
   <span class="field-label">Эмодзи</span>
-  <div class="emoji-picker" bind:this={rootEl}>
-  <div class="emoji-current">
-    <div class="emoji-input-wrap">
-      <input value={value} maxlength={96} oninput={e => onChange(e.currentTarget.value)} placeholder="Выберите эмодзи" aria-label="Эмодзи" />
-      <button type="button" bind:this={anchorEl} class="emoji-trigger" onclick={() => open ? close() : openPopover()} aria-expanded={open} aria-label="Выбрать эмодзи" title="Выбрать эмодзи">
-        <Smile size={16} />
-      </button>
-      {#if open && coords}
+  <div class="emoji-picker">
+    <div class="emoji-current">
+      <div class="emoji-input-wrap" style={anchorStyle}>
+        <input value={value} maxlength={96} oninput={e => onChange(e.currentTarget.value)} placeholder="Выберите эмодзи" aria-label="Эмодзи" />
+        <button
+          type="button"
+          bind:this={anchorEl}
+          class="emoji-trigger"
+          popovertarget={popoverId}
+          aria-expanded={open}
+          aria-label="Выбрать эмодзи"
+          title="Выбрать эмодзи"
+        >
+          <Smile size={16} />
+        </button>
         <div
-          {@attach portal}
           bind:this={popoverEl}
-          class="emoji-popover emoji-popover-floating"
-          style={`left: ${coords.left}px; width: ${coords.width}px; ${coords.top !== undefined ? `top: ${coords.top}px` : `bottom: ${coords.bottom}px`}`}
+          id={popoverId}
+          class="emoji-popover"
+          popover="auto"
+          onbeforetoggle={event => {
+            open = event.newState === "open";
+            if (open) loadBody();
+          }}
         >
           {#if Body}
-            <Body {serverEmojis} onSelect={select} onEscape={dismiss} />
+            <Body {serverEmojis} onSelect={select} onEscape={hide} />
           {:else if bodyError}
             <p class="emoji-note">Не удалось загрузить эмодзи</p>
           {:else}
             <p class="emoji-note">Загружаем эмодзи…</p>
           {/if}
         </div>
-      {/if}
+      </div>
     </div>
-  </div>
   </div>
 </div>

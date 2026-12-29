@@ -3,7 +3,7 @@
   import { apiGet } from "./api.ts";
   import { createApiResource } from "./hooks.svelte.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
-  import AsyncContent from "./ui/AsyncContent.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import CardHeader from "./ui/CardHeader.svelte";
   import StatCard from "./ui/StatCard.svelte";
   import { formatDay, formatNumber } from "../../lib/format.ts";
@@ -57,7 +57,7 @@
       <button type="button" class={period === key ? "active" : ""} aria-pressed={period === key} onclick={() => { period = key; }}>{label}</button>
     {/each}
   </div>
-  <AsyncContent loading={res.loading} error={res.error} onRetry={res.reload} empty={res.data === null} emptyText="Нет данных за период">
+  <SettingsGate error={res.error} loaded={!res.loading} onRetry={res.reload} empty={res.data === null} emptyText="Нет данных за период">
     <div class="stat-cards">
       <StatCard label="Участники" value={stats.members != null ? formatNumber(stats.members) : "—"} hint="сейчас на сервере" />
       <StatCard label="Онлайн" value={stats.online != null ? formatNumber(stats.online) : "—"} hint="в сети сейчас" />
@@ -98,5 +98,5 @@
         <p class="muted">{peakHour ? `${formatDay(peakHour.day)} ${String(peakHour.hour).padStart(2, "0")}:00 UTC` : "Час с наибольшим числом сообщений."}</p>
       </article>
     </div>
-  </AsyncContent>
+  </SettingsGate>
 </section>

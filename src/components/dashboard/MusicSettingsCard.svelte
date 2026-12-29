@@ -3,7 +3,6 @@
   import CheckList from "./ui/CheckList.svelte";
   import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
-  import SettingsColumns from "./ui/SettingsColumns.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { channelOptions } from "./types.ts";
@@ -42,8 +41,8 @@
 
 <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
-    <SettingsColumns>
-      {#snippet left()}
+    <div class="settings-columns">
+      <div class="settings-column">
         <article class="card settings-card">
           <CardHeader title="Команда /play" muted="Если канал не выбран, команда доступна в любом текстовом канале." />
           <label>
@@ -66,8 +65,8 @@
           <CardHeader title="Голосовые каналы" muted="Пусто — бот может подключаться к любому голосовому каналу." />
           <CheckList items={voiceChannels} selected={value.voiceChannelIds} channel label="Голосовые каналы" onChange={ids => tab.setValue({ ...value, voiceChannelIds: ids })} />
         </article>
-      {/snippet}
-      {#snippet right()}
+      </div>
+      <div class="settings-column">
         <article class="card settings-card">
           <CardHeader title="Плейлисты и миксы" muted="Если выключено, из плейлиста будет добавлен только первый трек." />
           <ToggleRow label="Разрешать добавление плейлистов" checked={value.playlistsEnabled} onChange={playlistsEnabled => tab.setValue({ ...value, playlistsEnabled })} />
@@ -105,7 +104,7 @@
             </div>
           </div>
         </article>
-      {/snippet}
-    </SettingsColumns>
+      </div>
+    </div>
   </section>
 </SettingsGate>

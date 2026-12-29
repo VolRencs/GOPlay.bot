@@ -24,7 +24,6 @@
   list-style: none;
 }
 
-.settings-details > summary::-webkit-details-marker { display: none; }
 .settings-details > summary::before {
   content: "▸";
   color: var(--pink);
@@ -61,7 +60,7 @@
 
 .level-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--gap-field);
 }
 
@@ -82,7 +81,7 @@
 
 .level-metric strong {
   overflow: hidden;
-  color: #fff;
+  color: var(--text);
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -95,12 +94,12 @@
   background: rgb(251 191 36 / .08);
   border: 1px solid rgb(251 191 36 / .22);
   border-radius: var(--r-2);
-  color: #fde68a;
+  color: var(--tone-warn);
   font-size: .82rem;
 }
 
 .level-warning {
-  color: #fbbf24;
+  color: var(--tone-warn);
 }
 
 .level-curve {
@@ -195,7 +194,7 @@
 
 .rule-config {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--gap-field);
   align-content: start;
   min-width: 0;
@@ -219,6 +218,15 @@
 .rule-config label, .punishment-box label {
   color: var(--label);
   font-size: .82rem;
+}
+
+.audit-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--gap-field);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--inset-line);
 }
 
 .audit-filter {
@@ -260,7 +268,7 @@
 }
 
 .audit-user {
-  color: #fff;
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -275,7 +283,7 @@
 
 .cleanup-item strong {
   display: block;
-  color: #fff;
+  color: var(--text);
 }
 
 .cleanup-item p {
@@ -318,7 +326,7 @@
 
 
 .appeal-head strong {
-  color: #fff;
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -374,7 +382,7 @@
 
 .stats-detail-grid, .appeal-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   align-items: start;
   gap: var(--gap-grid);
 }
@@ -439,7 +447,7 @@
   overflow-wrap: anywhere;
   min-width: 0;
   font-weight: 600;
-  color: #fff;
+  color: var(--text);
 }
 
 .event-participant.waitlist { opacity: .8; }
@@ -462,7 +470,7 @@
 
 .event-stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: .6rem;
 }
 
@@ -478,6 +486,22 @@
 }
 
 .event-stats-grid strong {
-  color: #fff;
+  color: var(--text);
   font-size: .9rem;
+}
+
+@container settings (max-width: 560px) {
+  .appeal-toggle { grid-template-columns: 1fr auto; }
+  .appeal-head, .appeal-user { grid-column: 1 / -1; }
+  .appeal-punishment, .appeal-toggle time { display: none; }
+}
+
+@container settings (max-width: 480px) {
+  .audit-item,
+  .cleanup-item,
+  .reward-row { grid-template-columns: 1fr; }
+  .audit-item .pill { justify-self: start; }
+  .reward-remove { justify-content: flex-start; }
+  .level-curve-head,
+  .level-curve-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--space-2); }
 }

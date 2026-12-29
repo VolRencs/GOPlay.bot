@@ -6,7 +6,7 @@
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
   import { createObjectUrl } from "./actions.svelte.ts";
-  import { apiSend, apiUpload, type UploadProgress } from "./api.ts";
+  import { apiSend, apiUpload } from "./api.ts";
   import { useDashboard } from "./DashboardContext.svelte.ts";
   import { createSettingsTab } from "./settingsTab.svelte.ts";
   import WelcomeMemberEvent from "./WelcomeMemberEvent.svelte";
@@ -35,7 +35,7 @@
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);
   let bgTimestamp = $state(0);
-  let uploadState = $state<UploadProgress | null>(null);
+  let uploading = $state(false);
   let removing = $state(false);
   let localFile = $state<File | null>(null);
   const localPreview = createObjectUrl(() => localFile);
@@ -53,11 +53,11 @@
       return;
     }
     localFile = file;
-    uploadState = { loaded: 0, total: file.size, percent: 0 };
+    uploading = true;
     const body = new FormData();
     body.set("background", file);
-    const sent = await apiUpload<{ backgroundPath: string; warning?: string }>(endpoint, body, "Не удалось загрузить фон.", progress => { uploadState = progress; });
-    uploadState = null;
+    const sent = await apiUpload<{ backgroundPath: string; warning?: string }>(endpoint, body, "Не удалось загрузить фон.");
+    uploading = false;
     localFile = null;
     if (sent.ok) {
       tab.patch(current => ({ ...current, backgroundPath: sent.data.backgroundPath, imageEnabled: true }));
@@ -69,7 +69,7 @@
   }
 
   async function removeBackground() {
-    if (uploadState || removing) return;
+    if (uploading || removing) return;
     if (!(await confirmAction("Удалить фон картинки приветствия?", "Удалить", "danger"))) return;
     removing = true;
     const sent = await apiSend<{ warning?: string }>(endpoint, { method: "DELETE" }, "Не удалось удалить фон.");
@@ -96,7 +96,7 @@
           onRemove={removeBackground}
           {bgTimestamp}
           previewBackground={localPreview.url || null}
-          uploadProgress={uploadState}
+          {uploading}
           {removing}
         />
         <WelcomeMemberEvent
@@ -109,7 +109,7 @@
           onRemove={removeBackground}
           {bgTimestamp}
           previewBackground={localPreview.url || null}
-          uploadProgress={uploadState}
+          {uploading}
           {removing}
         />
       </div>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Check, ChevronDown } from "@lucide/svelte";
-  import { listenPopoverDismiss, placeSelectPopover, portal, type PopoverCoords } from "../popover.ts";
 
   let { value, onChange, options, ariaLabel, placeholder }: {
     value: string;
@@ -10,43 +9,24 @@
     placeholder?: string;
   } = $props();
 
-  let rootEl: HTMLSpanElement;
   let triggerEl: HTMLButtonElement;
-  let listEl: HTMLDivElement | undefined = $state();
+  let listEl = $state<HTMLDivElement>();
   let open = $state(false);
-  let coords = $state<PopoverCoords | null>(null);
   const listId = $props.id();
+  const anchorStyle = `--select-anchor: --select-${listId}`;
   const selected = $derived(options.find(option => option.value === value));
 
-  function close(): void {
+  function focusInitial(): void {
+    const list = listEl;
+    if (!list) return;
+    (list.querySelector<HTMLElement>("[aria-selected='true']") ?? list.querySelector<HTMLElement>(".select-option"))?.focus();
+  }
+
+  function close(restoreFocus = false): void {
+    if (listEl?.matches(":popover-open")) listEl.hidePopover();
     open = false;
-    coords = null;
+    if (restoreFocus) triggerEl?.focus();
   }
-
-  function openPopover(): void {
-    const rect = triggerEl?.getBoundingClientRect();
-    if (!rect) return;
-    coords = placeSelectPopover(rect);
-    open = true;
-  }
-
-  $effect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      const list = listEl;
-      if (!list) return;
-      (list.querySelector<HTMLElement>("[aria-selected='true']") ?? list.querySelector<HTMLElement>(".select-option"))?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  });
-
-  $effect(() => {
-    if (!open) return;
-    return listenPopoverDismiss({
-      isInside: target => Boolean(rootEl?.contains(target) || listEl?.contains(target)),
-      onDismiss: close,
-    });
-  });
 
   function focusOption(offset: number | "first" | "last"): void {
     const items = [...(listEl?.querySelectorAll<HTMLElement>(".select-option") ?? [])];
@@ -61,8 +41,8 @@
     else if (event.key === "ArrowUp") { event.preventDefault(); focusOption(-1); }
     else if (event.key === "Home") { event.preventDefault(); focusOption("first"); }
     else if (event.key === "End") { event.preventDefault(); focusOption("last"); }
-    else if (event.key === "Escape") { event.preventDefault(); close(); triggerEl?.focus(); }
-    else if (event.key === "Tab") { event.preventDefault(); close(); triggerEl?.focus(); }
+    else if (event.key === "Escape") { event.preventDefault(); close(true); }
+    else if (event.key === "Tab") { event.preventDefault(); close(true); }
     else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const items = [...(listEl?.querySelectorAll<HTMLElement>(".select-option") ?? [])];
       const current = items.indexOf(document.activeElement as HTMLElement);
@@ -73,10 +53,9 @@
   }
 
   function onTriggerKeyDown(event: KeyboardEvent): void {
-    if ((event.key === "Enter" || event.key === " ") && !open) { event.preventDefault(); openPopover(); }
-    else if (event.key === "ArrowDown") { event.preventDefault(); if (open) focusOption(1); else openPopover(); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); if (open) focusOption(-1); else openPopover(); }
-    else if (open && event.key === "Escape") { event.preventDefault(); close(); }
+    if (event.key === "ArrowDown") { event.preventDefault(); if (open) focusOption(1); else listEl?.showPopover(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); if (open) focusOption(-1); else listEl?.showPopover(); }
+    else if (open && event.key === "Escape") { event.preventDefault(); close(true); }
     else if (!open && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const match = options.find(option => option.label.toLowerCase().startsWith(event.key.toLowerCase()));
       if (match) { event.preventDefault(); onChange(match.value); }
@@ -85,55 +64,52 @@
 
   function onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget as Node | null;
-    if (!next) return;
-    if (!rootEl?.contains(next) && !listEl?.contains(next)) close();
+    if (next && !(event.currentTarget as HTMLElement).contains(next)) close();
   }
 </script>
 
-<span class="select" bind:this={rootEl} onfocusout={onFocusOut}>
+<span class="select" style={anchorStyle} onfocusout={onFocusOut}>
   <button
     type="button"
     bind:this={triggerEl}
     class="select-trigger"
+    popovertarget={listId}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-controls={open ? listId : undefined}
+    aria-controls={listId}
     aria-label={ariaLabel}
-    onclick={() => { if (open) { close(); triggerEl?.focus(); } else openPopover(); }}
     onkeydown={onTriggerKeyDown}
   >
     <span class={selected ? "" : "placeholder"}>{selected?.label ?? (value ? `${value} · удалённый элемент` : placeholder ?? "")}</span>
     <ChevronDown size={16} class="chevron" />
   </button>
-  {#if open && coords}
-    <div
-      {@attach portal}
-      bind:this={listEl}
-      id={listId}
-      class="select-popover"
-      role="listbox"
-      tabindex="-1"
-      aria-label={ariaLabel}
-      style={`left: ${coords.left}px; width: ${coords.width}px; ${coords.bottom !== undefined ? `bottom: ${coords.bottom}px` : coords.top !== undefined ? `top: ${coords.top}px` : ""}`}
-      onkeydown={onListKeyDown}
-      onfocusout={onFocusOut}
-    >
-      {#if options.length}
-        {#each options as option (option.value || "∅")}
-          <button
-            type="button"
-            role="option"
-            tabindex={-1}
-            aria-selected={option.value === value}
-            class={option.value === value ? "select-option selected" : "select-option"}
-            onclick={() => { onChange(option.value); close(); triggerEl?.focus(); }}
-          >
-            <Check size={14} /><span>{option.label}</span>
-          </button>
-        {/each}
-      {:else}
-        <div class="select-empty">Нет вариантов</div>
-      {/if}
-    </div>
-  {/if}
+  <div
+    bind:this={listEl}
+    id={listId}
+    class="select-popover"
+    popover="auto"
+    role="listbox"
+    tabindex="-1"
+    aria-label={ariaLabel}
+    onbeforetoggle={event => { open = event.newState === "open"; }}
+    ontoggle={event => { if (event.newState === "open") focusInitial(); }}
+    onkeydown={onListKeyDown}
+  >
+    {#if options.length}
+      {#each options as option (option.value || "∅")}
+        <button
+          type="button"
+          role="option"
+          tabindex={-1}
+          aria-selected={option.value === value}
+          class={option.value === value ? "select-option selected" : "select-option"}
+          onclick={() => { onChange(option.value); close(true); }}
+        >
+          <Check size={14} /><span>{option.label}</span>
+        </button>
+      {/each}
+    {:else}
+      <div class="select-empty">Нет вариантов</div>
+    {/if}
+  </div>
 </span>

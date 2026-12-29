@@ -1,64 +1,52 @@
-/* Responsive layout and auth pages. */
-@media (max-width: 1024px) {
-  .welcome-layout {
-    grid-template-columns: 1fr;
-  }
-  .floating-preview, .variables-card {
-    position: static;
-  }
-  .event-buttons-grid { grid-template-columns: 1fr; }
-  .stat-cards { grid-template-columns: 1fr 1fr; }
-  .stats-detail-grid { grid-template-columns: 1fr; }
-}
-
+/* Responsive shell, auth pages and small-screen overrides. */
 @media (max-width: 768px) {
   :root { --pad-card: var(--space-4); }
-  .settings-shell { display: block; }
+  .settings-shell { display: block; padding: var(--space-2); }
 
   .sidebar {
-    position: sticky;
-    top: 0;
+    top: var(--space-2);
     z-index: 25;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
     height: auto;
-    padding: .65rem .85rem;
+    gap: var(--space-2);
+    padding: var(--space-2);
     overflow: visible;
-    background: rgb(6 1 13 / 96%);
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-radius: var(--r-3);
   }
 
   .sidebar-groups { display: none; }
 
-  .sidebar .brand { margin: 0 0 .75rem; }
-
-  .mobile-section-picker {
-    display: grid;
-    gap: .3rem;
+  .sidebar .brand {
+    margin: 0 var(--space-1);
+    font-size: .92rem;
   }
 
-  .mobile-section-picker-label {
-    margin: 0;
-    color: #7f8aa3;
-    font-size: .62rem;
-    font-weight: 800;
-    letter-spacing: .12em;
-    text-transform: uppercase;
+  .sidebar .brand img {
+    width: 26px;
+    height: 26px;
+  }
+
+  .mobile-section-picker {
+    display: block;
+    min-width: 0;
   }
 
   .mobile-section-select { position: relative; }
 
   .mobile-section-select select {
     width: 100%;
+    min-height: var(--control-md);
     appearance: none;
-    -webkit-appearance: none;
     margin: 0;
-    padding: .62rem 2.3rem .62rem .8rem;
+    padding: var(--space-2) 2.3rem var(--space-2) var(--space-3);
     background: var(--field);
     border: 1px solid var(--line);
     border-radius: var(--r-2);
     color: var(--text);
     font: inherit;
-    font-size: .9rem;
+    font-size: .86rem;
     font-weight: 600;
     text-overflow: ellipsis;
     cursor: pointer;
@@ -89,20 +77,11 @@
     pointer-events: none;
   }
 
-  .settings-content { padding: var(--space-4) var(--space-4) var(--space-7); }
+  .settings-content { padding: var(--space-3) var(--space-1) var(--space-7); }
 
   .settings-shell.is-dirty + .toast-stack {
     bottom: max(6.5rem, calc(env(safe-area-inset-bottom) + 5.8rem));
   }
-
-  .coordinate-grid, .rule-config,
-  .settings-columns, .settings-field-grid { grid-template-columns: 1fr; }
-  .level-metrics { grid-template-columns: 1fr 1fr; }
-
-  .appeal-toggle { grid-template-columns: 1fr auto; }
-  .appeal-head, .appeal-user { grid-column: 1 / -1; }
-  .appeal-punishment, .appeal-toggle time { display: none; }
-  .appeal-grid { grid-template-columns: 1fr; }
 }
 
 .auth-page {
@@ -130,12 +109,6 @@
   gap: 1rem;
   width: min(420px, 100%);
   padding: 1.75rem;
-  background:
-    radial-gradient(circle at 50% 0%, rgb(139 61 255 / .14%), transparent 18rem),
-    var(--grad-panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-4);
-  box-shadow: var(--shadow-pop);
 }
 
 .auth-card .brand { justify-content: center; margin-bottom: .3rem; }
@@ -155,25 +128,14 @@
 
   .unsaved-float > span:nth-child(2) { grid-column: 2; }
   .unsaved-float .btn { grid-column: 1 / -1; width: 100%; }
-  .audit-item { grid-template-columns: 1fr; }
-  .audit-item .pill { justify-self: start; }
-  .field-row-simple, .embed-bottom, .embed-author-row {
-    grid-template-columns: 1fr;
-  }
-  .reward-row { grid-template-columns: 1fr; }
-  .reward-remove { justify-content: flex-start; }
-  .level-curve-head, .level-curve-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--space-2); }
-  .level-metrics { grid-template-columns: 1fr; }
   .field-actions { flex-direction: row; }
-  .stat-cards { grid-template-columns: 1fr; gap: .55rem; }
+  .stat-cards { gap: .55rem; }
   .stat-card { padding: .8rem; }
   .stat-card strong { font-size: 1.3rem; }
-  .cleanup-item { grid-template-columns: 1fr; }
   .auth-card { padding: 1.25rem; }
 }
 
 /* One glossy, semi-transparent selected state for every control. */
-.nav-item.active,
 .period-switch button.active,
 .chip.active,
 .choice-item.selected,
@@ -181,5 +143,5 @@
   background: var(--select-bg);
   border-color: var(--select-border);
   box-shadow: var(--select-shadow);
-  color: #fff;
+  color: var(--text);
 }

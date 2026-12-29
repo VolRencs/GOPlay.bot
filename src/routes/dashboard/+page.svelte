@@ -2,6 +2,7 @@
   import { Bot } from "@lucide/svelte";
   import SiteHeader from "#components/SiteHeader.svelte";
   import PageHeader from "#components/PageHeader.svelte";
+  import StatusPill from "#components/dashboard/ui/StatusPill.svelte";
   import { guildIconUrl } from "#lib/format.ts";
   import type { PageData } from "./$types";
 
@@ -16,7 +17,7 @@
     description="Выберите сервер, чтобы настроить бота."
   >
     {#snippet actions()}
-      {#if data.guilds.length > 0}<span class="pill pill-accent">Серверов: {data.guilds.length}</span>{/if}
+      {#if data.guilds.length > 0}<StatusPill tone="pill-accent">Серверов: {data.guilds.length}</StatusPill>{/if}
       <a class="btn secondary" href={data.inviteUrl}><Bot size={18} />Добавить бота</a>
     {/snippet}
   </PageHeader>

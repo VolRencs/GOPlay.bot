@@ -1,14 +1,12 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
   import { defaultTempConfig, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
-  import CardHeader from "./ui/CardHeader.svelte";
   import CheckList from "./ui/CheckList.svelte";
   import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleList from "./ui/ToggleList.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import Workbench from "./ui/Workbench.svelte";
-  import WorkbenchEditorBody from "./ui/WorkbenchEditorBody.svelte";
   import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { confirmAction } from "./ui/confirm.svelte.ts";
@@ -80,12 +78,9 @@
 
 <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
-    <article class="card settings-card">
-      <CardHeader title="Шаблоны временных каналов" note={pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")} muted="Комнаты создаются, когда участник заходит в канал-триггер." />
-    </article>
     <Workbench>
       {#snippet list()}
-        <WorkbenchSideHead label="Шаблоны">
+        <WorkbenchSideHead label={`Шаблоны · ${pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")}`}>
           {#snippet action()}
             <button type="button" class="btn secondary small" onclick={newPreset}>Новый</button>
           {/snippet}
@@ -110,7 +105,8 @@
             <h2>Шаблон «{editing.name || "без названия"}»</h2>
             <button type="button" class="btn danger small icon-only" onclick={() => void removePreset(editing)} aria-label={`Удалить ${editing.name || "шаблон"}`}><Trash2 size={15} /></button>
           </div>
-          <WorkbenchEditorBody>
+          <div class="workbench-editor-body is-simple">
+            <div class="rule-config">
             <div class="settings-stack field-wide">
               <div class="settings-field-grid">
                 <label>Название шаблона<input value={editing.name} maxlength={100} oninput={e => update({ name: e.currentTarget.value })} /></label>
@@ -143,7 +139,8 @@
                 </ToggleList>
               </div>
             </div>
-          </WorkbenchEditorBody>
+            </div>
+          </div>
         {:else}
           <p class="muted">Выберите шаблон слева или создайте новый.</p>
         {/if}
