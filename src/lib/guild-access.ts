@@ -3,12 +3,12 @@ import { hash } from "node:crypto";
 import { read } from "../db/database.ts";
 import { discordAccountOf } from "../db/statements.ts";
 import { logger } from "./logger.ts";
-import { createLimiter, ttlCacheAsync } from "./cache.ts";
-import { BOT_TOKEN_ERROR } from "./constants.ts";
+import { ttlCacheAsync } from "./cache.ts";
 import { isSnowflake } from "./ids.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
 import { routeHandler, guardMutation, takeRateLimit } from "./api-route.ts";
 import { ApiError, jsonError } from "./json.ts";
+import type { AccountAccess } from "../contracts/dashboard.ts";
 
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
 const manage=0x20n, admin=0x8n;
@@ -23,7 +23,7 @@ function envIdList(name: string): string[] {
 }
 // Single source of truth for dashboard access; every entry point uses this predicate.
 function allowedDiscordIds(): string[] { return envIdList("DASHBOARD_ALLOWED_DISCORD_IDS"); }
-export function allowedAdminIds(): string[] { return envIdList("ADMIN_DISCORD_IDS"); }
+function allowedAdminIds(): string[] { return envIdList("ADMIN_DISCORD_IDS"); }
 export function isAllowedAccount(discordAccount: { accountId: string } | undefined | null): boolean {
   if (!discordAccount) return false;
   const allowedIds = allowedDiscordIds();
@@ -144,9 +144,9 @@ function accessErrorResponse(access: { error: string; status: number; retryAfter
   return jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
 }
 
-export async function authorizeUpload(guildId: string, requestHeaders: Headers): Promise<Response | null> {
+export async function authorizeUpload(guildId: string, requestHeaders: Headers): Promise<void> {
   const access = await authorize(guildId, requestHeaders);
-  return access.ok ? null : accessErrorResponse(access);
+  if (!access.ok) throw new ApiError(access.status, access.error);
 }
 
 type GuildRouteDeps = { authorize?: (guildId: string, requestHeaders: Headers) => Promise<AuthorizeResult> };
@@ -180,10 +180,10 @@ export function adminRoute<P extends Record<string, string> = Record<string, nev
   return routeHandler<{ params: P }>({
     resolve: async event => {
       const request = event.request;
-      const gate = await adminCheck(request.headers);
-      if (gate) return gate;
       const mutation = guardMutation(request);
       if (mutation) return mutation;
+      const gate = await adminCheck(request.headers);
+      if (gate) return gate;
       const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
       const limited = takeRateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
       if (limited) return limited;
@@ -261,70 +261,6 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   authorizePending.set(key, request);
   return request;
 }
-
-export const hasBotToken = (): boolean => Boolean(process.env.DISCORD_TOKEN);
-
-export function assertBotToken(): void {
-  if (!hasBotToken()) throw new ApiError(503, BOT_TOKEN_ERROR);
-}
-
-const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
-  const names = new Map<string, string>();
-  let after = "0";
-  for (let page = 0; page < 10; page++) {
-    const response = await discordFetch(`/guilds/${guildId}/members?limit=1000&after=${after}`, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error(`Discord members request failed (${response.status})`);
-    const batch = await response.json() as { user?: { id?: string; username?: string; global_name?: string | null }; nick?: string | null }[];
-    if (!Array.isArray(batch) || batch.length === 0) break;
-    for (const member of batch) {
-      const user = member.user;
-      if (user?.id) names.set(user.id, member.nick ?? user.global_name ?? user.username ?? user.id);
-    }
-    const last = batch.at(-1)?.user?.id;
-    if (!last || last === after) break;
-    after = last;
-    if (batch.length < 1000) break;
-  }
-  return names;
-}, 10 * 60_000);
-
-const memberNameCache = ttlCacheAsync<string, string | null>(async key => {
-  const separator = key.indexOf(":");
-  const guildId = key.slice(0, separator);
-  const userId = key.slice(separator + 1);
-  const response = await discordFetch(`/guilds/${guildId}/members/${userId}`, { signal: AbortSignal.timeout(5000) });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Discord member request failed (${response.status})`);
-  const member = await response.json() as { nick?: string | null; user?: { username?: string; global_name?: string | null } };
-  return member.user ? member.nick ?? member.user.global_name ?? member.user.username ?? userId : null;
-}, 5 * 60_000);
-const memberNameLimiter = createLimiter(5);
-
-export async function guildMemberNamesFor(guildId: string, ids: readonly string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(ids)];
-  if (!unique.length) return new Map();
-  if (unique.length > 25) {
-    try {
-      const names = await memberDirectoryCache.get(guildId);
-      return new Map(unique.flatMap(id => {
-        const name = names.get(id);
-        return name ? [[id, name] as const] : [];
-      }));
-    } catch (error) {
-      logger.warn("[ACCESS] Не удалось получить список участников для имён", guildId, error);
-      return new Map();
-    }
-  }
-  const entries = await Promise.all(unique.map(id => memberNameLimiter(async () => {
-    const name = await memberNameCache.get(`${guildId}:${id}`).catch(() => null);
-    return [id, name] as const;
-  })));
-  return new Map(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null));
-}
-
-export type AccountAccess =
-  | { authenticated: false; allowed: false; isAdmin: false }
-  | { authenticated: true; discordId: string; image: string | null; allowed: boolean; isAdmin: boolean };
 
 const avatarCache = ttlCacheAsync<string, string | null>(async discordId => {
   try {

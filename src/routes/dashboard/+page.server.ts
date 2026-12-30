@@ -4,51 +4,13 @@ import { accessFrom } from "#lib/guild-access.ts";
 import { configuredGuilds, isAllowedAccount, type DashboardGuild } from "#lib/guild-access.ts";
 import { DiscordRateLimitError } from "#lib/discord-api.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
-import { userPreferencesQueries, profileQueries } from "#db/statements.ts";
-import { DEFAULT_THEME, isThemeId } from "#lib/themes.ts";
-import type { ProfileData, UserPreferencesDto } from "#contracts/dashboard.ts";
+import { loadProfile, readPreferences, setNotificationPreferences, setRankCardPreference, setThemePreference } from "#lib/user-preferences.ts";
 
 const SECTIONS = ["servers", "profile", "admin", "settings"] as const;
 type Section = (typeof SECTIONS)[number];
 
 function parseSection(value: string | null): Section {
   return SECTIONS.find(section => section === value) ?? "servers";
-}
-
-function readPreferences(discordId: string): UserPreferencesDto {
-  const row = discordId ? userPreferencesQueries.get.get(discordId) : undefined;
-  return {
-    theme: row && isThemeId(row.theme) ? row.theme : DEFAULT_THEME,
-    dmLevels: row ? Boolean(row.dm_levels) : true,
-    dmEvents: row ? Boolean(row.dm_events) : true,
-    dmAppeals: row ? Boolean(row.dm_appeals) : true,
-  };
-}
-
-function eventTitle(embedJson: string): string {
-  try {
-    const title = (JSON.parse(embedJson) as { title?: unknown }).title;
-    if (typeof title === "string" && title.trim()) return title;
-  } catch { /* повреждённый embed — используем заголовок по умолчанию */ }
-  return "Без названия";
-}
-
-function loadProfile(discordId: string): ProfileData {
-  return {
-    levels: profileQueries.levels.all(discordId),
-    activity: profileQueries.activity.all(discordId),
-    moderation: profileQueries.moderation.all(discordId),
-    appeals: profileQueries.appeals.all(discordId),
-    events: profileQueries.events.all(discordId).map(row => ({
-      id: row.id,
-      guildId: row.guildId,
-      guildName: row.guildName,
-      title: eventTitle(row.embedJson),
-      scheduledAt: row.scheduledAt,
-      status: row.status,
-      waitlist: Boolean(row.waitlist),
-    })),
-  };
 }
 
 async function requireSession(locals: App.Locals) {
@@ -102,24 +64,25 @@ export const actions = {
     const { allowed, discordId } = await resolveActionAccount(locals);
     if (!allowed || !discordId) return fail(403, { error: "У этого аккаунта нет доступа к панели." });
     const theme = String((await request.formData()).get("theme") ?? "");
-    if (!isThemeId(theme)) return fail(400, { error: "Неизвестная тема." });
-    const now = Date.now();
-    userPreferencesQueries.setTheme.run(discordId, theme, now, now);
+    if (!setThemePreference(discordId, theme)) return fail(400, { error: "Неизвестная тема." });
     return { saved: "Тема сохранена." };
   },
   saveNotifications: async ({ request, locals }) => {
     const { allowed, discordId } = await resolveActionAccount(locals);
     if (!allowed || !discordId) return fail(403, { error: "У этого аккаунта нет доступа к панели." });
     const form = await request.formData();
-    const now = Date.now();
-    userPreferencesQueries.setNotifications.run(
-      discordId,
-      +(form.get("dmLevels") === "on"),
-      +(form.get("dmEvents") === "on"),
-      +(form.get("dmAppeals") === "on"),
-      now,
-      now,
-    );
+    setNotificationPreferences(discordId, {
+      dmLevels: form.get("dmLevels") === "on",
+      dmEvents: form.get("dmEvents") === "on",
+      dmAppeals: form.get("dmAppeals") === "on",
+    });
     return { saved: "Настройки уведомлений сохранены." };
+  },
+  setRankCard: async ({ request, locals }) => {
+    const { allowed, discordId } = await resolveActionAccount(locals);
+    if (!allowed || !discordId) return fail(403, { error: "У этого аккаунта нет доступа к панели." });
+    const card = String((await request.formData()).get("card") ?? "");
+    if (!setRankCardPreference(discordId, card)) return fail(400, { error: "Этот стиль карточки ещё не открыт." });
+    return { saved: "Стиль карточки сохранён." };
   },
 } satisfies Actions;

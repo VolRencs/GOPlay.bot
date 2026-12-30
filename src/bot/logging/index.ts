@@ -283,3 +283,10 @@ function flushEditLogs(): void {
 function isPermanentSendError(error: unknown): boolean {
   return hasDiscordError(error, { status: 403, codes: [50013, 50001] });
 }
+
+/** Cancels retry/edit timers and flushes deferred edit logs; queues are still drained by flushLogs(). */
+export function stopLogging(): void {
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  retryTimers.clear();
+  flushEditLogs();
+}

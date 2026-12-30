@@ -78,7 +78,7 @@ export function shuffleWithin<T>(list: T[]): void {
 }
 
 export type RecoveryStage = "none" | "resumed" | "restarted";
-export type RecoveryAction = "resume" | "restart" | "fail";
+type RecoveryAction = "resume" | "restart" | "fail";
 
 /** Picks the next recovery step when a stream fails before its natural end. */
 export function nextRecoveryAction(stage: RecoveryStage): RecoveryAction {

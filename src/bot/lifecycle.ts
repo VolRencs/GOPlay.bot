@@ -5,33 +5,44 @@ import { stopPerf } from "../lib/perf.ts";
 import { destroyAllSessions, stopAndLeave } from "../lib/player/session.ts";
 import { flushMessageCache, stopMessageCache } from "../db/message-cache.ts";
 import { registerAutomod } from "./automod/index.ts";
+import { processPendingAchievements, registerAchievements } from "./achievements/index.ts";
 import { flushPendingNativeEvents } from "./automod/sync.ts";
 import { registerAppeals } from "./appeals/index.ts";
 import { registerEvents, stopEvents, stopGuildEvents } from "./events/index.ts";
 import { stopHeartbeat } from "./heartbeat.ts";
+import { registerInteractions } from "./interactions.ts";
 import { applyLevelUps, flushLevels, flushRewards, registerLevels, stopLevels } from "./levels/index.ts";
-import { flushLogs } from "./logging/index.ts";
-import { flushMetrics, stopMetrics } from "./metrics.ts";
+import { flushLogs, initLogging, stopLogging } from "./logging/index.ts";
+import { registerLoggingEvents, stopLoggingEvents } from "./logging/events.ts";
+import { flushMetrics, registerMetrics, stopMetrics } from "./metrics.ts";
+import { registerModeration } from "./moderation/index.ts";
 import { registerMusic, stopMusic } from "./music/index.ts";
 import { runtime } from "./runtime/registry.ts";
-import { purgeConfigCaches } from "./self-roles.ts";
+import { purgeConfigCaches, registerSelfRoles } from "./self-roles.ts";
 import { cleanupTempChannels, registerTempChannels, stopGuildTempChannels, stopTempChannels } from "./tempchannels/index.ts";
 
-export type BotModule = {
+type BotModule = {
   register?: (client: Client) => void;
   ready?: (client: Client) => void | Promise<void>;
   guildDelete?: (guildId: string) => void;
+  stop?: () => void | Promise<void>;
 };
 
-export const BOT_MODULES: readonly BotModule[] = [
-  { register: registerAutomod },
+const BOT_MODULES: readonly BotModule[] = [
+  { register: registerInteractions },
+  { register: client => { initLogging(client); registerLoggingEvents(client); }, stop: () => { stopLoggingEvents(); stopLogging(); } },
+  { register: registerSelfRoles, guildDelete: purgeConfigCaches },
+  { register: registerAchievements, ready: processPendingAchievements },
+  { register: registerAutomod, stop: flushPendingNativeEvents },
   { guildDelete: stopAndLeave },
-  { register: registerTempChannels, ready: cleanupTempChannels, guildDelete: stopGuildTempChannels },
-  { register: registerMusic },
-  { register: registerLevels },
+  { register: registerTempChannels, ready: cleanupTempChannels, guildDelete: stopGuildTempChannels, stop: stopTempChannels },
+  { register: registerMusic, stop: stopMusic },
+  { register: registerLevels, stop: stopLevels },
   { register: registerAppeals },
-  { register: registerEvents, guildDelete: stopGuildEvents },
-  { guildDelete: purgeConfigCaches },
+  { register: registerEvents, guildDelete: stopGuildEvents, stop: stopEvents },
+  { register: registerMetrics, stop: stopMetrics },
+  { register: registerModeration },
+  { stop: stopHeartbeat },
 ];
 
 export function registerBotModules(client: Client): void {
@@ -65,13 +76,9 @@ async function runShutdown(client: Client, exitCode: number): Promise<void> {
   // Stop accepting Discord events and timers before flushing so no new work arrives mid-shutdown.
   runtime.stop();
   stopPerf();
-  await stopHeartbeat();
-  stopMetrics();
-  stopLevels();
-  try { await stopEvents(); } catch (error) { logger.warn("[EVENTS] Не удалось завершить обновления событий", error); }
-  try { await flushPendingNativeEvents(); } catch (error) { logger.warn("[AUTOMOD] Не удалось обработать отложенные события", error); }
-  stopMusic();
-  stopTempChannels();
+  for (const module of BOT_MODULES) {
+    try { await module.stop?.(); } catch (error) { logger.warn("[BOT] Ошибка остановки модуля", error); }
+  }
   stopMessageCache();
   let levelUps = flushBuffers("при остановке");
   logger.info("Остановка бота...");

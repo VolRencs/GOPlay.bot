@@ -7,16 +7,13 @@ import { rememberMessage } from "../db/message-cache.ts";
 import { stmt } from "../db/statements.ts";
 import { localeFromDiscord } from "../lib/i18n.ts";
 import { addMessage, addMetric } from "./metrics.ts";
-import { emitLog, initLogging, messageLoggingEnabled } from "./logging/index.ts";
+import { emitLog, messageLoggingEnabled } from "./logging/index.ts";
 import { commands } from "./commands.ts";
-import { handleReaction } from "./self-roles.ts";
 import { memberRoleIds } from "./utils/members.ts";
 import { sendMemberEvent } from "./welcome.ts";
 import { getWelcomeRenderer } from "../lib/welcome-render.ts";
 import { startHeartbeat } from "./heartbeat.ts";
 import { sweepUnusedUploads } from "../lib/assets.ts";
-import { registerLoggingEvents } from "./logging/events.ts";
-import { registerInteractions } from "./interactions.ts";
 import { on, runtime } from "./runtime/registry.ts";
 import { deleteGuildFromModules, readyBotModules, registerBotModules, shutdownBot } from "./lifecycle.ts";
 
@@ -44,14 +41,11 @@ function syncGuildName(guild: Guild): void {
 const token = process.env.DISCORD_TOKEN; if (!token) throw new Error("DISCORD_TOKEN is required");
 process.on("unhandledRejection", (reason) => { logger.error("[PROCESS] Unhandled rejection:", reason); });
 let commandsRegistered = false;
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent], partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.User, Partials.GuildMember], rest: { timeout: 10_000 } });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent, GatewayIntentBits.AutoModerationConfiguration, GatewayIntentBits.AutoModerationExecution], partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.User, Partials.GuildMember], rest: { timeout: 10_000 } });
 process.on("uncaughtException", (error) => { logger.error("[PROCESS] Uncaught exception:", error); void shutdownBot(client, 1).catch(fatal => { logger.error("[PROCESS] Shutdown failed:", fatal); process.exit(1); }); });
 client.on(Events.Error, error => logger.error("[BOT] Ошибка клиента Discord", error));
 client.on(Events.ShardError, (error, shardId) => logger.error("[BOT] Ошибка shard", shardId, error));
 client.on(Events.Warn, message => logger.warn("[BOT] Предупреждение Discord:", message));
-initLogging(client);
-registerInteractions(client);
-registerLoggingEvents(client);
 
 on(client, Events.ClientReady, "CLIENT_READY", async c => {
   startHeartbeat();
@@ -74,7 +68,7 @@ on(client, Events.ClientReady, "CLIENT_READY", async c => {
     }
   }
   logger.info("Зарегистрировано команд:", commands.length, "Гильдий:", c.guilds.cache.size);
-  try { await readyBotModules(c); } catch (error) { logger.error("[TEMP] Ошибка очистки временных каналов:", error); }
+  try { await readyBotModules(c); } catch (error) { logger.error("[BOT] Ошибка запуска модулей:", error); }
 });
 
 on(client, Events.GuildCreate, "GUILD_CREATE", g => {
@@ -118,8 +112,6 @@ on(client, Events.MessageCreate, "MESSAGE_CREATE", message => {
   addMessage(message.guild.id, message.channel.id, message.author.id);
 });
 
-on(client, Events.MessageReactionAdd, "REACTION_ADD", (reaction, user) => handleReaction(reaction, user, false));
-on(client, Events.MessageReactionRemove, "REACTION_REMOVE", (reaction, user) => handleReaction(reaction, user, true));
 registerBotModules(client);
 
 on(client, Events.GuildUpdate, "GUILD_UPDATE", (_oldGuild, guild) => {

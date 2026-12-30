@@ -14,3 +14,5 @@ TODO.md
 .directory
 .svelte-kit/
 build/
+
+coverage/

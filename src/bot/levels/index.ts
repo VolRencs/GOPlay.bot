@@ -13,6 +13,7 @@ import { resolveChannel } from "../logging/index.ts";
 import { fetchMember, fetchMemberFresh } from "../utils/members.ts";
 import { createCleanupGate } from "../../lib/server-cleanup.ts";
 import { on, onOnce, runtime } from "../runtime/registry.ts";
+import { achievementMetricActive, evaluateActivityAchievements } from "../../lib/achievements/service.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
 type LevelUp = { guildId: string; userId: string; level: number };
@@ -78,6 +79,13 @@ export function flushLevels(): LevelUp[] {
     cleanupGate.commit();
   }
   levelFlushFailures = 0;
+  try {
+    for (const [guildId, guildEntries] of Map.groupBy(entries, entry => entry.guildId)) {
+      evaluateActivityAchievements(guildId, guildEntries.map(entry => entry.userId));
+    }
+  } catch (error) {
+    logger.warn("[ACHIEVEMENTS] Не удалось обновить прогресс достижений", error);
+  }
   return levelUps;
 }
 
@@ -94,16 +102,21 @@ function missingGuilds(entries: PendingXp[]): Set<string> | null {
 function handleMessage(message: Message): void {
   if (!message.guild || message.author.bot || message.system) return;
   const settings = levelSettingsFor(message.guild.id);
-  if (!settings.enabled || settings.xp_per_message <= 0) return;
+  const xpEnabled = settings.enabled && settings.xp_per_message > 0;
+  const trackAchievements = achievementMetricActive(message.guild.id, "messages");
+  if (!xpEnabled && !trackAchievements) return;
   if (settings.ignored_channel_ids.includes(message.channelId)) return;
   if (settings.ignored_role_ids.length && message.member?.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) return;
   const content = message.content.trim();
   if (!content || content.length < settings.min_message_length) return;
-  const key = keyFor(message.guild.id, message.author.id);
-  const now = Date.now();
-  if (now - (messageCooldowns.get(key) ?? 0) < settings.message_cooldown_seconds * 1000) return;
-  messageCooldowns.set(key, now);
-  addPending(message.guild.id, message.author.id, settings.xp_per_message, 1, 0);
+  const cooldownMs = xpEnabled ? settings.message_cooldown_seconds * 1000 : 0;
+  if (cooldownMs > 0) {
+    const key = keyFor(message.guild.id, message.author.id);
+    const now = Date.now();
+    if (now - (messageCooldowns.get(key) ?? 0) < cooldownMs) return;
+    messageCooldowns.set(key, now);
+  }
+  addPending(message.guild.id, message.author.id, xpEnabled ? settings.xp_per_message : 0, 1, 0);
 }
 
 function handleVoiceState(oldState: VoiceState, newState: VoiceState): void {
@@ -145,10 +158,12 @@ function tickVoice(client: Client): void {
     }
     if (humans < 2) continue;
     const settings = settingsFor(guild.id);
-    if (!settings.enabled || settings.xp_per_voice_minute <= 0) continue;
+    const xpEnabled = settings.enabled && settings.xp_per_voice_minute > 0;
+    const trackAchievements = achievementMetricActive(guild.id, "voice_seconds");
+    if (!xpEnabled && !trackAchievements) continue;
     if (settings.ignored_channel_ids.includes(channel.id)) continue;
     if (settings.ignored_role_ids.length && member.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) continue;
-    addPending(guild.id, session.userId, settings.xp_per_voice_minute, 0, 60);
+    addPending(guild.id, session.userId, xpEnabled ? settings.xp_per_voice_minute : 0, 0, 60);
   }
 }
 

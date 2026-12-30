@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { adminQueries, stmt } from "../db/statements.ts";
 import { ttlCacheAsync } from "./cache.ts";
-import { deleteGuildFiles, projectPath } from "./uploads.ts";
+import { projectPath } from "./paths.ts";
+import { deleteGuildFiles } from "./uploads.ts";
 import { DAY_MS } from "./constants.ts";
 import { discordFetch } from "./discord-api.ts";
 import { ApiError } from "./json.ts";
@@ -46,12 +47,12 @@ export const adminCache = ttlCacheAsync<string, AdminDataDto>(async () => {
   };
 }, 30_000);
 
-export function invalidateAdminCache(): void {
+function invalidateAdminCache(): void {
   adminCache.delete("admin");
   memberTotal.delete("total");
 }
 
-export type AdminRemoveResult = { ok: true; leftOnDiscord: boolean; wiped: boolean; warning?: string };
+type AdminRemoveResult = { ok: true; leftOnDiscord: boolean; wiped: boolean; warning?: string };
 
 /** Removes the bot from a guild, optionally wiping its data and files. */
 export async function removeGuildFromBot(guildId: string, body: Record<string, unknown>): Promise<AdminRemoveResult> {

@@ -2,7 +2,8 @@ import { rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { logger } from "../lib/logger.ts";
-import { projectPath, writeFileAtomic } from "../lib/uploads.ts";
+import { projectPath } from "../lib/paths.ts";
+import { writeFileAtomic } from "../lib/uploads.ts";
 import { runtime } from "./runtime/registry.ts";
 
 const FILE = projectPath("data", "heartbeat");

@@ -4,7 +4,7 @@ import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-automod-db-");
 
-const { saveAutomodSettings, getAutomodSettings, saveAutomodRule, getAutomodRules, getNativeRules, markNativeSynced, markNativeSyncError, recordAutomodEvent, countRecentAutomodPunishments, pruneAutomodEvents } = await import("../src/db/automod.ts");
+const { saveAutomodSettings, getAutomodSettings, saveAutomodRule, getAutomodRules, getNativeRules, markNativeSynced, markNativeSyncError, recordAutomodEvent, countRecentAutomodPunishments, pruneAutomodEvents } = await import("../src/lib/automod/repository.ts");
 const { db } = await import("../src/db/database.ts");
 const { defaultSettings, defaultRule, ruleInput } = await import("../src/lib/automod/rules.ts");
 
@@ -69,7 +69,7 @@ test("automod sync: stale result does not overwrite a newer pending rule", async
 
 test("automod service: валидация, unchanged, запись правила и аудит", async () => {
   const { automodSnapshot, updateAutomod } = await import("../src/lib/automod/service.ts");
-  const { getAutomodRule } = await import("../src/db/automod.ts");
+  const { getAutomodRule } = await import("../src/lib/automod/repository.ts");
   await seedGuilds(["g-svc"]);
   const actor = { id: "u1", name: "Тестер" };
   const version = () => (db.prepare("SELECT version FROM guild_settings_version WHERE guild_id='g-svc'").get() as { version: number } | undefined)?.version ?? 0;

@@ -9,11 +9,11 @@ import type { TempPresetRow } from "../contracts/tempchannels.ts";
 import type { LevelReward } from "../lib/levels.ts";
 import type { EventCounts, EventRow, ParticipantRow } from "../contracts/events.ts";
 
-export type GuildNameRow = { name: string };
-export type GuildIdRow = { id: string };
-export type GuildSettingsVersionRow = { guild_id: string; version: number };
+type GuildNameRow = { name: string };
+type GuildIdRow = { id: string };
+type GuildSettingsVersionRow = { guild_id: string; version: number };
 
-export type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
+type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
 
 export type TempChannelRow = {
   guild_id: string;
@@ -23,25 +23,25 @@ export type TempChannelRow = {
   config_json: string;
 };
 
-export type SelfRolePanelReadRow = {
+type SelfRolePanelReadRow = {
   role_limit: number;
   role_mode: string;
   notify_enabled: number;
   notify_template: string;
 };
 
-export type SelfRoleOptionEmojiRow = { role_id: string; emoji: string | null };
-export type MessageContentRow = { content: string };
+type SelfRoleOptionEmojiRow = { role_id: string; emoji: string | null };
+type MessageContentRow = { content: string };
 
-export type ReactionPanelRow = { id: number; role_mode: string; message_id: string | null; role_id: string | null; emoji: string | null };
+type ReactionPanelRow = { id: number; role_mode: string; message_id: string | null; role_id: string | null; emoji: string | null };
 
-export type MusicSessionRow = {
+type MusicSessionRow = {
   guild_id: string;
   channel_id: string;
   message_id: string;
 };
 
-export type AutoroleSettingsRow = AutoroleDomain & { guild_id: string };
+type AutoroleSettingsRow = AutoroleDomain & { guild_id: string };
 
 export type LevelSettingsRow = {
   guild_id: string;
@@ -58,7 +58,7 @@ export type LevelSettingsRow = {
   notify_channel_id: string | null;
 };
 
-export type MemberLevelRow = {
+type MemberLevelRow = {
   guild_id: string;
   user_id: string;
   xp: number;
@@ -67,8 +67,8 @@ export type MemberLevelRow = {
   voice_seconds: number;
 };
 
-export type LevelRankRow = { rank: number };
-export type LevelTopRow = { user_id: string; xp: number };
+type LevelRankRow = { rank: number };
+type LevelTopRow = { user_id: string; xp: number };
 
 export type AppealPunishmentRow = {
   guild_id: string;
@@ -78,16 +78,16 @@ export type AppealPunishmentRow = {
 
 export type AppealRow = AppealFields;
 
-export type AppealExistingRow = { number: number; status: AppealStatus };
-export type AppealCounterRow = { appeal_counter: number };
-export type WarnRow = { reason: string | null; created_at: number };
-export type EventNextWaitlistedRow = { user_id: string };
-export type ReminderDueRow = { id: number; event_id: string };
+type AppealExistingRow = { number: number; status: AppealStatus };
+type AppealCounterRow = { appeal_counter: number };
+type WarnRow = { reason: string | null; created_at: number };
+type EventNextWaitlistedRow = { user_id: string };
+type ReminderDueRow = { id: number; event_id: string };
 export type EventGuildParticipantRow = { eventId: string; userId: string; joinedAt: number; waitlist: number };
 
-export type WelcomeSettingsRow = WelcomeDomain & { guild_id: string };
+type WelcomeSettingsRow = WelcomeDomain & { guild_id: string };
 
-export type LoggingSettingsRow = {
+type LoggingSettingsRow = {
   guild_id: string;
   channel_id: string | null;
   categories_json: string;
@@ -103,14 +103,14 @@ export type MusicSettingsRow = {
   playlist_role_ids_json: string;
 };
 
-export type MessageCacheRow = {
+type MessageCacheRow = {
   message_id: string;
   guild_id: string;
   content: string;
   created_at: number;
 };
 
-export type GuildDailyMetricRow = {
+type GuildDailyMetricRow = {
   guild_id: string;
   day: string;
   joins: number;
@@ -119,21 +119,21 @@ export type GuildDailyMetricRow = {
   moderation: number;
 };
 
-export type GuildDailyChannelStatRow = {
+type GuildDailyChannelStatRow = {
   guild_id: string;
   day: string;
   channel_id: string;
   messages: number;
 };
 
-export type GuildDailyUserStatRow = {
+type GuildDailyUserStatRow = {
   guild_id: string;
   day: string;
   user_id: string;
   messages: number;
 };
 
-export type GuildHourlyMessageRow = {
+type GuildHourlyMessageRow = {
   guild_id: string;
   day: string;
   hour: number;
@@ -388,9 +388,10 @@ export const auditQueries = {
 };
 
 export const userPreferencesQueries = {
-  get: read<{ theme: string; dm_levels: number; dm_events: number; dm_appeals: number }>("SELECT theme,dm_levels,dm_events,dm_appeals FROM user_preferences WHERE user_id=?"),
+  get: read<{ theme: string; dm_levels: number; dm_events: number; dm_appeals: number; rank_card: string }>("SELECT theme,dm_levels,dm_events,dm_appeals,rank_card FROM user_preferences WHERE user_id=?"),
   setTheme: write("INSERT INTO user_preferences(user_id,theme,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme,updated_at=excluded.updated_at"),
   setNotifications: write("INSERT INTO user_preferences(user_id,dm_levels,dm_events,dm_appeals,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dm_levels=excluded.dm_levels,dm_events=excluded.dm_events,dm_appeals=excluded.dm_appeals,updated_at=excluded.updated_at"),
+  setRankCard: write("INSERT INTO user_preferences(user_id,rank_card,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET rank_card=excluded.rank_card,updated_at=excluded.updated_at"),
 };
 
 export function dmAllowed(userId: string, kind: "dm_levels" | "dm_events" | "dm_appeals"): boolean {

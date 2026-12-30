@@ -8,7 +8,7 @@ import type {
   WelcomeRenderer,
 } from "welcome-render";
 
-import { projectPath } from "./uploads.ts";
+import { projectPath } from "./paths.ts";
 
 const sourceFontDir = projectPath("static", "fonts");
 const builtFontDir = projectPath("build", "client", "fonts");

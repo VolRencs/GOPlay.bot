@@ -5,7 +5,7 @@
   import { page } from "$app/state";
   import { LogOut } from "@lucide/svelte";
   import { authClient } from "../../lib/auth-client.ts";
-  import { createAsyncAction, createLeaveGuard } from "./state.svelte.ts";
+  import { confirmAction, createAsyncAction, createLeaveGuard } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import ToggleList from "./ui/ToggleList.svelte";
@@ -71,6 +71,7 @@
 
   async function signOut() {
     signOutError = "";
+    if (!(await confirmAction("Выйти из аккаунта?", "Выйти", "danger"))) return;
     const result = await signOutAction.run(async () => {
       try {
         const response = await authClient.signOut();

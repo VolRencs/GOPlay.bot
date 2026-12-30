@@ -23,7 +23,7 @@ fallback-ов; старые браузеры и устройства без Java
 ## Возможности
 
 **Бот (slash-команды, RU + EN-локализация):**
-- Инфо: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
+- Инфо: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`, `rank`.
 - Модерация: `ban`, `kick`, `timeout` / `untimeout`, `warn` / `warnings` / `clearwarn`,
   `purge`, `slowmode`, `lock` / `unlock` (команды модерации — только для администраторов).
 
@@ -35,6 +35,7 @@ fallback-ов; старые браузеры и устройства без Java
 | Автомодерация | Discord AutoMod (пресеты, свои слова, спам, упоминания, профиль) + фильтры бота: флуд, ссылки/инвайты, caps, emoji, вложения и требования к каналам; исключения, trap-канал, эскалация |
 | Роли | Самовыдача через кнопки, селекты и реакции |
 | Уровни | XP за сообщения и время в голосе, анти-фарм (кулдаун, мин. длина, 2+ участника в голосе), роли-награды за уровни, уведомления в канал или ЛС; команды `/lvl` и `/top` |
+| Достижения | Серии достижений на каждом сервере (чат, голос, уровни, события, апелляции, музыка), уведомления в канал, навсегда открываемые за максимум серии стили карточек; карточка `/rank [участник]` через `welcome-render` |
 | Embeds | Конструктор embed-сообщений, медиа-вложения, шаблоны |
 | Музыка | YouTube в голосовом канале: нативный `ytrust 1.7.2 → ffmpeg (libopus) → voice`; очередь до 50 треков, плейлисты до 100, лимит длины 2 ч |
 | События | Создание ивентов, участники, напоминания |
@@ -141,12 +142,12 @@ src/routes/           SvelteKit: лендинг, /login, /dashboard (центр 
 src/styles/           base.css, dashboard.css, pages.css, landing.css
 src/bot/              Точка входа бота (index.ts), runtime/registry.ts (события/интеракции/таймеры)
                       и модули: commands, moderation, automod, appeals, logging,
-                      tempchannels, music, events, levels, welcome, self-roles,
+                      tempchannels, music, events, levels, achievements, rank, welcome, self-roles,
                       interactions, metrics, heartbeat, lifecycle
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
 src/settings/         Единый реестр настроек: секции, состояния, view и кэши
 src/lib/              Общая логика: auth, guild-access, settings-route/cache, automod, welcome,
-                      colors/format, appeals, levels, events, uploads,
+                      colors/format, appeals, levels, achievements, rank, events, uploads,
                       player/* (ytrust/ffmpeg стек), i18n.ts
 src/components/       Svelte: общие компоненты, dashboard/* (оболочка и панели), dashboard/ui/* (примитивы)
 scripts/              migrate-auth.ts, run-both.ts (запуск бота и веба)

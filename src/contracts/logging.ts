@@ -1,4 +1,4 @@
-import type { Bi } from "../lib/i18n.ts";
+import type { Bi } from "./locales.ts";
 
 export type LogType =
   | "member_join" | "member_leave" | "member_roles" | "member_ban" | "member_unban"

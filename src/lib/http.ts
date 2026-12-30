@@ -74,3 +74,22 @@ export async function readFormDataJsonOrThrow<T>(request: Request, message = "Н
   if (!parsed) throw new ApiError(400, message);
   return parsed;
 }
+
+// formData()/json() buffer the whole body before per-file limits, so reject early.
+export function rejectOversized(request: Request, limitBytes = MAX_FORM_BYTES): void {
+  const declared = parseContentLength(request);
+  if (declared.state === "missing") throw new ApiError(411, "Не удалось определить размер запроса.");
+  if (declared.state === "invalid") throw new ApiError(400, "Некорректный размер запроса.");
+  if (declared.value > limitBytes) throw new ApiError(413, "Запрос слишком большой.");
+}
+
+export async function readFormDataOrThrow(request: Request, message = "Некорректный запрос."): Promise<FormData> {
+  try {
+    const declared = parseContentLength(request);
+    if (declared.state === "invalid" || (declared.state === "valid" && declared.value > MAX_FORM_BYTES)) throw new ApiError(400, message);
+    return await request.formData();
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(400, message);
+  }
+}

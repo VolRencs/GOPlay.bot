@@ -1,8 +1,8 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
-import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodGet, type Punishment, type Rule, type RuleKind, type WindowEntry } from "../../lib/automod/rules.ts";
-import { extractFeatures } from "../../lib/automod/evaluate.ts";
-import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
+import { RULES, ruleTitle, type AutomodGet, type Punishment, type Rule, type RuleKind, type WindowEntry } from "../../lib/automod/rules.ts";
+import { evaluateEmoji, evaluateFlood, extractFeatures, strongest } from "../../lib/automod/evaluate.ts";
+import { getAutomodSettings, getEnabledBotRules } from "../../lib/automod/repository.ts";
 import { markBotAction } from "../logging/index.ts";
 import { punish, purgeUserMessages } from "../moderation/index.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
@@ -80,7 +80,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   const features = messageFeatures(message, rules);
   const lang = guildLang(guild.id);
   const now = Date.now();
-  const matches: { rule: Rule; evidence: string; burst: WindowEntry[] }[] = [];
+  const matches: { rule: Rule; burst: WindowEntry[] }[] = [];
   for (const rule of rules) {
     if (rule.kind === "flood") {
       if (edited) continue;
@@ -88,7 +88,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
       const key = windowKey(guild.id, message.author.id, rule.kind, config.scope, message.channelId);
       const entries = recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: features.canonical, amount: 1 }, config.windowSeconds);
       const data = evaluateFlood(rule.config, features, entries);
-      if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
+      if (data) matches.push({ rule, burst: data.burst ?? [] });
       continue;
     }
     if (rule.kind === "emoji") {
@@ -98,11 +98,11 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
         ? []
         : recordWindow(key, { id: message.id, channelId: message.channelId, at: now, text: "", amount: features.emojiCount }, config.windowSeconds);
       const data = evaluateEmoji(rule.config, features, entries);
-      if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
+      if (data) matches.push({ rule, burst: data.burst ?? [] });
       continue;
     }
     const data = RULES[rule.kind].evaluate?.(rule.config, features);
-    if (data) matches.push({ rule, evidence: data.evidence, burst: data.burst ?? [] });
+    if (data) matches.push({ rule, burst: data.burst ?? [] });
   }
   if (!matches.length) return;
   const punishment = matches.reduce<Punishment>((current, match) => strongest(current, match.rule.punishment), "none");

@@ -4,79 +4,10 @@ import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
 import type { ParseResult } from "../json.ts";
 import { channelRef, roleRef } from "../format.ts";
-import type { MessageFeatures } from "./evaluate.ts";
 import { evaluateAttachments, evaluateCaps, evaluateChannelPolicy, evaluateLinks, MEDIA_LABELS } from "./evaluate.ts";
+import type { AutomodSettings, BotConfigs, ConfigByKind, FieldSpec, FloodScope, LinkMode, NativeConfigs, Preset, Punishment, Rule, RuleConfig, RuleDefinition, RuleInput, RuleKind } from "./types.ts";
 
-export type Engine = "discord" | "bot";
-export type Punishment = "none" | "warn" | "timeout" | "kick" | "ban";
-export type SyncState = "pending" | "synced" | "error";
-export type Preset = "profanity" | "sexual" | "slurs";
-type LinkMode = "block_all" | "allowlist" | "blocklist";
-export type MediaMode = "any" | "image" | "video";
-export type FloodScope = "channel" | "guild";
-export type WindowEntry = { id: string; channelId: string; at: number; text: string; amount: number };
-export type DetectionData = { evidence: string; burst?: WindowEntry[] };
-
-type NativeConfigs = {
-  presets: { presets: Preset[]; allowList: string[] };
-  keywords: { keywords: string[]; regex: string[]; allowList: string[] };
-  spam: Record<string, never>;
-  mentions: { limit: number; raidProtection: boolean };
-  profiles: { keywords: string[]; allowList: string[] };
-};
-export type BotConfigs = {
-  flood: { messages: number; duplicates: number; windowSeconds: number; scope: FloodScope; fuzzy: boolean };
-  caps: { minLetters: number; percent: number };
-  emoji: { maxPerMessage: number; maxInWindow: number; windowSeconds: number };
-  links: { blockLinks: boolean; mode: LinkMode; domains: string[]; blockInvites: boolean; allowInviteCodes: string[]; channels: string[] };
-  channelPolicy: { linkOnly: string[]; mediaOnly: string[]; media: MediaMode };
-  attachments: { extensions: string[]; mimeTypes: string[] };
-};
-type ConfigByKind = NativeConfigs & BotConfigs;
-export type RuleKind = keyof ConfigByKind;
-export type RuleConfig = ConfigByKind[RuleKind];
-type EngineOf<K extends RuleKind> = K extends keyof NativeConfigs ? "discord" : "bot";
-
-type RuleOf<K extends RuleKind> = {
-  engine: EngineOf<K>;
-  kind: K;
-  enabled: boolean;
-  config: ConfigByKind[K];
-  punishment: Punishment;
-  timeoutSeconds: number;
-  escalation: boolean;
-  externalId: string | null;
-  syncState: SyncState;
-  syncError: string | null;
-  updatedAt: number;
-};
-export type Rule = { [K in RuleKind]: RuleOf<K> }[RuleKind];
-
-export type AutomodSettings = {
-  exemptRoleIds: string[];
-  exemptChannelIds: string[];
-  trapChannelId: string | null;
-  alertChannelId: string | null;
-};
-
-export type RuleInput = {
-  kind: RuleKind;
-  engine: Engine;
-  enabled: boolean;
-  config: RuleConfig;
-  punishment: Punishment;
-  timeoutSeconds: number;
-  escalation: boolean;
-};
-
-export type AutomodEvent = {
-  engine: Engine;
-  ruleKind: string;
-  userId: string;
-  action: string;
-  createdAt: number;
-};
-export type AutomodGet = { settings: AutomodSettings; rules: Rule[] };
+export type * from "./types.ts";
 
 export const PUNISHMENTS: readonly Punishment[] = ["none", "warn", "timeout", "kick", "ban"];
 export const PRESETS: readonly Preset[] = ["profanity", "sexual", "slurs"];
@@ -93,25 +24,6 @@ export const LINK_MODE_LABELS: Record<LinkMode, Bi> = {
 const SCOPE_LABELS: Record<FloodScope, Bi> = {
   channel: { ru: "В одном канале", en: "Per channel" },
   guild: { ru: "На всём сервере", en: "Server-wide" },
-};
-
-export type FieldSpec =
-  | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "toggle"; key: string; label: Bi; default: boolean; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "textList"; key: string; label: Bi; default: string[]; maxItems: number; maxLength: number; normalize?: "domain" | "lower" | "extension" | "mime"; placeholder?: string; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "channelList"; key: string; label: Bi; default: string[]; maxItems: number; showWhen?: (config: Record<string, unknown>) => boolean }
-  | { type: "presetList"; key: string; label: Bi; default: Preset[]; showWhen?: (config: Record<string, unknown>) => boolean };
-
-export type RuleDefinition = {
-  kind: RuleKind;
-  engine: Engine;
-  title: Bi;
-  fields: readonly FieldSpec[];
-  defaults: RuleConfig;
-  defaultPunishment: Punishment;
-  evaluate?: (config: RuleConfig, features: MessageFeatures) => DetectionData | null;
-  validate?: (config: RuleConfig) => string | null;
 };
 
 const int = (key: string, label: Bi, min: number, max: number, value: number, suffix?: string): FieldSpec => ({ type: "int", key, label, min, max, default: value, ...(suffix ? { suffix } : {}) });
@@ -413,7 +325,7 @@ function displayValue(field: FieldSpec, value: unknown, lang: Locale): unknown {
   if (field.type === "enum") return field.labels[String(value)]?.[lang] ?? value;
   if (field.type === "presetList") return (value as Preset[]).map(preset => PRESET_LABELS[preset][lang]).join(", ");
   if (field.type === "channelList") return (value as string[]).map(channelRef).join(", ");
-  if (field.type === "toggle") return value ? "Да" : "Нет";
+  if (field.type === "toggle") return value ? (lang === "en" ? "Yes" : "Да") : (lang === "en" ? "No" : "Нет");
   if (field.type === "textList") return (value as string[]).join(", ");
   return field.suffix ? `${value}${field.suffix}` : value;
 }
@@ -421,11 +333,13 @@ function displayValue(field: FieldSpec, value: unknown, lang: Locale): unknown {
 export function describeRule(input: Pick<RuleInput, "kind" | "enabled" | "config" | "punishment" | "timeoutSeconds" | "escalation">, lang: Locale): Record<string, unknown> {
   const def = RULES[input.kind];
   const config = input.config as Record<string, unknown>;
-  const result: Record<string, unknown> = { "Включено": input.enabled ? "Да" : "Нет" };
+  const yes = lang === "en" ? "Yes" : "Да";
+  const no = lang === "en" ? "No" : "Нет";
+  const result: Record<string, unknown> = { "Включено": input.enabled ? yes : no };
   for (const field of def.fields) result[field.label[lang]] = displayValue(field, config[field.key], lang);
   result["Наказание"] = punishmentLabelsM[input.punishment][lang];
   if (input.punishment === "timeout") result["Тайм-аут"] = `${input.timeoutSeconds} с`;
-  result["Эскалация"] = input.escalation ? "Да" : "Нет";
+  result["Эскалация"] = input.escalation ? yes : no;
   return result;
 }
 
@@ -438,7 +352,6 @@ export function describeSettings(settings: AutomodSettings): Record<string, unkn
   };
 }
 
-export { escalatedTimeoutMs, evaluateEmoji, evaluateFlood, strongest } from "./evaluate.ts";
 
 export const STARTER_WORDS = {
   ru: [

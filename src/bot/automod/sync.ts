@@ -3,7 +3,7 @@ import { Events, PermissionFlagsBits, type AutoModerationActionExecution, type A
 import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { MENTION_SPAM_ERROR_PREFIX, NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
 import { ruleTitle, type AutomodSettings, type Rule } from "../../lib/automod/rules.ts";
-import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../db/automod.ts";
+import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../lib/automod/repository.ts";
 import { on, runtime } from "../runtime/registry.ts";
 import { logger } from "../../lib/logger.ts";
 import { discordErrorText } from "../../lib/errors.ts";
@@ -12,7 +12,7 @@ import { claimNative } from "../../lib/automod/evaluate.ts";
 
 const syncing = new Set<string>();
 const syncQueued = new Set<string>();
-type PendingNative = { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; timeout: boolean; actions: Set<number>; timer: ReturnType<typeof setTimeout> };
+type PendingNative = { client: Client; guild: Guild; rule: Rule; settings: AutomodSettings; userId: string; channelId: string | null; messageId: string | null; content: string; keyword: string | null; timeout: boolean; timer: ReturnType<typeof setTimeout> };
 const pending = new Map<string, PendingNative>();
 const nativeActions = new Map<string, { types: Set<number>; expiresAt: number }>();
 const inFlightNative = new Set<Promise<void>>();
@@ -247,9 +247,6 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
   const now = Date.now();
   const existing = pending.get(key);
   if (existing) {
-    if (existing.actions.has(actionType)) return;
-    existing.actions.add(actionType);
-    nativeActions.get(key)?.types.add(actionType);
     existing.timeout ||= actionType === NATIVE_ACTION.timeout;
     return;
   }
@@ -281,7 +278,6 @@ function handleNativeEvent(client: Client, event: AutoModerationActionExecution)
     content: event.content ?? "",
     keyword: event.matchedKeyword,
     timeout: actionType === NATIVE_ACTION.timeout,
-    actions: new Set([actionType]),
     timer: setTimeout(() => {
       pending.delete(key);
       void runNative(entry);

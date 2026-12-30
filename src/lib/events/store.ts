@@ -1,4 +1,5 @@
 import { withTransaction } from "../../db/database.ts";
+import { recordAchievementMetric } from "../achievements/service.ts";
 import { deliverDiscordDM, discordFetch, type DiscordDmResult } from "../discord-api.ts";
 import { dmAllowed, stmt } from "../../db/statements.ts";
 import type { EventGuildParticipantRow } from "../../db/statements.ts";
@@ -179,6 +180,11 @@ export function guildNameFor(guildId: string): string | null {
   return stmt.guildName.get(guildId)?.name ?? null;
 }
 
+function countAchievementEventJoin(guildId: string, userId: string): void {
+  try { recordAchievementMetric(guildId, userId, "events_joined", 1); }
+  catch { /* прогресс достижений не должен ломать запись на событие */ }
+}
+
 export function joinEvent(eventId: string, userId: string, guildId: string): JoinResult {
   const lang = guildLang(guildId);
   return withTransaction(() => {
@@ -192,6 +198,7 @@ export function joinEvent(eventId: string, userId: string, guildId: string): Joi
     const limitReached = event.max_participants > 0 && counts.joined >= event.max_participants;
     if (limitReached && !event.waitlist_enabled) return { ok: false, error: eventsTr(lang, "evFull") };
     stmt.participantInsert.run(eventId, userId, Date.now(), limitReached ? 1 : 0);
+    if (!limitReached) countAchievementEventJoin(guildId, userId);
     return {
       ok: true,
       action: limitReached ? "waitlisted" : "joined",
@@ -232,6 +239,7 @@ function promoteFromWaitlist(event: EventRow, joined: number): string | null {
   const next = stmt.eventNextWaitlisted.get(event.id);
   if (!next) return null;
   stmt.participantPromote.run(event.id, next.user_id);
+  countAchievementEventJoin(event.guild_id, next.user_id);
   return next.user_id;
 }
 
@@ -427,7 +435,7 @@ export function parseEventButtons(raw: string | null | undefined): EventButton[]
   }
   return result;
 }
-export function sanitizeReminders(value: unknown): number[] {
+function sanitizeReminders(value: unknown): number[] {
   return Array.isArray(value) ? [...new Set(value.filter((v): v is number => Number.isInteger(v) && v > 0 && v <= MAX_REMINDER_MINUTES))].slice(0, 10) : [];
 }
 export function parseEventReminders(raw: string | null | undefined): number[] {
@@ -482,12 +490,12 @@ export function renderEventButtons(event: RenderableEvent, buttons: EventButton[
     .map(b => ({ ...b, disabled: !b.enabled || (b.key === "join" ? event.status !== "scheduled" || !event.registrationEnabled || (limitReached && !event.waitlistEnabled) : closed) }));
 }
 
-export function cleanEmbed(value: unknown): EventEmbed {
+function cleanEmbed(value: unknown): EventEmbed {
   const v = (value && typeof value === "object" && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
   return { ...normalizeEmbedContent(v).content, timestamp: v.timestamp === true };
 }
 
-export function cleanButtons(value: unknown): EventButton[] {
+function cleanButtons(value: unknown): EventButton[] {
   const raw = Array.isArray(value) ? value : [];
   const defaults: Record<"join" | "leave", EventButton> = {
     join: { ...DEFAULT_EVENT_BUTTONS[0] },

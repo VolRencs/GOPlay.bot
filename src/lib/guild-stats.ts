@@ -1,4 +1,4 @@
-import { guildMemberNamesFor } from "./guild-access.ts";
+import { guildMemberNamesFor } from "./discord-members.ts";
 import { statsQueries } from "../db/statements.ts";
 import { guildResourceSnapshot } from "./guild-resources.ts";
 import { moderationCountLabel } from "./labels.ts";

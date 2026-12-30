@@ -1,8 +1,8 @@
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
-import { userPreferencesQueries } from "./db/statements.ts";
+import { themeForAccount } from "./lib/user-preferences.ts";
 import { resolveSession } from "./lib/guild-access.ts";
 import { logger } from "./lib/logger.ts";
-import { DEFAULT_THEME, isThemeId, themeColor } from "./lib/themes.ts";
+import { DEFAULT_THEME, themeColor } from "./lib/themes.ts";
 
 const fallbackCsp = [
   "default-src 'none'",
@@ -28,8 +28,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   const resolveTheme = async () => {
     try {
       const resolved = await event.locals.session();
-      const saved = resolved?.discordAccount ? userPreferencesQueries.get.get(resolved.discordAccount.accountId)?.theme : undefined;
-      return saved && isThemeId(saved) ? saved : DEFAULT_THEME;
+      return themeForAccount(resolved?.discordAccount?.accountId);
     } catch (error) {
       logger.warn("[THEME] Не удалось получить тему", error);
       return DEFAULT_THEME;

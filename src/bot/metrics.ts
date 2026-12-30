@@ -1,5 +1,5 @@
 import { aliveGuildIds, isForeignKeyError, stmt } from "../db/statements.ts";
-import { pruneAutomodEvents } from "../db/automod.ts";
+import { pruneAutomodEvents } from "../lib/automod/repository.ts";
 import { logger } from "../lib/logger.ts";
 import { withTransaction } from "../db/database.ts";
 import { time } from "../lib/perf.ts";
@@ -136,19 +136,21 @@ function evictDeadGuildKeys(): Set<string> {
   return alive;
 }
 
-runtime.timer("metrics:cleanup", CLEANUP_INTERVAL, "METRICS:CLEANUP", () => {
-  try {
-    const cutoff = isoDay(Date.now() - RETENTION_DAYS * DAY_MS);
-    withTransaction(() => {
-      for (const cleanup of [stmt.cleanupChannelStats, stmt.cleanupUserStats, stmt.cleanupHourlyStats, stmt.cleanupDailyStats]) cleanup.run(cutoff);
-      stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * DAY_MS);
-      pruneAutomodEvents(Date.now() - 30 * DAY_MS);
-      pruneOldEvents();
-    });
-  } catch (error) {
-    logger.warn("Очистка статистики не удалась", error);
-  }
-});
+export function registerMetrics(): void {
+  runtime.timer("metrics:cleanup", CLEANUP_INTERVAL, "METRICS:CLEANUP", () => {
+    try {
+      const cutoff = isoDay(Date.now() - RETENTION_DAYS * DAY_MS);
+      withTransaction(() => {
+        for (const cleanup of [stmt.cleanupChannelStats, stmt.cleanupUserStats, stmt.cleanupHourlyStats, stmt.cleanupDailyStats]) cleanup.run(cutoff);
+        stmt.moderationPrune.run(Date.now() - MODERATION_RETENTION_DAYS * DAY_MS);
+        pruneAutomodEvents(Date.now() - 30 * DAY_MS);
+        pruneOldEvents();
+      });
+    } catch (error) {
+      logger.warn("Очистка статистики не удалась", error);
+    }
+  });
+}
 
 export function stopMetrics(): void {
   stopped = true;

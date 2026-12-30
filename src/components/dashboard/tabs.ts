@@ -1,10 +1,10 @@
 import type { Component } from "svelte";
 import {
-  BarChart3, CalendarDays, Gavel, History, Image, Medal, Mic2, Music, ScrollText, Settings, ShieldCheck, Sparkles, Tags,
+  BarChart3, CalendarDays, Gavel, History, Image, Medal, Mic2, Music, ScrollText, Settings, ShieldCheck, Sparkles, Tags, Trophy,
   type LucideIcon,
 } from "@lucide/svelte";
 
-export type TabKey = "stats" | "welcome" | "automod" | "roles" | "levels" | "embeds" | "music" | "events" | "logging" | "tempchannels" | "appeals" | "audit" | "settings";
+export type TabKey = "stats" | "welcome" | "automod" | "roles" | "levels" | "achievements" | "embeds" | "music" | "events" | "logging" | "tempchannels" | "appeals" | "audit" | "settings";
 type TabMeta = { nav: string; title: string; description: string; icon: LucideIcon };
 
 export const TAB_DEFS: Record<TabKey, TabMeta> = {
@@ -13,6 +13,7 @@ export const TAB_DEFS: Record<TabKey, TabMeta> = {
   automod: { nav: "Автомодерация", title: "Автомодерация", description: "Discord AutoMod, фильтры бота, исключения и trap-канал.", icon: ShieldCheck },
   roles: { nav: "Роли", title: "Самовыдача ролей", description: "Панели с кнопками, меню и реакциями, а также автороль при входе.", icon: Tags },
   levels: { nav: "Уровни", title: "Уровни и опыт", description: "Начисление XP, награды за уровни и уведомления о повышении.", icon: Medal },
+  achievements: { nav: "Достижения", title: "Достижения", description: "Серии достижений, уведомления и стили карточек /rank.", icon: Trophy },
   embeds: { nav: "Embeds", title: "Конструктор embeds", description: "Шаблоны сообщений, медиа и публикация в каналы сервера.", icon: Image },
   music: { nav: "Музыка", title: "Музыка", description: "Доступ к /play, разрешённые каналы и автовыход плеера.", icon: Music },
   events: { nav: "События", title: "События", description: "Ивенты, регистрация, очередь ожидания и напоминания участникам.", icon: CalendarDays },
@@ -25,7 +26,7 @@ export const TAB_DEFS: Record<TabKey, TabMeta> = {
 
 export const TAB_GROUPS: readonly { label: string; keys: readonly TabKey[] }[] = [
   { label: "Обзор", keys: ["stats", "audit", "settings"] },
-  { label: "Сообщество", keys: ["welcome", "roles", "levels", "events"] },
+  { label: "Сообщество", keys: ["welcome", "roles", "levels", "achievements", "events"] },
   { label: "Модерация", keys: ["automod", "logging", "appeals", "tempchannels"] },
   { label: "Контент", keys: ["embeds", "music"] },
 ];
@@ -39,6 +40,7 @@ const loaders: Record<TabKey, () => Promise<{ default: Component }>> = {
   automod: () => import("./AutomodTab.svelte") as Promise<{ default: Component }>,
   roles: () => import("./RolesPanel.svelte") as Promise<{ default: Component }>,
   levels: () => import("./LevelsPanel.svelte") as Promise<{ default: Component }>,
+  achievements: () => import("./AchievementsPanel.svelte") as Promise<{ default: Component }>,
   embeds: () => import("./EmbedsPanel.svelte") as Promise<{ default: Component }>,
   music: () => import("./MusicSettingsCard.svelte") as Promise<{ default: Component }>,
   events: () => import("./EventsPanel.svelte") as Promise<{ default: Component }>,

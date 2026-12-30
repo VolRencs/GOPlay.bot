@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowRight } from "@lucide/svelte";
-  import type { AccountAccess } from "../lib/guild-access.ts";
+  import type { AccountAccess } from "../contracts/dashboard.ts";
 
   let { access }: { access: AccountAccess } = $props();
 

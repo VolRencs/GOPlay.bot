@@ -1,5 +1,7 @@
 import type { Bi } from "../i18n.ts";
-import type { BotConfigs, DetectionData, FloodScope, MediaMode, Punishment, RuleConfig, WindowEntry } from "./rules.ts";
+import type { BotConfigs, DetectionData, FloodScope, MediaMode, MessageFeatures, Punishment, RuleConfig, WindowEntry } from "./types.ts";
+
+export type { MessageFeatures } from "./types.ts";
 
 export const MEDIA_LABELS: Record<MediaMode, Bi> = {
   any: { ru: "Фото и видео", en: "Images and videos" },
@@ -11,7 +13,7 @@ export const evaluateCaps = (config: RuleConfig, features: MessageFeatures): Det
   const c = config as BotConfigs["caps"];
   if (features.caps.letters < c.minLetters) return null;
   if (features.caps.percent < c.percent) return null;
-  return { evidence: `Заглавные: ${features.caps.percent}%` };
+  return {};
 };
 
 export const evaluateLinks = (config: RuleConfig, features: MessageFeatures): DetectionData | null => {
@@ -19,7 +21,7 @@ export const evaluateLinks = (config: RuleConfig, features: MessageFeatures): De
   if (c.channels.length && !c.channels.includes(features.channelId)) return null;
   if (c.blockInvites) {
     const blocked = features.invites.find(code => !c.allowInviteCodes.includes(code));
-    if (blocked) return { evidence: `Инвайт: ${blocked}` };
+    if (blocked) return {};
   }
   if (!c.blockLinks) return null;
   const linkHosts = features.hosts.filter(host => !features.inviteHosts.includes(host));
@@ -31,15 +33,15 @@ export const evaluateLinks = (config: RuleConfig, features: MessageFeatures): De
         ? !c.domains.some(domain => matchDomain(host, domain))
         : c.domains.some(domain => matchDomain(host, domain)),
   );
-  return matched ? { evidence: `Ссылка: ${matched}` } : null;
+  return matched ? {} : null;
 };
 
 export const evaluateChannelPolicy = (config: RuleConfig, features: MessageFeatures): DetectionData | null => {
   const c = config as BotConfigs["channelPolicy"];
-  if (c.linkOnly.includes(features.channelId) && !features.hasLink) return { evidence: "В канале разрешены только ссылки" };
+  if (c.linkOnly.includes(features.channelId) && !features.hasLink) return {};
   if (c.mediaOnly.includes(features.channelId)) {
     const allowed = c.media === "any" ? features.hasMedia : features.mediaTypes.has(c.media);
-    if (!allowed) return { evidence: `В канале разрешено только медиа: ${MEDIA_LABELS[c.media].ru}` };
+    if (!allowed) return {};
   }
   return null;
 };
@@ -47,25 +49,25 @@ export const evaluateChannelPolicy = (config: RuleConfig, features: MessageFeatu
 export const evaluateAttachments = (config: RuleConfig, features: MessageFeatures): DetectionData | null => {
   const c = config as BotConfigs["attachments"];
   const match = features.attachments.find(attachment => c.extensions.includes(attachment.extension) || (attachment.contentType !== null && c.mimeTypes.includes(attachment.contentType.toLowerCase())));
-  return match ? { evidence: `Вложение: ${match.name}` } : null;
+  return match ? {} : null;
 };
 
 export function evaluateFlood(config: RuleConfig, features: MessageFeatures, entries: readonly WindowEntry[]): DetectionData | null {
   const c = config as BotConfigs["flood"];
-  if (entries.length >= c.messages) return { evidence: `Сообщений: ${entries.length}`, burst: [...entries] };
+  if (entries.length >= c.messages) return { burst: [...entries] };
   if (!features.canonical) return null;
   const same = entries.filter(entry => entry.text === features.canonical);
-  if (same.length >= c.duplicates) return { evidence: `Повторов: ${same.length}`, burst: same };
+  if (same.length >= c.duplicates) return { burst: same };
   if (!c.fuzzy || features.canonical.length < 8) return null;
   const near = entries.filter(entry => entry.text.length >= 8 && similarity(entry.text, features.canonical) >= 0.85);
-  return near.length >= c.duplicates ? { evidence: `Похожих сообщений: ${near.length}`, burst: near } : null;
+  return near.length >= c.duplicates ? { burst: near } : null;
 }
 
 export function evaluateEmoji(config: RuleConfig, features: MessageFeatures, entries: readonly WindowEntry[]): DetectionData | null {
   const c = config as BotConfigs["emoji"];
-  if (features.emojiCount > c.maxPerMessage) return { evidence: `Эмодзи: ${features.emojiCount}` };
+  if (features.emojiCount > c.maxPerMessage) return {};
   const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
-  return total > c.maxInWindow ? { evidence: `Эмодзи в окне: ${total}`, burst: [...entries] } : null;
+  return total > c.maxInWindow ? { burst: [...entries] } : null;
 }
 
 export const punishmentRank: Record<Punishment, number> = { none: 0, warn: 1, timeout: 2, kick: 3, ban: 4 };
@@ -167,26 +169,12 @@ const FILE_TLDS = new Set(["md", "js", "ts", "tsx", "jsx", "json", "txt", "css",
 const HOMOGLYPHS: Record<string, string> = { "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g" };
 const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "g");
 
-type AttachmentFeature = { name: string; extension: string; contentType: string | null };
 type FeatureInput = {
   channelId: string;
   content: string;
   attachments: readonly { name: string; contentType: string | null }[];
   embeds: readonly { url?: string | null; image?: { url?: string | null } | null; video?: { url?: string | null } | null; thumbnail?: { url?: string | null } | null }[];
   stickerCount: number;
-};
-export type MessageFeatures = {
-  channelId: string;
-  canonical: string;
-  hosts: string[];
-  invites: string[];
-  inviteHosts: string[];
-  emojiCount: number;
-  attachments: AttachmentFeature[];
-  mediaTypes: Set<"image" | "video">;
-  hasMedia: boolean;
-  hasLink: boolean;
-  caps: { letters: number; percent: number };
 };
 
 export function normalizeText(text: string): string {

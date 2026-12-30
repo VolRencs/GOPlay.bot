@@ -1,4 +1,4 @@
-import { assertBotToken } from "./guild-access.ts";
+import { assertBotToken } from "./discord-api.ts";
 import { discordFetch } from "./discord-api.ts";
 import { isSnowflake } from "./ids.ts";
 import { ApiError } from "./json.ts";

@@ -2,7 +2,7 @@ import { ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR, SERVER_FALLBACK_NAME } from "./constants.ts";
 import { assignableRoles, discordFetch } from "./discord-api.ts";
 import { ApiError } from "./json.ts";
-import { assertBotToken } from "./guild-access.ts";
+import { assertBotToken } from "./discord-api.ts";
 import { logger } from "./logger.ts";
 import type { ChannelKind, ResourcesGet } from "../contracts/dashboard.ts";
 
@@ -165,7 +165,7 @@ export function createGuildResourceValidator(fetcher: GuildResourceFetcher = dis
 const defaultValidator = createGuildResourceValidator();
 
 export const guildResourceSnapshot = defaultValidator.snapshot;
-export const validateResources = defaultValidator.validate;
+const validateResources = defaultValidator.validate;
 
 export async function ensureResources(guildId: string, ...specs: ResourceSpec[]): Promise<void> {
   for (const spec of specs) {

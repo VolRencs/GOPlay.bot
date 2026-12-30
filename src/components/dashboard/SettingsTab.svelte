@@ -42,12 +42,15 @@
   <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
     <article class="card settings-card">
       <CardHeader title="Язык бота" muted="Язык ответов бота в Discord." />
-      <Select
-        value={value}
-        onChange={next => tab.setValue(next === "en" ? "en" : "ru")}
-        ariaLabel="Язык сообщений бота"
-        options={[{ value: "ru", label: "Русский" }, { value: "en", label: "English" }]}
-      />
+      <label class="labeled-field">
+        <span>Язык сообщений бота</span>
+        <Select
+          value={value}
+          onChange={next => tab.setValue(next === "en" ? "en" : "ru")}
+          ariaLabel="Язык сообщений бота"
+          options={[{ value: "ru", label: "Русский" }, { value: "en", label: "English" }]}
+        />
+      </label>
     </article>
   </SettingsGate>
   <article class="card settings-card">

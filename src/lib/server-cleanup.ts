@@ -14,6 +14,7 @@ import { eventUploadsDir } from "./uploads.ts";
 import { eventImageNames } from "./assets.ts";
 import { ApiError } from "./json.ts";
 import { logger } from "./logger.ts";
+import { deleteGuildAchievementProgress } from "../db/achievements.ts";
 const statsDeletes = [stmt.cleanupStatsMetrics, stmt.cleanupStatsChannelStats, stmt.cleanupStatsUserStats, stmt.cleanupStatsHourlyMessages];
 
 /** Detects cleanup markers written after process start / the previous flush. */
@@ -45,7 +46,7 @@ export function createCleanupGate(targets: ReadonlySet<string>) {
   };
 }
 
-export function runCleanupTarget(guildId: string, target: CleanupTarget): number {
+function runCleanupTarget(guildId: string, target: CleanupTarget): number {
   if (target === "audit") return withTransaction(() => Number(stmt.cleanupAudit.run(guildId).changes));
   if (target === "appeals") return withTransaction(() => {
     const removed = Number(stmt.cleanupAppeals.run(guildId).changes);
@@ -54,6 +55,7 @@ export function runCleanupTarget(guildId: string, target: CleanupTarget): number
   });
   if (target === "warns") return clearWarns(guildId, null);
   if (target === "levels") return Number(stmt.cleanupLevels.run(guildId).changes);
+  if (target === "achievements") return withTransaction(() => deleteGuildAchievementProgress(guildId));
   if (target === "events") return deleteEventsByGuild(guildId);
   if (target === "stats") return withTransaction(() => {
     let removed = 0;

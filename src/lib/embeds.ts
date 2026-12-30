@@ -1,5 +1,5 @@
 import { after } from "./errors.ts";
-import { assertBotToken } from "./guild-access.ts";
+import { assertBotToken } from "./discord-api.ts";
 import { DiscordRateLimitError, deleteDiscordMessage, discordFetch } from "./discord-api.ts";
 import { isSnowflake } from "./ids.ts";
 import { setTimeout as sleep } from "node:timers/promises";

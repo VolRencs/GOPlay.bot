@@ -11,16 +11,15 @@ import {
 } from "../../lib/welcome.ts";
 import { getWelcomeRenderer, probeWelcomeImage } from "../../lib/welcome-render.ts";
 import { logger } from "../../lib/logger.ts";
-import { createLimiter, ttlCacheAsync } from "../../lib/cache.ts";
-import { MAX_UPLOAD_BYTES } from "../../lib/constants.ts";
-import { projectPath, WELCOME_PATH_PATTERN } from "../../lib/uploads.ts";
+import { createLimiter } from "../../lib/cache.ts";
+import { avatarCache } from "../../lib/discord-avatar.ts";
+import { projectPath } from "../../lib/paths.ts";
+import { WELCOME_PATH_PATTERN } from "../../lib/uploads.ts";
 
 const DATA_ROOT = projectPath("data");
 const WELCOME_ROOT = resolve(DATA_ROOT, "uploads/welcome");
 const MAX_WELCOME_CONCURRENCY = 2;
 const withWelcomeSlot = createLimiter(MAX_WELCOME_CONCURRENCY);
-const AVATAR_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
-const AVATAR_CACHE_TTL_MS = 60_000;
 const PREPARED_CACHE_MAX = 8;
 
 type PreparedBackground = { data: Buffer; width: number; height: number };
@@ -52,44 +51,6 @@ async function prepareBackground(path: string): Promise<PreparedBackground> {
   }
   return background;
 }
-
-const avatarCache = ttlCacheAsync<string, Buffer | null>(async (url) => {
-  const parsed = URL.parse(url);
-  if (!parsed || parsed.protocol !== "https:" || !AVATAR_HOSTS.has(parsed.hostname.toLowerCase())) {
-    logger.warn("[WELCOME] Недопустимый URL аватара", url);
-    return null;
-  }
-  try {
-    const response = await fetch(parsed, { signal: AbortSignal.timeout(5000), redirect: "error" });
-    const cancel = () => { void response.body?.cancel().catch(() => null); };
-    if (!response.ok) {
-      cancel();
-      logger.warn("[WELCOME] Не удалось загрузить аватар", url, response.status);
-      return null;
-    }
-    const type = response.headers.get("content-type") ?? "";
-    if (!type.startsWith("image/")) {
-      cancel();
-      logger.warn("[WELCOME] Аватар вернул не изображение", url, type);
-      return null;
-    }
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > MAX_UPLOAD_BYTES) {
-      cancel();
-      logger.warn("[WELCOME] Аватар больше лимита", url, length);
-      return null;
-    }
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > MAX_UPLOAD_BYTES) {
-      logger.warn("[WELCOME] Аватар больше лимита", url, bytes.length);
-      return null;
-    }
-    return bytes;
-  } catch (error) {
-    logger.warn("[WELCOME] Не удалось загрузить аватар", url, error);
-    return null;
-  }
-}, AVATAR_CACHE_TTL_MS, 50);
 
 export async function welcomeImage(input: { avatar: string; name: string; username?: string; userId?: string; server: string; count: number; serverIcon?: string; backgroundPath?: string | null; config?: unknown }) {
   const config: WelcomeImageConfig = parseImageConfig(input.config);

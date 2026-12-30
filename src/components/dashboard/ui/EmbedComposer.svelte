@@ -42,21 +42,25 @@
   {/if}
   {#if author}
     <div class="embed-author-row">
-      <input
-        value={author.name}
-        maxlength={EMBED_LIMITS.authorName}
-        placeholder="Имя автора"
-        aria-label="Имя автора embed"
-        oninput={event => author.onChange({ name: event.currentTarget.value })}
-      />
-      {#if author.name}
+      <label class="labeled-field">
+        <span>Имя автора</span>
         <input
-          value={author.url}
-          maxlength={EMBED_LIMITS.url}
-          placeholder="Ссылка автора https://…"
-          aria-label="Ссылка автора embed"
-          oninput={event => author.onChange({ url: event.currentTarget.value })}
+          value={author.name}
+          maxlength={EMBED_LIMITS.authorName}
+          placeholder="Имя автора"
+          oninput={event => author.onChange({ name: event.currentTarget.value })}
         />
+      </label>
+      {#if author.name}
+        <label class="labeled-field">
+          <span>Ссылка автора</span>
+          <input
+            value={author.url}
+            maxlength={EMBED_LIMITS.url}
+            placeholder="Ссылка автора https://…"
+            oninput={event => author.onChange({ url: event.currentTarget.value })}
+          />
+        </label>
         <MediaField
           label="Иконка автора"
           file={author.icon.file}
@@ -70,23 +74,27 @@
       {/if}
     </div>
   {/if}
-  <input
-    class="embed-title-input"
-    value={value.title}
-    maxlength={EMBED_LIMITS.title}
-    placeholder="Заголовок"
-    aria-label="Заголовок embed"
-    oninput={e => onChange({ title: e.currentTarget.value })}
-  />
-  <textarea
-    class="embed-description-input"
-    rows={6}
-    value={value.description}
-    maxlength={EMBED_LIMITS.description}
-    placeholder="Описание"
-    aria-label="Описание embed"
-    oninput={e => onChange({ description: e.currentTarget.value })}
-  ></textarea>
+  <label class="labeled-field">
+    <span>Заголовок</span>
+    <input
+      class="embed-title-input"
+      value={value.title}
+      maxlength={EMBED_LIMITS.title}
+      placeholder="Заголовок"
+      oninput={e => onChange({ title: e.currentTarget.value })}
+    />
+  </label>
+  <label class="labeled-field">
+    <span>Описание</span>
+    <textarea
+      class="embed-description-input"
+      rows={6}
+      value={value.description}
+      maxlength={EMBED_LIMITS.description}
+      placeholder="Описание"
+      oninput={e => onChange({ description: e.currentTarget.value })}
+    ></textarea>
+  </label>
   <div class={descriptionUsed > descriptionMax * 0.9 ? "embed-usage is-near" : "embed-usage"} aria-label={`Использовано ${descriptionUsed} из ${descriptionMax} символов основного текста`}>
     <div class="embed-usage-head"><span>Основной текст</span><output>{descriptionUsed} / {descriptionMax}</output></div>
     <div class="embed-usage-track"><i style={`width: ${Math.min(100, descriptionUsed / descriptionMax * 100)}%`}></i></div>
@@ -95,21 +103,25 @@
     <div class="section-title"><strong>Поля</strong></div>
     {#each value.fields as field, index (index)}
       <div class="field-row-simple">
-        <input
-          value={field.name}
-          maxlength={EMBED_LIMITS.fieldName}
-          placeholder="Заголовок"
-          aria-label={`Заголовок поля ${index + 1}`}
-          oninput={e => onChange({ fields: value.fields.with(index, { ...field, name: e.currentTarget.value }) })}
-        />
-        <textarea
-          rows={2}
-          value={field.value}
-          maxlength={EMBED_LIMITS.fieldValue}
-          placeholder="Текст"
-          aria-label={`Текст поля ${index + 1}`}
-          oninput={e => onChange({ fields: value.fields.with(index, { ...field, value: e.currentTarget.value }) })}
-        ></textarea>
+        <label class="labeled-field">
+          <span>Заголовок поля {index + 1}</span>
+          <input
+            value={field.name}
+            maxlength={EMBED_LIMITS.fieldName}
+            placeholder="Заголовок"
+            oninput={e => onChange({ fields: value.fields.with(index, { ...field, name: e.currentTarget.value }) })}
+          />
+        </label>
+        <label class="labeled-field">
+          <span>Текст поля {index + 1}</span>
+          <textarea
+            rows={2}
+            value={field.value}
+            maxlength={EMBED_LIMITS.fieldValue}
+            placeholder="Текст"
+            oninput={e => onChange({ fields: value.fields.with(index, { ...field, value: e.currentTarget.value }) })}
+          ></textarea>
+        </label>
         <div class="field-actions">
           <button
             type="button"
@@ -126,14 +138,16 @@
     {/each}
     <button type="button" class="btn secondary" disabled={value.fields.length >= EMBED_LIMITS.fields} onclick={() => onChange({ fields: [...value.fields, { name: "", value: "", inline: false }] })}>Добавить поле</button>
   </div>
-  <input
-    class="embed-footer-input"
-    value={value.footer}
-    maxlength={EMBED_LIMITS.footer}
-    placeholder="Футер"
-    aria-label="Футер embed"
-    oninput={e => onChange({ footer: e.currentTarget.value })}
-  />
+  <label class="labeled-field">
+    <span>Футер</span>
+    <input
+      class="embed-footer-input"
+      value={value.footer}
+      maxlength={EMBED_LIMITS.footer}
+      placeholder="Футер"
+      oninput={e => onChange({ footer: e.currentTarget.value })}
+    />
+  </label>
   <div class="embed-bottom">
     <MediaField
       label="Основное изображение"

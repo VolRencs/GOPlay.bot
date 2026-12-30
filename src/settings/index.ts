@@ -13,6 +13,9 @@ import { toDto as toTempPresetDto, parseTempchannelsInput, type TempPutBody } fr
 import { toAutoroleDto, fromAutoroleDto, parseAutoroleInput, type AutoroleDto } from "../contracts/roles.ts";
 import type { LevelSettingsRow, MusicSettingsRow } from "../db/statements.ts";
 import { parseLangInput } from "../contracts/dashboard.ts";
+import { ACHIEVEMENT_SERIES_KEYS, defaultAchievementsSettings, normalizeAchievementsSettings, parseAchievementsInput, type AchievementsSettingsDto } from "../contracts/achievements.ts";
+import { achievementOverrideRows, getAchievementSettingsRow, replaceAchievementOverrides, saveAchievementSettingsRow } from "../db/achievements.ts";
+import { achievementSeries } from "../lib/achievements/catalog.ts";
 import { AUDIT_SECTION } from "../lib/labels.ts";
 import { CHANNEL_TYPES, ensureResources } from "../lib/guild-resources.ts";
 import type { SettingsSection } from "../lib/settings-route.ts";
@@ -90,7 +93,7 @@ function loaded<Row, State>(load: (guildId: string) => Row | undefined, map: (ro
 
 export const langState = loaded(guildId => langQueries.get.get(guildId), row => row.lang, () => "ru");
 
-export const langView = (lang: string) => ({
+const langView = (lang: string) => ({
   "Язык": lang === "en" ? "английский" : lang === "ru" ? "русский" : lang,
 });
 
@@ -171,7 +174,51 @@ export const welcomeView = (state: WelcomeDto) => ({
   "Текст прощания": state.goodbyeMessage,
 });
 
-export const autoroleSection: SettingsSection<AutoroleDto> = {
+function loadAchievementsSettings(guildId: string): AchievementsSettingsDto {
+  const row = getAchievementSettingsRow(guildId);
+  if (!row) return normalizeAchievementsSettings(defaultAchievementsSettings);
+  const overrides = new Map(achievementOverrideRows(guildId).map(entry => [entry.series_key, Boolean(entry.enabled)]));
+  return normalizeAchievementsSettings({
+    enabled: Boolean(row.enabled),
+    notifyEnabled: Boolean(row.notify_enabled),
+    notifyChannelId: row.notify_channel_id,
+    series: ACHIEVEMENT_SERIES_KEYS.map(key => ({ key, enabled: overrides.get(key) ?? true })),
+  });
+}
+
+const achievementsCache = createGuildSettingsCache<AchievementsSettingsDto>(loadAchievementsSettings);
+
+export const achievementsSettingsFor = achievementsCache.get;
+
+export function achievementsState(guildId: string): { state: AchievementsSettingsDto; exists: boolean } {
+  return { state: loadAchievementsSettings(guildId), exists: Boolean(getAchievementSettingsRow(guildId)) };
+}
+
+export const achievementsView = (state: AchievementsSettingsDto) => ({
+  "Система достижений": state.enabled ? "включена" : "выключена",
+  "Уведомления": state.notifyEnabled ? "включены" : "выключены",
+  "Канал уведомлений": state.notifyChannelId ? channelRef(state.notifyChannelId) : null,
+  "Активные серии": state.series.filter(entry => entry.enabled).map(entry => achievementSeries(entry.key).title.ru),
+});
+
+const achievementsSection: SettingsSection<AchievementsSettingsDto> = {
+  key: "achievements",
+  load: achievementsState,
+  parse: parseAchievementsInput,
+  validate: async (guildId, value) => {
+    if (value.notifyEnabled) await ensureResources(guildId, { channels: { ids: [value.notifyChannelId], types: CHANNEL_TYPES.text } });
+  },
+  view: achievementsView,
+  save: (guildId, state) => {
+    saveAchievementSettingsRow(guildId, state.enabled, state.notifyEnabled, state.notifyChannelId);
+    replaceAchievementOverrides(guildId, state.series.map(entry => ({ series_key: entry.key, enabled: entry.enabled })));
+  },
+  section: AUDIT_SECTION.achievements,
+  prefix: "Достижения: ",
+  saveMissing: true,
+};
+
+const autoroleSection: SettingsSection<AutoroleDto> = {
   key: "autorole",
   load: autoroleState,
   parse: parseAutoroleInput,
@@ -189,7 +236,7 @@ export const autoroleSection: SettingsSection<AutoroleDto> = {
   prefix: "Автороль при входе: ",
 };
 
-export const langSection: SettingsSection<string> = {
+const langSection: SettingsSection<string> = {
   key: "lang",
   load: langState,
   get: guildId => ({ lang: langState(guildId).state }),
@@ -202,7 +249,7 @@ export const langSection: SettingsSection<string> = {
   prefix: "Язык сообщений бота: ",
 };
 
-export const levelsSection: SettingsSection<LevelsDto> = {
+const levelsSection: SettingsSection<LevelsDto> = {
   key: "levels",
   load: levelsState,
   parse: parseLevelsInput,
@@ -240,7 +287,7 @@ export const levelsSection: SettingsSection<LevelsDto> = {
   prefix: "Система уровней: ",
 };
 
-export const loggingSection: SettingsSection<LoggingDto> = {
+const loggingSection: SettingsSection<LoggingDto> = {
   key: "logging",
   load: loggingState,
   parse: parseLoggingInput,
@@ -256,7 +303,7 @@ export const loggingSection: SettingsSection<LoggingDto> = {
   saveMissing: true,
 };
 
-export const musicSection: SettingsSection<MusicDto> = {
+const musicSection: SettingsSection<MusicDto> = {
   key: "music",
   load: musicState,
   parse: (body, _guildId, current) => parseMusicInput(body, current),
@@ -287,7 +334,7 @@ export const musicSection: SettingsSection<MusicDto> = {
   saveMissing: true,
 };
 
-export const tempchannelsSection: SettingsSection<TempPutBody> = {
+const tempchannelsSection: SettingsSection<TempPutBody> = {
   key: "tempchannels",
   load: tempchannelsState,
   parse: parseTempchannelsInput,
@@ -339,6 +386,7 @@ export const welcomeSection: SettingsSection<WelcomeDto> = {
 };
 
 export const SETTINGS_SECTIONS = {
+  achievements: achievementsSection,
   autorole: autoroleSection,
   lang: langSection,
   levels: levelsSection,

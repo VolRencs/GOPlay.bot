@@ -8,7 +8,7 @@ import type { AudioResult, ResolveOptions, ResolveResult, VideoResult } from "yt
 
 type YtrustModule = typeof import("ytrust");
 
-export type BackendFailure = { ok: false; code: string; message: string };
+type BackendFailure = { ok: false; code: string; message: string };
 type BackendResult<T> = { ok: true; value: T } | BackendFailure;
 
 const DEFAULT_TIMEOUT_SEC = 15;
@@ -52,7 +52,7 @@ function baseOptions(): ResolveOptions {
   return options;
 }
 
-export function backendOptions(playlistLimit?: number): ResolveOptions {
+function backendOptions(playlistLimit?: number): ResolveOptions {
   const options = baseOptions();
   if (playlistLimit !== undefined) {
     const limit = Math.max(1, Math.trunc(playlistLimit));
@@ -90,11 +90,11 @@ async function callBackend<T>(run: (module: YtrustModule) => Promise<T>): Promis
   }
 }
 
-export function resolveMedia(input: string, options: ResolveOptions): Promise<BackendResult<ResolveResult>> {
+function resolveMedia(input: string, options: ResolveOptions): Promise<BackendResult<ResolveResult>> {
   return callBackend(module => module.resolve(input, options));
 }
 
-export function resolveAudioMedia(input: string): Promise<BackendResult<AudioResult>> {
+function resolveAudioMedia(input: string): Promise<BackendResult<AudioResult>> {
   // ytrust.resolveAudio enforces noPlaylist and waits out YouTube's cold CDN edge
   // before returning the URL, so ffmpeg starts against a playable stream.
   return callBackend(module => module.resolveAudio(input, { ...baseOptions(), ensurePlayable: true }));

@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync } from "node:sqlite";
 import { chmodSync, existsSync, readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { projectRoot, resolveProjectPath } from "../lib/uploads.ts";
+import { projectRoot, resolveProjectPath } from "../lib/paths.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const moduleDir = import.meta.dirname;

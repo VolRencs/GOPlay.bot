@@ -1,4 +1,4 @@
-import type { Guild, MessageReaction, PartialMessageReaction, PartialUser, User } from "discord.js";
+import { Events, type Client, type Guild, type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import { normalizeEmojiText, sameEmojiValue } from "goemoji/discord";
 import { count } from "../lib/perf.ts";
 import { createKeyedLock } from "../lib/cache.ts";
@@ -7,6 +7,7 @@ import { selfRolesTr, guildLang } from "../lib/i18n.ts";
 import { logger } from "../lib/logger.ts";
 import { stmt } from "../db/statements.ts";
 import { createVersionedCache, invalidateGuildCaches } from "../lib/settings-cache.ts";
+import { on } from "./runtime/registry.ts";
 
 const ROLE_LOCK_TIMEOUT_MS = 10_000;
 const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
@@ -109,4 +110,9 @@ function reactionPanel(guildId: string, messageId: string): ReactionPanel | unde
 
 export function purgeConfigCaches(guildId: string): void {
   invalidateGuildCaches(guildId);
+}
+
+export function registerSelfRoles(client: Client): void {
+  on(client, Events.MessageReactionAdd, "REACTION_ADD", (reaction, user) => handleReaction(reaction, user, false));
+  on(client, Events.MessageReactionRemove, "REACTION_REMOVE", (reaction, user) => handleReaction(reaction, user, true));
 }

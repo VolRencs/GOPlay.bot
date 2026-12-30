@@ -8,6 +8,7 @@ import { on, onInteraction, onOnce, runtime } from "../runtime/registry.ts";
 import { panels, refreshPanel, stopPanelManager } from "./panel-manager.ts";
 import { handleMusicSelect, handlePanelButton, startMusicInteractionTimers } from "./interactions.ts";
 import { pickFollowTarget } from "../../lib/player/types.ts";
+import { recordAchievementMetric } from "../../lib/achievements/service.ts";
 import {
   configurePlayerHooks, getSessionTextChannelId, moveToVoice, playbackStateOf, refreshSessionActivity,
 } from "../../lib/player/session.ts";
@@ -37,6 +38,11 @@ export function registerMusic(client: Client): void {
       return channel?.isVoiceBased() ? channel.members.filter(m => !m.user.bot).size : 0;
     },
     onTrackStart: (guildId, requestedBy) => {
+      try {
+        if (requestedBy && requestedBy !== client.user?.id) recordAchievementMetric(guildId, requestedBy, "music_tracks", 1);
+      } catch (error) {
+        logger.warn("[ACHIEVEMENTS] Не удалось учесть трек", guildId, requestedBy, error);
+      }
       const guild = client.guilds.cache.get(guildId);
       if (!guild) return;
       const requesterVc = guild.members.cache.get(requestedBy)?.voice.channelId ?? null;

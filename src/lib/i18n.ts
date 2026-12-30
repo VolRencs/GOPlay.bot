@@ -1,8 +1,8 @@
 import { langQueries } from "../db/statements.ts";
 import { createGuildSettingsCache } from "./settings-cache.ts";
+import type { Bi, Locale } from "../contracts/locales.ts";
 
-export type Locale = "ru" | "en";
-export type Bi = Record<Locale, string>;
+export type { Bi, Locale } from "../contracts/locales.ts";
 
 export function localeFromDiscord(preferred: string | null | undefined): Locale {
   return preferred?.startsWith("en") ? "en" : "ru";
@@ -28,7 +28,7 @@ type Translator<M extends Record<string, Bi>> = ((lang: Locale, key: CommonKey |
   readonly messages: M & typeof commonMessages;
 };
 
-export function makeTr<M extends Record<string, Bi>>(messages: M): Translator<M> {
+function makeTr<M extends Record<string, Bi>>(messages: M): Translator<M> {
   const all = { ...commonMessages, ...messages } as M & typeof commonMessages;
   const tr = (lang: Locale, key: CommonKey | (keyof M & string), vars?: Record<string, string | number>): string => {
     let text = all[key as keyof typeof all][lang];
@@ -206,6 +206,7 @@ export const trModeration = makeTr({
   purgeDone: { ru: "✅ Удалено {n}; сообщения старше 14 дней пропущены.", en: "✅ Deleted {n}; messages older than 14 days were skipped." },
   needTextChannel: { ru: "❌ Нужен текстовый канал.", en: "❌ A text channel is required." },
   channelUpdated: { ru: "✅ Настройки канала обновлены.", en: "✅ Channel settings updated." },
+  done: { ru: "✅ {command}: {user}", en: "✅ {command}: {user}" },
 });
 
 export const musicTr = makeTr({
@@ -271,4 +272,22 @@ export const musicTr = makeTr({
   queuePrev: { ru: "Назад", en: "Previous" },
   queueNext: { ru: "Вперёд", en: "Next" },
   playerGone: { ru: "ℹ️ Плеер сейчас не активен.", en: "ℹ️ The player is not active right now." },
+});
+
+export const achievementsTr = makeTr({
+  announceTier: { ru: "🏆 {user} открыл достижение «{title}» — {series}, уровень {tier}.", en: "🏆 {user} unlocked achievement \"{title}\" — {series}, level {tier}." },
+  announceMax: { ru: "🏆 {user} полностью выполнил серию «{series}» и открыл карточку «{card}»!", en: "🏆 {user} maxed the \"{series}\" series and unlocked the \"{card}\" card!" },
+  rankError: { ru: "❌ Не удалось подготовить карточку ранга. Попробуйте позже.", en: "❌ Could not prepare the rank card. Please try again later." },
+});
+
+export const rankTr = makeTr({
+  cardLevel: { ru: "Ур. {level}", en: "Lv. {level}" },
+  cardRank: { ru: "#{rank} в топе", en: "#{rank} on the board" },
+  cardXp: { ru: "{current} / {needed} XP", en: "{current} / {needed} XP" },
+  cardMessages: { ru: "Сообщения", en: "Messages" },
+  cardVoice: { ru: "Голос", en: "Voice" },
+  cardTracks: { ru: "Треки", en: "Tracks" },
+  cardAchievements: { ru: "Достижения", en: "Achievements" },
+  cardHours: { ru: "{n} ч", en: "{n} h" },
+  cardMinutes: { ru: "{n} мин", en: "{n} min" },
 });

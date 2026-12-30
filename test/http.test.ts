@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { useTempDb } from "./helpers.ts";
 
+useTempDb("goplay-http-");
 const { readFormDataJson, readFormDataJsonOrThrow, readJson, readJsonOrThrow, readJsonRecord, readJsonRecordOrThrow, MAX_JSON_BYTES } = await import("../src/lib/http.ts");
 const { jsonError } = await import("../src/lib/json.ts");
 const { apiGet } = await import("../src/components/dashboard/api.ts");

@@ -2409,3 +2409,190 @@ dialog.modal::backdrop {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
+
+.labeled-field {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+.labeled-field > span {
+  color: var(--label);
+  font-size: .78rem;
+  line-height: 1.2;
+}
+.labeled-field > input,
+.labeled-field > textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.achievement-series {
+  align-items: flex-start;
+}
+
+.achievement-series.is-off {
+  opacity: .62;
+}
+
+.achievement-tier-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .8rem;
+  margin: .45rem 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.achievement-series .toggle-row {
+  flex: 0 0 auto;
+}
+
+.achievement-guild {
+  display: grid;
+  gap: .55rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.achievement-guild:last-child {
+  border-bottom: 0;
+}
+
+.achievement-guild h3 {
+  margin: 0;
+  font-size: .95rem;
+}
+
+.achievement-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .75rem;
+  align-items: start;
+}
+
+.achievement-row-main {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+
+.achievement-row-side {
+  color: var(--muted);
+  font-size: .82rem;
+  white-space: nowrap;
+}
+
+.achievement-progress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--track, rgb(255 255 255 / .08));
+  border-radius: 999px;
+}
+
+.achievement-progress > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--pink), var(--violet, var(--pink)));
+  border-radius: inherit;
+}
+
+.achievement-tier-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.achievement-tier-badges span {
+  padding: .1rem .45rem;
+  color: var(--muted);
+  font-size: .72rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.achievement-tier-badges span.is-unlocked {
+  color: var(--text);
+  border-color: var(--pink);
+  background: color-mix(in srgb, var(--pink) 12%, transparent);
+}
+
+.rank-card-form {
+  display: grid;
+  gap: .85rem;
+  justify-items: start;
+}
+
+.rank-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: .65rem;
+  width: 100%;
+}
+
+.rank-card-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .55rem;
+  align-items: center;
+  padding: .55rem;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+
+.rank-card-option:has(input:checked) {
+  border-color: var(--pink);
+  background: color-mix(in srgb, var(--pink) 8%, transparent);
+}
+
+.rank-card-option.is-locked {
+  cursor: not-allowed;
+  opacity: .68;
+}
+
+.rank-card-option input {
+  accent-color: var(--pink);
+}
+
+.rank-card-preview {
+  position: relative;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: .45rem;
+  overflow: hidden;
+  font-size: .72rem;
+  border: 1px solid;
+  border-radius: var(--r-2);
+}
+
+.rank-card-preview > i {
+  position: absolute;
+  top: .45rem;
+  left: .45rem;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+.rank-card-preview > b {
+  font-size: .82rem;
+}
+
+.rank-card-preview > em {
+  font-style: normal;
+}
+
+.rank-card-copy {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
+}
+
+.rank-card-copy small {
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.3;
+}

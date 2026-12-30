@@ -1,6 +1,7 @@
 import { after } from "../errors.ts";
 import { logger } from "../logger.ts";
-import { assertBotToken, guildMemberNamesFor, hasBotToken } from "../guild-access.ts";
+import { assertBotToken, hasBotToken } from "../discord-api.ts";
+import { guildMemberNamesFor } from "../discord-members.ts";
 import { deleteDiscordMessage, discordFetch } from "../discord-api.ts";
 import { isSnowflake } from "../ids.ts";
 import { ApiError, stableJson } from "../json.ts";

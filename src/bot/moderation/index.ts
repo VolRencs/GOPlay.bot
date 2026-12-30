@@ -1,7 +1,7 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction, type Client, type Guild, type GuildMember, type NewsChannel, type TextChannel, type ThreadChannel } from "discord.js";
 import { stmt } from "../../db/statements.ts";
 import { withTransaction } from "../../db/database.ts";
-import { hasRecentPunishment } from "../../db/automod.ts";
+import { hasRecentPunishment } from "../../lib/automod/repository.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
@@ -129,7 +129,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
       if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
       if (!await punish(i.client, i.guild, user.id, "warn", reason)) return i.editReply({ content: t("noPermsGeneric") });
       emitLog({ type: "member_warn", guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now() });
-      return i.editReply(`✅ ${command}: ${user.username}`);
+      return i.editReply(t("done", { command, user: user.username }));
     }
     const logType = spec.logType;
     const timeoutMinutes = command === "timeout" ? Math.max(1, i.options.getInteger("minutes") ?? 10) : 0;
@@ -166,7 +166,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
           : {};
       emitLog({ type: logType, guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now(), ...timeout, ...(command === "timeout" ? { expiresAt: Date.now() + timeoutMinutes * 60_000 } : {}) });
     }
-    return i.editReply(`✅ ${command}: ${user.username}`);
+    return i.editReply(t("done", { command, user: user.username }));
   } catch (error) {
     logger.warn("Команда модерации не выполнена:", i.commandName, i.guildId, error);
     return void i.editReply({ content: t("noPermsGeneric") }).catch(() => null);
@@ -237,10 +237,12 @@ export function purgeUserMessages(guild: Guild, userId: string, hours: number): 
   return state.promise;
 }
 
-runtime.timer("moderation:purges", 60_000, "MODERATION:PURGES", () => {
-  const now = Date.now();
-  for (const [key, at] of recentPurges) if (now - at > PURGE_COOLDOWN_MS * 4) recentPurges.delete(key);
-});
+export function registerModeration(): void {
+  runtime.timer("moderation:purges", 60_000, "MODERATION:PURGES", () => {
+    const now = Date.now();
+    for (const [key, at] of recentPurges) if (now - at > PURGE_COOLDOWN_MS * 4) recentPurges.delete(key);
+  });
+}
 
 async function purgeMessages(guild: Guild, userId: string, cutoff: number): Promise<number> {
   const started = performance.now();
@@ -262,6 +264,7 @@ async function purgeMessages(guild: Guild, userId: string, cutoff: number): Prom
           before = oldest.id;
           const targets = batch.filter(message => message.author.id === userId && message.createdTimestamp >= cutoff);
           if (targets.size > 0) {
+            for (const target of targets.values()) markBotAction(guild.id, "message_delete", target.id);
             const removed = await channel.bulkDelete(targets, true).catch((error: unknown) => {
               logger.warn("[PURGE] Не удалось удалить сообщения", guild.id, channel.id, error);
               return null;

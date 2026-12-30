@@ -8,6 +8,7 @@ import { parseImageConfig } from "../../lib/welcome.ts";
 import { levelDefaultsDto, normalize as normalizeLevels, type LevelsDto } from "#contracts/levels.ts";
 import { musicDefaults, normalize as normalizeMusic, type MusicDto } from "#contracts/music.ts";
 import { loggingDefaults, fromDto as fromLoggingDto, type LoggingDto } from "#contracts/logging.ts";
+import { defaultAchievementsSettings, normalizeAchievementsSettings, type AchievementsSettingsDto } from "#contracts/achievements.ts";
 import type { TempchannelsDto } from "#contracts/tempchannels.ts";
 import type { AutoroleDto } from "#contracts/roles.ts";
 import { apiJson, apiSend, type ApiResult } from "./api.ts";
@@ -475,6 +476,7 @@ type SettingsTabOptions<TGet, TValue> = {
 };
 
 type SettingsValueMap = {
+  achievements: AchievementsSettingsDto;
   autorole: AutoroleDto;
   lang: LangCode;
   levels: LevelsDto;
@@ -541,6 +543,16 @@ type SettingsClientConfig = {
 };
 
 const SETTINGS_CLIENT: SettingsClientConfig = {
+  achievements: {
+    settingsKey: "achievements",
+    initial: normalizeAchievementsSettings(defaultAchievementsSettings),
+    fromGet: data => normalizeAchievementsSettings(data as AchievementsSettingsDto),
+    toBody: value => normalizeAchievementsSettings(value),
+    afterSave: value => normalizeAchievementsSettings(value),
+    loadError: "Не удалось загрузить настройки достижений.",
+    saveError: "Не удалось сохранить настройки достижений.",
+    savedMessage: "Настройки достижений сохранены.",
+  },
   autorole: {
     settingsKey: "autorole",
     initial: { enabled: false, roleId: null },

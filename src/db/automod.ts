@@ -1,25 +1,21 @@
 import { read, write } from "./database.ts";
-import { logger } from "../lib/logger.ts";
-import { safeJson } from "../lib/json.ts";
-import { parseConfig, parseSettingsInput, RULES, type AutomodEvent, type AutomodSettings, type Engine, type Rule, type RuleInput, type RuleKind, type SyncState, defaultSettings } from "../lib/automod/rules.ts";
-import { MENTION_SPAM_ERROR_PREFIX } from "../lib/automod/native.ts";
 
-type RuleRow = {
+export type AutomodRuleRow = {
   guild_id: string;
-  engine: Engine;
+  engine: string;
   kind: string;
   enabled: number;
   config_json: string;
-  punishment: Rule["punishment"];
+  punishment: string;
   timeout_seconds: number;
   escalation: number;
   external_id: string | null;
-  sync_state: SyncState;
+  sync_state: string;
   sync_error: string | null;
   updated_at: number;
 };
 
-type SettingsRow = {
+export type AutomodSettingsRow = {
   guild_id: string;
   exempt_role_ids_json: string;
   exempt_channel_ids_json: string;
@@ -27,13 +23,22 @@ type SettingsRow = {
   alert_channel_id: string | null;
 };
 
+export type AutomodEventInput = {
+  guildId: string;
+  engine: string;
+  ruleKind: string;
+  userId: string;
+  action: string;
+  createdAt: number;
+};
+
 const RULE_COLUMNS = "guild_id,engine,kind,enabled,config_json,punishment,timeout_seconds,escalation,external_id,sync_state,sync_error,updated_at";
-const rulesAll = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? ORDER BY engine,kind`);
-const rulesBot = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine='bot' AND enabled=1 ORDER BY kind`);
-const rulesNative = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine='discord' ORDER BY kind`);
-const ruleGet = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine=? AND kind=?`);
-const ruleByExternal = read<RuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND external_id=? LIMIT 1`);
-const settingsGet = read<SettingsRow>("SELECT * FROM guild_security_settings WHERE guild_id=? LIMIT 1");
+const rulesAll = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? ORDER BY engine,kind`);
+const rulesBot = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine='bot' AND enabled=1 ORDER BY kind`);
+const rulesNative = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine='discord' ORDER BY kind`);
+const ruleGet = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine=? AND kind=?`);
+const ruleByExternal = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND external_id=? LIMIT 1`);
+const settingsGet = read<AutomodSettingsRow>("SELECT * FROM guild_security_settings WHERE guild_id=? LIMIT 1");
 const settingsUpsert = write(`
 INSERT INTO guild_security_settings(guild_id,exempt_role_ids_json,exempt_channel_ids_json,trap_channel_id,alert_channel_id)
 VALUES(?,?,?,?,?)
@@ -61,106 +66,56 @@ const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_er
 const rulePending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord' AND kind=?");
 const rulesPending = write("UPDATE automod_rules SET sync_state='pending',sync_error=NULL,updated_at=MAX(updated_at + 1, ?) WHERE guild_id=? AND engine='discord'");
 const pendingGuilds = read<{ guild_id: string }>("SELECT DISTINCT guild_id FROM automod_rules WHERE engine='discord' AND sync_state='pending'");
-const retryGuilds = read<{ guild_id: string; sync_error: string | null }>("SELECT DISTINCT guild_id,sync_error FROM automod_rules WHERE engine='discord' AND sync_state='error'");
+const errorGuilds = read<{ guild_id: string; sync_error: string | null }>("SELECT DISTINCT guild_id,sync_error FROM automod_rules WHERE engine='discord' AND sync_state='error'");
 const eventInsert = write("INSERT INTO automod_events(guild_id,engine,rule_kind,user_id,action,created_at) VALUES(?,?,?,?,?,?)");
 const eventsRecentCount = read<{ count: number }>("SELECT COUNT(*) AS count FROM automod_events WHERE guild_id=? AND user_id=? AND created_at>? AND action IN ('warn','timeout','kick','ban')");
 const punishmentRecent = read<{ id: number }>("SELECT id FROM moderation_actions WHERE guild_id=? AND user_id=? AND type=? AND created_at>? ORDER BY id DESC LIMIT 1");
 const eventsPrune = write("DELETE FROM automod_events WHERE created_at < ?");
 
-function parseSettings(row: SettingsRow | undefined): AutomodSettings {
-  if (!row) return defaultSettings();
-  const parsed = parseSettingsInput({
-    exemptRoleIds: safeJson<unknown>(row.exempt_role_ids_json, []),
-    exemptChannelIds: safeJson<unknown>(row.exempt_channel_ids_json, []),
-    trapChannelId: row.trap_channel_id,
-    alertChannelId: row.alert_channel_id,
-  });
-  if (!parsed.ok) {
-    logger.warn("[AUTOMOD] Некорректные общие настройки, использую дефолт", parsed.error);
-    return defaultSettings();
-  }
-  return parsed.value;
+export function getAutomodSettingsRow(guildId: string): AutomodSettingsRow | undefined {
+  return settingsGet.get(guildId);
 }
 
-function toRule(row: RuleRow): Rule | null {
-  const kind = row.kind as RuleKind;
-  if (!Object.hasOwn(RULES, kind) || RULES[kind].engine !== row.engine) {
-    logger.warn("[AUTOMOD] Неизвестное правило — пропускаю", row.guild_id, row.engine, row.kind);
-    return null;
-  }
-  const parsed = parseConfig(kind, safeJson<unknown>(row.config_json, {}));
-  if (!parsed.ok) {
-    logger.warn("[AUTOMOD] Некорректная конфигурация правила — пропускаю", row.guild_id, kind, parsed.error);
-    return null;
-  }
-  return {
-    engine: row.engine,
-    kind,
-    enabled: Boolean(row.enabled),
-    config: parsed.value,
-    punishment: row.punishment,
-    timeoutSeconds: row.timeout_seconds,
-    escalation: Boolean(row.escalation),
-    externalId: row.external_id,
-    syncState: row.sync_state,
-    syncError: row.sync_error,
-    updatedAt: row.updated_at,
-  } as Rule;
+export function saveAutomodSettingsRow(row: AutomodSettingsRow): void {
+  settingsUpsert.run(row.guild_id, row.exempt_role_ids_json, row.exempt_channel_ids_json, row.trap_channel_id, row.alert_channel_id);
 }
 
-export function getAutomodSettings(guildId: string): AutomodSettings {
-  return parseSettings(settingsGet.get(guildId));
+export function automodRuleRows(guildId: string): AutomodRuleRow[] {
+  return rulesAll.all(guildId);
 }
 
-export function saveAutomodSettings(guildId: string, settings: AutomodSettings): void {
-  settingsUpsert.run(
-    guildId,
-    JSON.stringify(settings.exemptRoleIds),
-    JSON.stringify(settings.exemptChannelIds),
-    settings.trapChannelId,
-    settings.alertChannelId,
+export function automodBotRuleRows(guildId: string): AutomodRuleRow[] {
+  return rulesBot.all(guildId);
+}
+
+export function automodNativeRuleRows(guildId: string): AutomodRuleRow[] {
+  return rulesNative.all(guildId);
+}
+
+export function automodRuleRow(guildId: string, engine: string, kind: string): AutomodRuleRow | undefined {
+  return ruleGet.get(guildId, engine, kind);
+}
+
+export function automodRuleByExternalId(guildId: string, externalId: string): AutomodRuleRow | undefined {
+  return ruleByExternal.get(guildId, externalId);
+}
+
+export function saveAutomodRuleRow(row: AutomodRuleRow): void {
+  ruleUpsert.run(
+    row.guild_id, row.engine, row.kind, row.enabled, row.config_json, row.punishment,
+    row.timeout_seconds, row.escalation, row.sync_state, row.updated_at,
   );
 }
 
-const readRules = (statement: typeof rulesAll, guildId: string): Rule[] =>
-  statement.all(guildId).map(toRule).filter((rule): rule is Rule => rule !== null);
-
-export function getAutomodRules(guildId: string): Rule[] {
-  return readRules(rulesAll, guildId);
-}
-
-export function getEnabledBotRules(guildId: string): Rule[] {
-  return readRules(rulesBot, guildId);
-}
-
-export function getNativeRules(guildId: string): Rule[] {
-  return readRules(rulesNative, guildId);
-}
-
-export function getAutomodRule(guildId: string, engine: Engine, kind: RuleKind): Rule | null {
-  const row = ruleGet.get(guildId, engine, kind);
-  return row ? toRule(row) : null;
-}
-
-export function getNativeRuleByExternalId(guildId: string, externalId: string): Rule | null {
-  const row = ruleByExternal.get(guildId, externalId);
-  return row ? toRule(row) : null;
-}
-
-export function saveAutomodRule(guildId: string, input: RuleInput): void {
-  const syncState: SyncState = input.engine === "discord" ? "pending" : "synced";
-  ruleUpsert.run(guildId, input.engine, input.kind, input.enabled ? 1 : 0, JSON.stringify(input.config), input.punishment, input.timeoutSeconds, input.escalation ? 1 : 0, syncState, Date.now());
-}
-
-export function markNativeSynced(guildId: string, kind: RuleKind, externalId: string | null, expectedUpdatedAt: number): void {
+export function markNativeSynced(guildId: string, kind: string, externalId: string | null, expectedUpdatedAt: number): void {
   ruleSynced.run(externalId, guildId, kind, expectedUpdatedAt);
 }
 
-export function markNativeSyncError(guildId: string, kind: RuleKind, error: string, expectedUpdatedAt: number): void {
+export function markNativeSyncError(guildId: string, kind: string, error: string, expectedUpdatedAt: number): void {
   ruleSyncError.run(error.slice(0, 500), guildId, kind, expectedUpdatedAt);
 }
 
-export function markNativePending(guildId: string, kind: RuleKind): void {
+export function markNativePending(guildId: string, kind: string): void {
   rulePending.run(Date.now(), guildId, kind);
 }
 
@@ -172,14 +127,11 @@ export function pendingNativeGuildIds(): string[] {
   return pendingGuilds.all().map(row => row.guild_id);
 }
 
-export function retryNativeGuildIds(): string[] {
-  const permanent = [MENTION_SPAM_ERROR_PREFIX, "В Discord уже есть правило", "В Discord уже 6 правил", "Нет прав Manage Server"];
-  return [...new Set(retryGuilds.all()
-    .filter(row => !row.sync_error || !permanent.some(prefix => row.sync_error!.startsWith(prefix)))
-    .map(row => row.guild_id))];
+export function errorNativeGuilds(): { guild_id: string; sync_error: string | null }[] {
+  return errorGuilds.all();
 }
 
-export function recordAutomodEvent(input: AutomodEvent & { guildId: string }): void {
+export function recordAutomodEvent(input: AutomodEventInput): void {
   eventInsert.run(input.guildId, input.engine, input.ruleKind, input.userId, input.action, input.createdAt);
 }
 

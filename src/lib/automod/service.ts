@@ -7,7 +7,7 @@ import {
   RULES, RULE_LIST, defaultRule, describeRule, describeSettings, parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput,
   type AutomodGet, type AutomodSettings, type RuleInput,
 } from "./rules.ts";
-import { getAutomodRule, getAutomodRules, getAutomodSettings, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "../../db/automod.ts";
+import { getAutomodRule, getAutomodRules, getAutomodSettings, markAllNativePending, saveAutomodRule, saveAutomodSettings } from "./repository.ts";
 
 type Actor = { id: string; name: string };
 

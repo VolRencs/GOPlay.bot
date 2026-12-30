@@ -9,8 +9,10 @@ import type { Locale } from "./i18n.ts";
 import { guildLang, trAppeals } from "./i18n.ts";
 import { ApiError, type ParseResult } from "./json.ts";
 import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppealDto, type AppealReviewDto, type AppealsListDto } from "../contracts/appeals.ts";
-import { assertBotToken, guildMemberNamesFor } from "./guild-access.ts";
+import { assertBotToken } from "./discord-api.ts";
+import { guildMemberNamesFor } from "./discord-members.ts";
 import { recordDashboardChange } from "./dashboard-audit.ts";
+import { recordAchievementMetric } from "./achievements/service.ts";
 
 import type { AppealListQuery, AppealSource, AppealStatus, ReviewAction } from "../contracts/appeals.ts";
 import type { AppealPunishmentRow, AppealRow } from "../db/statements.ts";
@@ -100,7 +102,7 @@ export function declineAppeal(input: { guildId: string; userId: string; punishme
   }
 }
 
-export function getAppeal(guildId: string, appealId: number): Appeal | undefined {
+function getAppeal(guildId: string, appealId: number): Appeal | undefined {
   return stmt.appealById.get(appealId, guildId);
 }
 
@@ -130,6 +132,10 @@ export function reviewAppeal(input: { guildId: string; appealId: number; action:
   const result = stmt.appealUpdate.run(input.action, comment, at, input.reviewerId, at, input.appealId, input.guildId, appeal.status);
   if (result.changes === 0) return { ok: false, error: trAppeals(lang, "appealClosedAlready"), status: 409 };
   const reversal = input.action === "approved" ? reversalFor(appeal.type) : null;
+  if (input.action === "approved") {
+    try { recordAchievementMetric(input.guildId, appeal.user_id, "appeals_approved", 1); }
+    catch (error) { logger.warn("[ACHIEVEMENTS] Не удалось учесть одобренную апелляцию", input.guildId, appeal.user_id, error); }
+  }
   return { ok: true, value: { appeal: { ...appeal, status: input.action, moderator_comment: comment, updated_at: at, reviewed_by: input.reviewerId, reviewed_at: at }, reversal } };
 }
 

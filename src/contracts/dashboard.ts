@@ -1,6 +1,7 @@
 import type { CustomEmoji } from "goemoji/discord";
 import type { ButtonStyleName } from "../lib/constants.ts";
-import type { Locale } from "../lib/i18n.ts";
+import type { Locale } from "./locales.ts";
+import type { GuildAchievementsDto, RankCardId } from "./achievements.ts";
 import type { ParseResult } from "../lib/json.ts";
 import type { ThemeId } from "../lib/themes.ts";
 import { field, parseSchema } from "./fields.ts";
@@ -31,7 +32,7 @@ export type StatsGet = {
   peakHour: { day: string; hour: number; messages: number } | null;
 };
 
-export const SETTINGS_KEYS = ["autorole", "lang", "levels", "logging", "music", "tempchannels", "welcome"] as const;
+export const SETTINGS_KEYS = ["achievements", "autorole", "lang", "levels", "logging", "music", "tempchannels", "welcome"] as const;
 
 export type SettingsKey = (typeof SETTINGS_KEYS)[number];
 
@@ -93,6 +94,7 @@ export type UserPreferencesDto = {
   dmLevels: boolean;
   dmEvents: boolean;
   dmAppeals: boolean;
+  rankCard: RankCardId;
 };
 
 export type ProfileData = {
@@ -101,6 +103,9 @@ export type ProfileData = {
   moderation: { id: number; guildId: string; guildName: string; type: string; reason: string | null; createdAt: number }[];
   appeals: { id: number; guildId: string; guildName: string; number: number; type: string; status: string; reason: string; moderatorComment: string | null; createdAt: number; updatedAt: number }[];
   events: { id: string; guildId: string; guildName: string; title: string; scheduledAt: number; status: string; waitlist: boolean }[];
+  achievements: GuildAchievementsDto[];
+  rankCard: RankCardId;
+  unlockedCards: RankCardId[];
 };
 
 const buttonColorOptions: Record<ButtonStyleName, string> = { primary: "Синяя", secondary: "Серая", success: "Зелёная", danger: "Красная" };
@@ -109,3 +114,7 @@ export const buttonColorOptionsList: { value: ButtonStyleName; label: string }[]
 export function channelOptions(channels: Channel[], emptyLabel: string) {
   return [{ value: "", label: emptyLabel }, ...channels.map(c => ({ value: c.id, label: `# ${c.name}` }))];
 }
+
+export type AccountAccess =
+  | { authenticated: false; allowed: false; isAdmin: false }
+  | { authenticated: true; discordId: string; image: string | null; allowed: boolean; isAdmin: boolean };

@@ -2,7 +2,7 @@
   import Brand from "./Brand.svelte";
   import AccountLink from "./AccountLink.svelte";
   import { GITHUB_REPO } from "../lib/constants.ts";
-  import type { AccountAccess } from "../lib/guild-access.ts";
+  import type { AccountAccess } from "../contracts/dashboard.ts";
 
   let { access }: { access: AccountAccess } = $props();
 </script>

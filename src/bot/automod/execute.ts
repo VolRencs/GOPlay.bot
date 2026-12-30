@@ -1,15 +1,15 @@
 import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type NewsChannel, type TextChannel, type ThreadChannel } from "discord.js";
 import { DAY_MS, MAX_TIMEOUT_SECONDS } from "../../lib/constants.ts";
-import { escalatedTimeoutMs, type AutomodSettings, type Punishment, type Rule } from "../../lib/automod/rules.ts";
+import type { AutomodSettings, Punishment, Rule } from "../../lib/automod/rules.ts";
 import { punishmentLabel } from "../../lib/labels.ts";
-import { countRecentAutomodPunishments, recordAutomodEvent } from "../../db/automod.ts";
+import { countRecentAutomodPunishments, recordAutomodEvent } from "../../lib/automod/repository.ts";
 import { addMetric } from "../metrics.ts";
 import { emitLog, markBotAction } from "../logging/index.ts";
 import { punish, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
 import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { fetchMemberCached } from "../utils/members.ts";
 import { logger } from "../../lib/logger.ts";
-import { claimPunishment, releasePunishment } from "../../lib/automod/evaluate.ts";
+import { claimPunishment, escalatedTimeoutMs, releasePunishment } from "../../lib/automod/evaluate.ts";
 
 export function isExemptMember(member: GuildMember, settings: AutomodSettings): boolean {
   if (member.user.bot) return true;

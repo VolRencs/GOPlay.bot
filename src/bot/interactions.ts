@@ -2,6 +2,7 @@ import { MessageFlags, type ButtonInteraction, type Client, type Interaction, ty
 import { handleChatCommand } from "./commands.ts";
 import { handleLevelCommand } from "./levels/index.ts";
 import { handleMusicCommand, handleStopCommand } from "./music/index.ts";
+import { handleRankCommand } from "./rank/index.ts";
 import { guildLang, trModeration } from "../lib/i18n.ts";
 import { failInteraction, parseCustomId, replyEphemeral } from "../lib/errors.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
@@ -30,7 +31,7 @@ async function handleRoleInteraction(i: ButtonInteraction | StringSelectMenuInte
   }
 }
 
-const featureCommandHandlers = [handleMusicCommand, handleStopCommand, handleLevelCommand];
+const featureCommandHandlers = [handleMusicCommand, handleStopCommand, handleLevelCommand, handleRankCommand];
 
 async function routeInteraction(i: Interaction) {
   try {

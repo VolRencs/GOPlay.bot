@@ -441,14 +441,14 @@ export function moveToVoice(guildId: string, channelId: string): void {
   }
 }
 
-export const ACTIVE_STREAM_LIMIT = 8;
+const ACTIVE_STREAM_LIMIT = 8;
 let activeStreams = 0;
-export const activeStreamCount = (): number => activeStreams;
+const activeStreamCount = (): number => activeStreams;
 
 const STALL_MS = 30_000;
 const RESOLVE_TIMEOUT_MS = MEDIA_RESOLVE_TIMEOUT_MS + 5_000;
 
-export type StreamHandle = {
+type StreamHandle = {
   outcome: Promise<StreamOutcome>;
   cancel: () => void;
 };
@@ -485,7 +485,7 @@ type StartOptions = {
   onMetadata?: () => void;
 };
 
-export function startAudioStream(opts: StartOptions): StreamHandle {
+function startAudioStream(opts: StartOptions): StreamHandle {
   const { track, player } = opts;
   const offset = opts.offsetSec && opts.offsetSec > 0 ? Math.floor(opts.offsetSec) : 0;
   let finished = false;

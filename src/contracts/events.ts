@@ -7,7 +7,7 @@ import { BUTTON_STYLE_IDS, type ButtonStyleName } from "../lib/constants.ts";
 export const eventStatuses = ["scheduled", "live", "completed", "cancelled"] as const;
 export type EventStatus = (typeof eventStatuses)[number];
 export const eventButtonStyles = Object.keys(BUTTON_STYLE_IDS) as ButtonStyleName[];
-export type EventButtonStyle = ButtonStyleName;
+type EventButtonStyle = ButtonStyleName;
 export const recurrenceFrequencies = ["none", "daily", "weekly", "biweekly", "custom"] as const;
 export type RecurrenceFrequency = (typeof recurrenceFrequencies)[number];
 
@@ -118,7 +118,7 @@ export const parseReminderInput = (value: string): number[] =>
   value.split(",").map(part => Number(part.trim())).filter(part => Number.isInteger(part) && part > 0).slice(0, 10);
 export const nonEmptyFields = (fields: EmbedField[]): EmbedField[] => fields.filter(field => field.name.trim() && field.value.trim());
 
-export function toLocalInput(timestamp: number): string {
+function toLocalInput(timestamp: number): string {
   const date = new Date(timestamp);
   const pad = (value: number): string => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;

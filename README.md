@@ -23,7 +23,7 @@ are not supported.
 ## Features
 
 **Bot (slash commands, RU + EN localization):**
-- Info: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`.
+- Info: `play`, `stop`, `ping`, `help`, `user`, `server`, `avatar`, `lvl`, `top`, `rank`.
 - Moderation: `ban`, `kick`, `timeout` / `untimeout`, `warn` / `warnings` / `clearwarn`,
   `purge`, `slowmode`, `lock` / `unlock` (moderation commands are administrator-only).
 
@@ -35,6 +35,7 @@ are not supported.
 | Automod | Discord AutoMod (presets, custom words, spam, mentions, profile) + bot filters: flooding, links/invites, caps, emoji, attachments and channel requirements; exceptions, trap channel, escalation |
 | Roles | Self-assignable roles via buttons, selects and reactions |
 | Levels | XP for messages and voice time, anti-farm rules (cooldown, min length, 2+ members in voice), level reward roles, notifications to a channel or DMs; `/lvl` and `/top` commands |
+| Achievements | Per-server achievement series (chat, voice, levels, events, appeals, music), notifications to a channel, permanent card styles unlocked at max tier; `/rank [user]` card rendered with `welcome-render` |
 | Embeds | Embed message builder, media attachments, templates |
 | Music | YouTube in a voice channel: native `ytrust 1.7.2 → ffmpeg (libopus) → voice`; queue up to 50 tracks, playlists up to 100, 2 h length limit |
 | Events | Event creation, participants, reminders |
@@ -141,12 +142,12 @@ src/routes/           SvelteKit: landing, /login, /dashboard (center hub),
 src/styles/           base.css, dashboard.css, pages.css, landing.css
 src/bot/              Bot entry point (index.ts), runtime/registry.ts (events/interactions/timers)
                       and modules: commands, moderation, automod, appeals, logging,
-                      tempchannels, music, events, levels, welcome, self-roles,
+                      tempchannels, music, events, levels, achievements, rank, welcome, self-roles,
                       interactions, metrics, heartbeat, lifecycle
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
 src/settings/         Single settings registry: sections, state, views and caches
 src/lib/              Shared logic: auth, guild-access, settings-route/cache, automod, welcome,
-                      colors/format, appeals, levels, events, uploads,
+                      colors/format, appeals, levels, achievements, rank, events, uploads,
                       player/* (ytrust/ffmpeg stack), i18n.ts
 src/components/       Svelte: shared components, dashboard/* (shell and panels), dashboard/ui/* (primitives)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)

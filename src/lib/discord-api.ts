@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "./logger.ts";
 import { ttlCacheAsync } from "./cache.ts";
+import { ApiError } from "./json.ts";
+import { BOT_TOKEN_ERROR } from "./constants.ts";
 
 type DiscordRole = { id: string; managed: boolean; position: number };
 
@@ -74,4 +76,10 @@ export async function deliverDiscordDM(userId: string, content: string): Promise
 
 export async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
   return (await deliverDiscordDM(userId, content)) === "sent";
+}
+
+export const hasBotToken = (): boolean => Boolean(process.env.DISCORD_TOKEN);
+
+export function assertBotToken(): void {
+  if (!hasBotToken()) throw new ApiError(503, BOT_TOKEN_ERROR);
 }

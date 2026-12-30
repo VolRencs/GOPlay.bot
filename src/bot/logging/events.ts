@@ -22,6 +22,7 @@ type Entry = GuildAuditLogsEntry<number>;
 const CACHE_TTL = 30_000;
 const cache = new Map<string, { entry: Entry; at: number }>();
 const locks = createKeyedLock();
+const leaveTimers = new Set<ReturnType<typeof setTimeout>>();
 
 function key(guildId: string, type: number, targetId: string): string {
   return `${guildId}:${type}:${targetId}`;
@@ -170,6 +171,7 @@ export function registerLoggingEvents(client: Client): void {
     if (recentBans.delete(banKey)) return;
     trackLogTask(new Promise<void>(resolve => {
       const timer = setTimeout(() => {
+        leaveTimers.delete(timer);
         void findAuditEntry(guild, AuditLogEvent.MemberKick, userId, 1, freshAudit(observedAt, 20_000)).then(entry => {
           if (entry) {
             emitLog({ type: "member_kick", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), actorId: auditActor(entry), reason: entry.reason ?? null, at: Date.now() });
@@ -179,6 +181,7 @@ export function registerLoggingEvents(client: Client): void {
           emitLog({ type: "member_leave", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), joinedAt: member.joinedTimestamp, roles: memberRoles(member), at: Date.now() });
         }).catch(error => logger.warn("[LOG] Не удалось обработать уход участника", guild.id, userId, error)).finally(resolve);
       }, 1_200);
+      leaveTimers.add(timer);
       timer.unref();
     }));
   });
@@ -344,4 +347,9 @@ export function registerLoggingEvents(client: Client): void {
   });
 
   runtime.timer("logging:bans", 60_000, "LOG:BANS", sweepRecentBans);
+}
+
+export function stopLoggingEvents(): void {
+  for (const timer of leaveTimers) clearTimeout(timer);
+  leaveTimers.clear();
 }

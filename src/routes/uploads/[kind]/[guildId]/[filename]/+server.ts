@@ -1,4 +1,5 @@
-import { embedUploadsDir, eventUploadsDir, serveUploadFile, UPLOAD_CONTENT_TYPES as contentTypes } from "#lib/uploads.ts";
+import { embedUploadsDir, eventUploadsDir, UPLOAD_CONTENT_TYPES as contentTypes } from "#lib/uploads.ts";
+import { serveUploadFile } from "#lib/upload-http.ts";
 import { guildRoute } from "#lib/guild-access.ts";
 const SAFE_FILENAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 

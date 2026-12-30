@@ -3,9 +3,9 @@ import type { ParseResult } from "../lib/json.ts";
 import { field, parseSchema } from "./fields.ts";
 
 export const ROLE_STYLES = ["buttons", "select", "reaction"] as const;
-export type RoleStyle = (typeof ROLE_STYLES)[number];
+type RoleStyle = (typeof ROLE_STYLES)[number];
 export const ROLE_MODES = ["toggle", "add", "remove"] as const;
-export type RoleMode = (typeof ROLE_MODES)[number];
+type RoleMode = (typeof ROLE_MODES)[number];
 
 export type RolePanelRowDto = {
   id: number;

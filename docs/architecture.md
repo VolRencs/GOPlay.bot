@@ -30,7 +30,8 @@ test/            node:test тесты
 - UI-компоненты и `*.svelte.ts` не импортируют `node:*`, `db`, `bot`.
 - `bot` не импортирует `svelte`, `@sveltejs/kit`, `$app/*`.
 - `lib` и `settings` не импортируют `bot/*`.
-- `web`-маршруты не импортируют `bot/*`.
+- `web`-маршруты не импортируют `bot/*` и `db/*` (только через сервисы `lib/*`).
+- Общие типы локали (`Locale`, `Bi`) живут в `src/contracts/locales.ts`; `lib/i18n.ts` их реэкспортирует, чтобы контракты не тянули `db`.
 
 ## Настройки
 
@@ -57,12 +58,25 @@ test/            node:test тесты
   Events, appeals и создание новой панели ролей фиксируют аудит после Discord-действий;
   удаление embed/панели ролей пишет аудит в той же транзакции без strict-отката,
   чтобы не потерять запись после уже выполненного Discord-действия.
+  Исключение — `welcome-service.ts` (загрузка/удаление фона и часть сохранений
+  статического роута `welcome`): там `commitGuildChange` вызывается напрямую.
 - Бот читает настройки через `createGuildSettingsCache` / `createVersionedCache`
   (`src/lib/settings-cache.ts`). Кэши автоматически регистрируются в общем реестре:
   при `GuildDelete` и не-настроечных мутациях вызывайте `invalidateGuildCaches(guildId)`;
   отдельные `invalidate*`-списки по модулям не добавлять. TTL — только страховка.
 - Новые настройки не должны заводить собственный TTL-кеш и собственный
   `PRAGMA data_version`: используйте общий механизм и добавьте секцию в реестр.
+
+## Достижения и `/rank`
+
+- Каталог серий и уровней — `src/lib/achievements/catalog.ts` (6 серий: сообщения, голос, уровень, события, одобренные апелляции, музыкальные треки). Прогресс считается отдельно по каждому серверу: сообщения/голос/уровень из `member_levels` (учитываются даже при выключенной системе уровней, если активна серия), события/апелляции/музыка — накопительные счётчики в `member_achievement_counters`. Счётчики пишутся всегда, чтобы достижения работали ретроспективно.
+- `member_achievements` хранит открытые тиры `(guild_id,user_id,series_key,tier)` и `announced_at`. Максимальный тир серии навсегда открывает стиль карточки в `user_unlocked_cards` (глобально на аккаунт; очистка достижений сервера карточки не удаляет); все 6 серий на максимуме на одном сервере открывают `legend`.
+- Настройки секции `achievements`: глобальное включение, `notify_enabled` + `notify_channel_id` (уведомления только в канал), включение серий через `guild_achievement_overrides`, аудит и `commitGuildChange`. Без очков и ролей-наград.
+- `src/lib/achievements/service.ts` — оценка прогресса/разблокировка (`evaluateAchievements`, `recordAchievementMetric`), DTO профиля и проверка открытых карточек. Хуки: `bot/levels` после `flushLevels`, `lib/events/store.ts` (вход/промоушен), `lib/appeals.ts` (approved), `bot/music` (`onTrackStart`).
+- `src/bot/achievements/index.ts` — только фоновая очередь уведомлений (`runtime.timer("achievements:announce")`, батч 50, `announced_at`), без наград.
+- `src/lib/rank/designs.ts` — декларативные дизайны карточек (базовые `classic`/`light`, за серии `chat`/`voice`/`crown`/`event`/`justice`/`neon`, `legend`); `lib/rank/service.ts` — данные ранга/уровня/достижений; `lib/rank/render.ts` — процедурный PNG-фон (включая полосу XP) + `welcome-render` для аватара и текста; аватары через общий `lib/discord-avatar.ts`.
+- `/rank [user]` (`bot/rank/index.ts`) отправляет PNG-карточку; стиль берётся из `user_preferences.rank_card` (выбор в профиле на сайте, только из открытых стилей, fallback `classic`). Профиль показывает прогресс достижений по серверам и выбор стиля; очистка — cleanup-target `achievements`.
+- `user_preferences.rank_card` и таблицы достижений добавлены в `001_init.sql` (новые установки; для существующей БД DDL применяется вручную).
 
 ## Схема БД
 
@@ -82,21 +96,27 @@ test/            node:test тесты
   `on(client, event, tag, handler, { order })`, `onOnce(...)` и `onInteraction(...)`.
 - `BotRuntime` держит одного слушателя на событие, сортирует обработчики по
   `order` и оборачивает каждый в `guard`.
-- Жизненный цикл фич-модулей (register/ready/guildDelete) и остановка бота —
-  в `src/bot/lifecycle.ts`; новый фич-модуль добавляется записью в `BOT_MODULES`.
-  Базовая инициализация логирования, интеракций и heartbeat выполняется в
-  `src/bot/index.ts`.
+- Жизненный цикл фич-модулей (`register`/`ready`/`guildDelete`/`stop`) и остановка
+  бота — в `src/bot/lifecycle.ts`; новый фич-модуль добавляется записью в
+  `BOT_MODULES` (логирование, интеракции, self-roles, метрики и модерация уже там).
+  Порядок остановки повторяет порядок `BOT_MODULES`: сначала `runtime.stop()`, затем
+  `stop`-хуки модулей, затем сброс буферов и `flushLogs()`.
 - Не используйте `client.on` напрямую в модулях: только process-level
   `error`/`shardError`/`warn` в `src/bot/index.ts`.
 - Интеракции регистрируются через `onInteraction(tag, handler)`; диспетчер
-  получает обработчики динамически, поэтому регистрация после старта допустима.
+  получает обработчики динамически, поэтому регистрация после старта допустима,
+  но `runtime.attach(client)` должен быть выполнен (`registerInteractions` — первый
+  модуль в `BOT_MODULES`). Каждый обработчик сам фильтрует нужный `customId`.
 - Глобальные интервалы регистрируются через `runtime.timer(name, ms, tag, handler)`:
   повторная регистрация заменяет старый таймер, `runtime.stopTimers()` очищает все
   при остановке. Так работают события, загрузки, уровни, метрики, heartbeat, automod,
-  логи, музыка и очистка наказаний. Собственные таймеры допустимы у session-scoped
-  задач плеера (таймауты стрима/активности) и у process-wide инфраструктуры без
-  доступа к боту (`db/message-cache.ts`, `lib/perf.ts`); они останавливаются из
-  `lifecycle.ts`.
+  логи, музыка и очистка наказаний. Короткие `setTimeout` для debounce/batching
+  (`logging`, `events`, `automod`, `tempchannels`, `music/panel-manager`) допустимы,
+  если отменяются в `stop`-хуке соответствующего модуля. Собственные таймеры также
+  есть у session-scoped задач плеера и process-wide инфраструктуры без доступа к
+  боту (`db/message-cache.ts`, `lib/perf.ts`); они останавливаются из `lifecycle.ts`.
+- AutoMod native-события требуют интентов `AutoModerationConfiguration` и
+  `AutoModerationExecution` — они включены в `src/bot/index.ts`.
 - Интеграции плеера с ботом (`onMusicChange`, `onTrackStart`, `humansInBotChannel`)
   задаются одним `configurePlayerHooks()`; восстановление стрима выбирает шаг через
   чистую `nextRecoveryAction()`.
@@ -106,9 +126,10 @@ test/            node:test тесты
 
 ## HTTP
 
-- Чтение тела — `src/lib/http.ts`: `readJson`/`readJsonRecord`/`readFormDataJson`
-  и их `*OrThrow`-варианты (бросают `ApiError(400)`), с лимитами и защитой от
-  chunked-обхода.
+- Чтение тела — `src/lib/http.ts`: `readJson`/`readJsonRecord`/`readFormDataJson`/
+  `readFormDataOrThrow` и их `*OrThrow`-варианты (бросают `ApiError(400)`), с лимитами
+  и защитой от chunked-обхода. `rejectOversized(request, limit)` бросает `ApiError`
+  (411/400/413) до чтения multipart-тела.
 - Каркас API-маршрутов — `src/lib/api-route.ts`: CSRF/Content-Type/размер тела
   (`guardMutation`), rate limit (`takeRateLimit`), `no-store` и преобразование
   `ApiError` в JSON (`routeHandler`). `guildRoute`/`adminRoute` в `guild-access.ts`
@@ -116,26 +137,36 @@ test/            node:test тесты
 - Роуты импортируют HTTP/JSON/ID хелперы напрямую из `#lib/http.ts`,
   `#lib/json.ts`, `#lib/ids.ts`; `guild-access` отвечает только за доступ.
 - Бизнес-логика ресурсов живёт в сервисах (`lib/automod/service.ts`,
-  `lib/events/service.ts`, `lib/embeds.ts`, `lib/roles.ts`, `lib/appeals.ts`,
-  `lib/welcome-service.ts`, `lib/server-cleanup.ts`, `lib/admin.ts`,
-  `lib/guild-stats.ts`, загрузчики ресурсов в `lib/guild-resources.ts`). Роут только
-  читает запрос, вызывает сервис и сериализует результат; сервисы бросают `ApiError`,
-  а не возвращают `Response`.
+  `lib/automod/repository.ts`, `lib/events/service.ts`, `lib/embeds.ts`,
+  `lib/roles.ts`, `lib/appeals.ts`, `lib/welcome-service.ts`,
+  `lib/server-cleanup.ts`, `lib/admin.ts`, `lib/guild-stats.ts`,
+  `lib/user-preferences.ts`, загрузчики ресурсов в `lib/guild-resources.ts`). Роут
+  только читает запрос, вызывает сервис и сериализует результат; сервисы бросают
+  `ApiError`, а не возвращают `Response`.
+- `db/automod.ts` — только SQL и сырые строки; разбор/валидация правил — в
+  `lib/automod/repository.ts`.
+- `lib/guild-access.ts` отвечает за доступ и сессии; справочник участников Discord
+  вынесен в `lib/discord-members.ts`, проверка токена бота — в `lib/discord-api.ts`.
+- `lib/upload-http.ts` — HTTP-адаптер выдачи файлов (`serveUploadFile`); файловые
+  операции без `Response` — в `lib/uploads.ts`. Пути проекта — в `lib/paths.ts`.
 
 ## Ошибки API
 
 - `guildRoute` и `adminRoute` ловят исключения и возвращают JSON:
   `{ "error": "текст", "code": "bad_request" }`, `cache-control: no-store`.
 - Ошибки домена бросаются как `ApiError(status, message, code?)` и сериализуются
-  адаптером; `jsonError` используется только в адаптерах. Доменные функции не
-  возвращают `Response`. Проверка ресурсов — через `ensureResources(guildId, ...specs)`.
+  адаптером; `jsonError` используется только в адаптерах (`api-route.ts`,
+  `guild-access.ts`, `settings-route.ts`). Проверка ресурсов — через
+  `ensureResources(guildId, ...specs)`.
 - Не отдавайте HTML-500 из API.
 
 ## Логи
 
 - `LOG_LEVEL=debug|info|warn|error|silent`, по умолчанию `info`.
-- Пользовательские сообщения — только через i18n (`src/lib/i18n.ts`); оба языка
-  обязательны, fallback на русский в рантайме не используется. Логи — диагностические.
+- Пользовательские сообщения в Discord — только через i18n (`src/lib/i18n.ts`); оба
+  языка обязательны, fallback на русский в рантайме не используется. Логи —
+  диагностические. Ошибки API/валидации и подписи аудита дашборда — на русском
+  (интерфейс дашборда русскоязычный), это не discord-сообщения.
 
 ## UI
 

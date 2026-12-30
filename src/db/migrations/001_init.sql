@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   dm_levels INTEGER NOT NULL DEFAULT 1,
   dm_events INTEGER NOT NULL DEFAULT 1,
   dm_appeals INTEGER NOT NULL DEFAULT 1,
+  rank_card TEXT NOT NULL DEFAULT 'classic',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -358,3 +359,47 @@ CREATE INDEX IF NOT EXISTS idx_automod_rules_guild_engine ON automod_rules(guild
 CREATE INDEX IF NOT EXISTS idx_automod_rules_external ON automod_rules(guild_id, external_id);
 CREATE INDEX IF NOT EXISTS idx_automod_events_guild_user ON automod_events(guild_id, user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_automod_events_created ON automod_events(created_at);
+
+CREATE TABLE IF NOT EXISTS achievement_settings (
+  guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  notify_enabled INTEGER NOT NULL DEFAULT 0,
+  notify_channel_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS guild_achievement_overrides (
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+  series_key TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (guild_id, series_key)
+);
+
+CREATE TABLE IF NOT EXISTS member_achievement_counters (
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  value INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (guild_id, user_id, metric)
+);
+
+CREATE TABLE IF NOT EXISTS member_achievements (
+  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  series_key TEXT NOT NULL,
+  tier INTEGER NOT NULL,
+  unlocked_at INTEGER NOT NULL,
+  announced_at INTEGER,
+  PRIMARY KEY (guild_id, user_id, series_key, tier)
+);
+
+CREATE TABLE IF NOT EXISTS user_unlocked_cards (
+  user_id TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  unlocked_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, card_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_member_achievements_guild ON member_achievements(guild_id, unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_member_achievements_pending ON member_achievements(announced_at) WHERE announced_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_member_achievements_user ON member_achievements(user_id, series_key, tier);
+CREATE INDEX IF NOT EXISTS idx_member_counters_user ON member_achievement_counters(user_id, guild_id);

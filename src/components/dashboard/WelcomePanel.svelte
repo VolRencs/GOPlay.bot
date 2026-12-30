@@ -76,32 +76,21 @@
   <section class="panel-stack">
     <div class="welcome-layout">
       <div class="event-settings">
-        <WelcomeMemberEvent
-          title="Приветствие новых участников"
-          event="welcome"
-          {channels}
-          {value}
-          onChange={tab.setValue}
-          onUpload={upload}
-          onRemove={removeBackground}
-          {bgTimestamp}
-          previewBackground={localPreview.url || null}
-          {uploading}
-          {removing}
-        />
-        <WelcomeMemberEvent
-          title="Прощание с участником"
-          event="goodbye"
-          {channels}
-          {value}
-          onChange={tab.setValue}
-          onUpload={upload}
-          onRemove={removeBackground}
-          {bgTimestamp}
-          previewBackground={localPreview.url || null}
-          {uploading}
-          {removing}
-        />
+        {#each [{ title: "Приветствие новых участников", event: "welcome" }, { title: "Прощание с участником", event: "goodbye" }] as const as item (item.event)}
+          <WelcomeMemberEvent
+            title={item.title}
+            event={item.event}
+            {channels}
+            {value}
+            onChange={tab.setValue}
+            onUpload={upload}
+            onRemove={removeBackground}
+            {bgTimestamp}
+            previewBackground={localPreview.url || null}
+            {uploading}
+            {removing}
+          />
+        {/each}
       </div>
       <aside class="card variables-card floating-preview">
         <h2>Переменные</h2>
