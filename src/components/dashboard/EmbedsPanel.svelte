@@ -19,8 +19,6 @@
   import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
-  const INHERIT_CHANNEL = "Использовать исходный канал";
-
   type EmbedForm = {
     id?: number;
     published: boolean;
@@ -223,10 +221,9 @@
   useRegisterChanges("embeds", () => ({ dirty, save: report => submit("save", report), discard: restoreSaved }));
 
   async function resend(item: EmbedDto) {
-    const targetChannel = channel || item.channelId;
-    if (!targetChannel) { dash.fail("Выберите канал для первого отправления шаблона."); return; }
+    if (!channel) { dash.fail("Выберите канал для отправки шаблона."); return; }
     await panelAction.run(
-      () => apiJson<{ messageId?: string }>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: targetChannel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
+      () => apiJson<{ messageId?: string }>(guildEndpoint(guildId, "embeds"), "POST", { id: item.id, name: item.name, channelId: channel, mode: item.mode, payload: item.payload }, "Не удалось отправить шаблон."),
       () => {
         draft.patch(value => value.id === item.id ? { ...value, published: true } : value);
         return { message: "Шаблон отправлен." };
@@ -308,7 +305,7 @@
               <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения" options={[{ value: "embed", label: "Embed" }, { value: "text", label: "Текст" }]} />
             </label>
             <label>Канал для отправки
-              <Select value={channel} onChange={value => { channel = value; }} ariaLabel="Канал для отправки" placeholder={INHERIT_CHANNEL} options={channelOptions(channels, INHERIT_CHANNEL)} />
+              <Select value={channel} onChange={value => { channel = value; }} ariaLabel="Канал для отправки" options={channelOptions(channels, "Выберите канал")} />
             </label>
           </div>
           {#if form.mode === "embed"}
