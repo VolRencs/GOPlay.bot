@@ -25,7 +25,7 @@ async function renderMemberImage(member: GuildMember | PartialGuildMember, setti
   const started = performance.now();
   try {
     return await welcomeImage({
-      avatar: member.user.displayAvatarURL({ extension: "png", size: 256 }),
+      avatar: member.user.displayAvatarURL({ extension: "png", size: 256, forceStatic: true }),
       name: member.displayName,
       username: member.user.username,
       userId: member.id,

@@ -272,7 +272,7 @@
   </article>
 
   <article class="card settings-card">
-    <CardHeader title="Стиль карточки /rank" muted="Выберите стиль — он применится сразу." />
+    <CardHeader title="Стиль карточки /rank" />
     {#if applyError}<p class="error-note" role="alert">⚠ {applyError}</p>{/if}
     <div class="rank-card-form" aria-busy={savingCard}>
       {#each cardGroups as group (group.title)}

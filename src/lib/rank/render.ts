@@ -10,9 +10,13 @@ import type { RankCardData } from "./service.ts";
 
 export const RANK_CARD_WIDTH = 1000;
 export const RANK_CARD_HEIGHT = 340;
-const BAR_X = 330;
+const CONTENT_X = 332;
+const BAR_X = CONTENT_X;
 const BAR_Y = 252;
 const BAR_WIDTH = 600;
+const CONTENT_CENTER = CONTENT_X + BAR_WIDTH / 2;
+const LEVEL_X = CONTENT_CENTER - 150;
+const RANK_X = CONTENT_CENTER + 150;
 const BAR_HEIGHT = 18;
 const AVATAR_CENTER = 150;
 const AVATAR_RADIUS = 76;
@@ -82,48 +86,64 @@ export function encodePng(width: number, height: number, rgb: Uint8Array): Buffe
 }
 
 class Canvas {
-  readonly pixels: Uint8Array;
   readonly width: number;
   readonly height: number;
-  constructor(width: number, height: number) {
+  readonly scale: number;
+  readonly pixelWidth: number;
+  readonly pixelHeight: number;
+  readonly pixels: Uint8Array;
+  constructor(width: number, height: number, scale = 1) {
     this.width = width;
     this.height = height;
-    this.pixels = new Uint8Array(width * height * 3);
+    this.scale = scale;
+    this.pixelWidth = Math.round(width * scale);
+    this.pixelHeight = Math.round(height * scale);
+    this.pixels = new Uint8Array(this.pixelWidth * this.pixelHeight * 3);
   }
 
   blend(x: number, y: number, color: RGB, alpha = 1): void {
-    if (x < 0 || y < 0 || x >= this.width || y >= this.height || alpha <= 0) return;
-    const index = (y * this.width + x) * 3;
+    if (x < 0 || y < 0 || x >= this.pixelWidth || y >= this.pixelHeight || alpha <= 0) return;
+    const index = (y * this.pixelWidth + x) * 3;
     const a = Math.min(1, alpha);
     this.pixels[index] = Math.round(this.pixels[index]! * (1 - a) + color[0] * a);
     this.pixels[index + 1] = Math.round(this.pixels[index + 1]! * (1 - a) + color[1] * a);
     this.pixels[index + 2] = Math.round(this.pixels[index + 2]! * (1 - a) + color[2] * a);
   }
 
-  rect(x: number, y: number, width: number, height: number, color: RGB, alpha = 1): void {
-    for (let py = Math.max(0, y); py < Math.min(this.height, y + height); py++) {
-      for (let px = Math.max(0, x); px < Math.min(this.width, x + width); px++) this.blend(px, py, color, alpha);
+  private fillPixels(x0: number, y0: number, x1: number, y1: number, color: RGB, alpha = 1): void {
+    for (let py = Math.max(0, y0); py < Math.min(this.pixelHeight, y1); py++) {
+      for (let px = Math.max(0, x0); px < Math.min(this.pixelWidth, x1); px++) this.blend(px, py, color, alpha);
     }
+  }
+
+  rect(x: number, y: number, width: number, height: number, color: RGB, alpha = 1): void {
+    const s = this.scale;
+    this.fillPixels(Math.round(x * s), Math.round(y * s), Math.round((x + width) * s), Math.round((y + height) * s), color, alpha);
   }
 
   roundedRect(x: number, y: number, width: number, height: number, radius: number, color: RGB, alpha = 1): void {
     if (width <= 0 || height <= 0) return;
-    const r = Math.min(radius, width / 2, height / 2);
-    const top = Math.round(y);
-    const bottom = Math.round(y + height);
-    for (let py = Math.max(0, top); py < Math.min(this.height, bottom); py++) {
+    const s = this.scale;
+    const X = x * s;
+    const Y = y * s;
+    const W = width * s;
+    const H = height * s;
+    const r = Math.min(radius * s, W / 2, H / 2);
+    const top = Math.round(Y);
+    const bottom = Math.round(Y + H);
+    for (let py = Math.max(0, top); py < Math.min(this.pixelHeight, bottom); py++) {
       const centerY = py + 0.5;
       let inset = 0;
-      if (centerY < y + r) {
-        const dy = y + r - centerY;
+      if (centerY < Y + r) {
+        const dy = Y + r - centerY;
         inset = r - Math.sqrt(Math.max(0, r * r - dy * dy));
-      } else if (centerY > y + height - r) {
-        const dy = centerY - (y + height - r);
+      } else if (centerY > Y + H - r) {
+        const dy = centerY - (Y + H - r);
         inset = r - Math.sqrt(Math.max(0, r * r - dy * dy));
       }
-      const left = Math.round(x + inset);
-      const right = Math.round(x + width - inset);
-      if (right > left) this.rect(left, py, right - left, 1, color, alpha);
+      const left = Math.round(X + inset);
+      const right = Math.round(X + W - inset);
+      if (right > left) this.fillPixels(left, py, right, py + 1, color, alpha);
     }
   }
 
@@ -135,11 +155,16 @@ class Canvas {
   }
 
   line(x1: number, y1: number, x2: number, y2: number, thickness: number, color: RGB, alpha = 1): void {
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))));
-    const half = Math.max(0, Math.floor(thickness / 2));
+    const s = this.scale;
+    const sx1 = x1 * s;
+    const sy1 = y1 * s;
+    const sx2 = x2 * s;
+    const sy2 = y2 * s;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(sx2 - sx1), Math.abs(sy2 - sy1))));
+    const half = Math.max(0, Math.floor(thickness * s / 2));
     for (let index = 0; index <= steps; index++) {
-      const px = Math.round(x1 + (x2 - x1) * index / steps);
-      const py = Math.round(y1 + (y2 - y1) * index / steps);
+      const px = Math.round(sx1 + (sx2 - sx1) * index / steps);
+      const py = Math.round(sy1 + (sy2 - sy1) * index / steps);
       if (half === 0) { this.blend(px, py, color, alpha); continue; }
       for (let oy = -half; oy <= half; oy++) {
         for (let ox = -half; ox <= half; ox++) this.blend(px + ox, py + oy, color, alpha);
@@ -149,26 +174,28 @@ class Canvas {
 
   polygon(points: readonly { x: number; y: number }[], color: RGB, alpha = 1): void {
     if (points.length < 3) return;
+    const s = this.scale;
+    const scaled = points.map(point => ({ x: point.x * s, y: point.y * s }));
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
-    for (const point of points) {
+    for (const point of scaled) {
       minX = Math.min(minX, point.x);
       maxX = Math.max(maxX, point.x);
       minY = Math.min(minY, point.y);
       maxY = Math.max(maxY, point.y);
     }
     const x0 = Math.max(0, Math.floor(minX));
-    const x1 = Math.min(this.width - 1, Math.ceil(maxX));
+    const x1 = Math.min(this.pixelWidth - 1, Math.ceil(maxX));
     const y0 = Math.max(0, Math.floor(minY));
-    const y1 = Math.min(this.height - 1, Math.ceil(maxY));
+    const y1 = Math.min(this.pixelHeight - 1, Math.ceil(maxY));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         let inside = false;
-        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-          const a = points[i]!;
-          const b = points[j]!;
+        for (let i = 0, j = scaled.length - 1; i < scaled.length; j = i++) {
+          const a = scaled[i]!;
+          const b = scaled[j]!;
           const intersects = (a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x;
           if (intersects) inside = !inside;
         }
@@ -178,23 +205,32 @@ class Canvas {
   }
 
   circle(cx: number, cy: number, radius: number, color: RGB, alpha = 1): void {
-    const r2 = radius * radius;
-    for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(this.height - 1, Math.ceil(cy + radius)); y++) {
-      for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(this.width - 1, Math.ceil(cx + radius)); x++) {
-        const dx = x - cx;
-        const dy = y - cy;
+    const s = this.scale;
+    const X = cx * s;
+    const Y = cy * s;
+    const R = radius * s;
+    const r2 = R * R;
+    for (let y = Math.max(0, Math.floor(Y - R)); y <= Math.min(this.pixelHeight - 1, Math.ceil(Y + R)); y++) {
+      for (let x = Math.max(0, Math.floor(X - R)); x <= Math.min(this.pixelWidth - 1, Math.ceil(X + R)); x++) {
+        const dx = x - X;
+        const dy = y - Y;
         if (dx * dx + dy * dy <= r2) this.blend(x, y, color, alpha);
       }
     }
   }
 
   ring(cx: number, cy: number, radius: number, thickness: number, color: RGB, alpha = 1): void {
-    const outer = radius * radius;
-    const inner = Math.max(0, radius - thickness) ** 2;
-    for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(this.height - 1, Math.ceil(cy + radius)); y++) {
-      for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(this.width - 1, Math.ceil(cx + radius)); x++) {
-        const dx = x - cx;
-        const dy = y - cy;
+    const s = this.scale;
+    const X = cx * s;
+    const Y = cy * s;
+    const R = radius * s;
+    const T = thickness * s;
+    const outer = R * R;
+    const inner = Math.max(0, R - T) ** 2;
+    for (let y = Math.max(0, Math.floor(Y - R)); y <= Math.min(this.pixelHeight - 1, Math.ceil(Y + R)); y++) {
+      for (let x = Math.max(0, Math.floor(X - R)); x <= Math.min(this.pixelWidth - 1, Math.ceil(X + R)); x++) {
+        const dx = x - X;
+        const dy = y - Y;
         const d = dx * dx + dy * dy;
         if (d <= outer && d >= inner) this.blend(x, y, color, alpha);
       }
@@ -293,19 +329,6 @@ function drawSeal(canvas: Canvas, cx: number, cy: number, radius: number, primar
   canvas.roundedRect(cx - 24, cy + 36, 48, 6, 3, secondary, 0.5);
 }
 
-function drawCornerBrackets(canvas: Canvas, inset: number, length: number, thickness: number, color: RGB, alpha: number): void {
-  const w = canvas.width;
-  const h = canvas.height;
-  canvas.rect(inset, inset, length, thickness, color, alpha);
-  canvas.rect(inset, inset, thickness, length, color, alpha);
-  canvas.rect(w - inset - length, inset, length, thickness, color, alpha);
-  canvas.rect(w - inset - thickness, inset, thickness, length, color, alpha);
-  canvas.rect(inset, h - inset - thickness, length, thickness, color, alpha);
-  canvas.rect(inset, h - inset - length, thickness, length, color, alpha);
-  canvas.rect(w - inset - length, h - inset - thickness, length, thickness, color, alpha);
-  canvas.rect(w - inset - thickness, h - inset - length, thickness, length, color, alpha);
-}
-
 function drawPattern(canvas: Canvas, design: RankCardDesign, palette: PaletteRGB, spectrum: readonly RGB[]): void {
   const { accent, accent2, text } = palette;
   const panel = palette.panel;
@@ -389,19 +412,16 @@ function drawPattern(canvas: Canvas, design: RankCardDesign, palette: PaletteRGB
       previous = point;
     }
     const rand = seededRandom(24680);
-    for (let index = 0; index < 76; index++) {
-      const x = Math.floor(560 + rand() * 430);
-      const y = Math.floor(48 + rand() * 272);
-      const size = 3 + Math.floor(rand() * 5);
+    for (let index = 0; index < 68; index++) {
+      const x = Math.floor(600 + rand() * 390);
+      const y = Math.floor(52 + rand() * 266);
+      const size = 3 + Math.floor(rand() * 4);
       const color = index % 3 === 0 ? text : index % 2 === 0 ? accent : accent2;
       if (index % 4 === 0) {
-        canvas.polygon([{ x, y: y - size }, { x: x + size, y }, { x, y: y + size }, { x: x - size, y }], color, 0.36);
+        canvas.polygon([{ x, y: y - size }, { x: x + size, y }, { x, y: y + size }, { x: x - size, y }], color, 0.34);
       } else {
-        canvas.rect(x, y, size, size, color, 0.34);
+        canvas.roundedRect(x, y, size * 1.5, size, 1, color, 0.32);
       }
-    }
-    for (const x of [640, 760, 930]) {
-      for (let y = 126; y < 270; y++) canvas.rect(x + Math.round(Math.sin(y / 18) * 10), y, 2, 3, accent2, 0.22);
     }
     return;
   }
@@ -438,16 +458,16 @@ function drawPattern(canvas: Canvas, design: RankCardDesign, palette: PaletteRGB
     return;
   }
 
-  // Legend: holographic diagonal bands, prism shards and stars.
-  for (let index = 0; index < 5; index++) {
-    const offset = index * 74 - 80;
+  // Legend: soft iridescent diagonal bands covering the whole card, prism shards and stars.
+  for (let index = 0; index < 9; index++) {
+    const offset = index * 128 - 140;
     const color = spectrum[index % spectrum.length]!;
     canvas.polygon([
-      { x: offset - 130, y: 0 },
+      { x: offset - 150, y: 0 },
       { x: offset, y: 0 },
       { x: offset + 250, y: canvas.height },
       { x: offset + 120, y: canvas.height },
-    ], color, 0.12);
+    ], color, 0.065);
   }
   canvas.circle(880, 90, 118, spectrum[0]!, 0.10);
   canvas.polygon([{ x: 850, y: 8 }, { x: 958, y: 82 }, { x: 870, y: 194 }, { x: 772, y: 88 }], spectrum[0]!, 0.22);
@@ -469,12 +489,12 @@ function drawPattern(canvas: Canvas, design: RankCardDesign, palette: PaletteRGB
 export function renderRankCardBackground(design: RankCardDesign, progress: number): Uint8Array {
   const palette = parsePalette(design);
   const spectrum = design.spectrum?.map(parseHex) ?? [palette.accent, palette.accent2];
-  const canvas = new Canvas(RANK_CARD_WIDTH, RANK_CARD_HEIGHT);
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      const t = Math.min(1, Math.max(0, y / canvas.height * 0.8 + x / canvas.width * 0.2));
+  const canvas = new Canvas(RANK_CARD_WIDTH, RANK_CARD_HEIGHT, 2);
+  for (let y = 0; y < canvas.pixelHeight; y++) {
+    for (let x = 0; x < canvas.pixelWidth; x++) {
+      const t = Math.min(1, Math.max(0, y / canvas.pixelHeight * 0.8 + x / canvas.pixelWidth * 0.2));
       const color = mix(palette.bgTop, palette.bgBottom, t);
-      const index = (y * canvas.width + x) * 3;
+      const index = (y * canvas.pixelWidth + x) * 3;
       canvas.pixels[index] = color[0];
       canvas.pixels[index + 1] = color[1];
       canvas.pixels[index + 2] = color[2];
@@ -487,27 +507,23 @@ export function renderRankCardBackground(design: RankCardDesign, progress: numbe
   const isLegend = design.kind === "legend";
   const isLight = design.id === "light";
 
-  // Readable content area and stats strip.
-  canvas.roundedRect(304, 22, 590, 296, 30, palette.panel, isLight ? 0.72 : isBase ? 0.30 : 0.25);
-  canvas.roundedRect(304, 282, 660, 40, 18, palette.panel, isLight ? 0.8 : 0.48);
+  // Unified glass panel inside the frame, with aligned footer strip.
+  canvas.roundedRect(20, 16, 960, 308, 34, palette.accent, isLight ? 0.10 : isBase ? 0.07 : 0.10);
+  canvas.roundedRect(23, 19, 954, 302, 31, palette.panel, isLight ? 0.62 : isBase ? 0.32 : 0.25);
+  canvas.roundedRect(CONTENT_X - 20, 282, BAR_WIDTH + 40, 34, 17, palette.panel, isLight ? 0.54 : 0.34);
 
-  // Frames and corner details.
+  // Clean double frame; legend gets a spectrum rim.
   if (isLegend) {
     const colors = spectrum;
-    canvas.rect(7, 7, canvas.width - 14, 2, colors[0]!, 0.55);
-    canvas.rect(7, canvas.height - 9, canvas.width - 14, 2, colors[2] ?? colors[0]!, 0.55);
-    canvas.rect(7, 9, 2, canvas.height - 18, colors[1] ?? colors[0]!, 0.5);
-    canvas.rect(canvas.width - 9, 9, 2, canvas.height - 18, colors[3] ?? colors[1]!, 0.5);
-    canvas.frame(15, 15, canvas.width - 30, canvas.height - 30, 1, palette.accent2, 0.35);
-    drawCornerBrackets(canvas, 10, 26, 3, palette.text, 0.55);
+    canvas.rect(7, 7, canvas.width - 14, 2, colors[0]!, 0.5);
+    canvas.rect(7, canvas.height - 9, canvas.width - 14, 2, colors[2] ?? colors[0]!, 0.5);
+    canvas.rect(7, 9, 2, canvas.height - 18, colors[1] ?? colors[0]!, 0.45);
+    canvas.rect(canvas.width - 9, 9, 2, canvas.height - 18, colors[3] ?? colors[1]!, 0.45);
+    canvas.frame(14, 14, canvas.width - 28, canvas.height - 28, 1, palette.accent2, 0.32);
   } else {
-    canvas.frame(6, 6, canvas.width - 12, canvas.height - 12, 2, palette.accent, isLight ? 0.22 : isBase ? 0.2 : 0.34);
-    if (!isBase) {
-      canvas.frame(14, 14, canvas.width - 28, canvas.height - 28, 1, palette.accent2, 0.30);
-      drawCornerBrackets(canvas, 10, 22, 2, palette.accent2, 0.45);
-    }
+    canvas.frame(7, 7, canvas.width - 14, canvas.height - 14, 2, palette.accent, isLight ? 0.2 : isBase ? 0.18 : 0.32);
+    if (!isBase) canvas.frame(14, 14, canvas.width - 28, canvas.height - 28, 1, palette.accent2, 0.24);
   }
-  canvas.roundedRect(330, 18, 96, 4, 2, palette.accent, isBase ? 0.45 : 0.7);
 
   // Avatar backdrop and ring.
   if (isBase) {
@@ -517,12 +533,7 @@ export function renderRankCardBackground(design: RankCardDesign, progress: numbe
     canvas.circle(AVATAR_CENTER, AVATAR_CENTER, AVATAR_RADIUS + 30, palette.accent, 0.10);
     canvas.ring(AVATAR_CENTER, AVATAR_CENTER, AVATAR_RADIUS + 26, 2, spectrum[0]!, 0.45);
     canvas.ring(AVATAR_CENTER, AVATAR_CENTER, AVATAR_RADIUS + 15, 4, palette.accent, 0.78);
-    canvas.ring(AVATAR_CENTER, AVATAR_CENTER, AVATAR_RADIUS + 9, 1, palette.accent2, 0.55);
-    const bx = AVATAR_CENTER + Math.round(AVATAR_RADIUS * 0.72);
-    const by = AVATAR_CENTER + Math.round(AVATAR_RADIUS * 0.72);
-    canvas.circle(bx, by, 17, palette.panel, 1);
-    canvas.ring(bx, by, 17, 2, palette.accent2, 0.9);
-    canvas.polygon([{ x: bx, y: by - 8 }, { x: bx + 7, y: by }, { x: bx, y: by + 8 }, { x: bx - 7, y: by }], palette.accent2, 0.9);
+    canvas.ring(AVATAR_CENTER, AVATAR_CENTER, AVATAR_RADIUS + 9, 1, palette.accent2, 0.35);
   }
 
   // Progress bar with glow and endpoint marker.
@@ -530,17 +541,59 @@ export function renderRankCardBackground(design: RankCardDesign, progress: numbe
   canvas.roundedRect(BAR_X, BAR_Y, BAR_WIDTH, BAR_HEIGHT, 9, palette.track, 1);
   const filled = Math.round(BAR_WIDTH * Math.min(1, Math.max(0, progress)));
   if (filled > 0) {
+    const fillRadius = Math.min(9, filled / 2);
     for (let x = 0; x < filled; x++) {
       const color = mix(palette.accent, palette.accent2, x / Math.max(1, BAR_WIDTH));
-      canvas.rect(BAR_X + x, BAR_Y, 1, BAR_HEIGHT, color, 1);
+      const left = x + 0.5;
+      const right = filled - x - 0.5;
+      let inset = 0;
+      if (left < fillRadius) {
+        const dx = fillRadius - left;
+        inset = Math.max(inset, fillRadius - Math.sqrt(Math.max(0, fillRadius * fillRadius - dx * dx)));
+      }
+      if (right < fillRadius) {
+        const dx = fillRadius - right;
+        inset = Math.max(inset, fillRadius - Math.sqrt(Math.max(0, fillRadius * fillRadius - dx * dx)));
+      }
+      const top = Math.round(BAR_Y + inset);
+      const bottom = Math.round(BAR_Y + BAR_HEIGHT - inset);
+      if (bottom > top) canvas.rect(BAR_X + x, top, 1, bottom - top, color, 1);
     }
-    if (filled > 10) canvas.rect(BAR_X + 4, BAR_Y + 3, filled - 8, 2, palette.text, 0.22);
+    if (filled > 24) canvas.rect(BAR_X + 12, BAR_Y + 3, filled - 24, 2, palette.text, 0.2);
     if (filled < BAR_WIDTH) {
       canvas.circle(BAR_X + filled, BAR_Y + BAR_HEIGHT / 2, 8, palette.accent2, 0.42);
       canvas.circle(BAR_X + filled, BAR_Y + BAR_HEIGHT / 2, 4, palette.text, 0.82);
     }
   }
-  return new Uint8Array(encodePng(RANK_CARD_WIDTH, RANK_CARD_HEIGHT, canvas.pixels));
+  return new Uint8Array(encodePng(RANK_CARD_WIDTH, RANK_CARD_HEIGHT, downsample(canvas)));
+}
+
+function downsample(canvas: Canvas): Uint8Array {
+  const scale = canvas.scale;
+  if (scale === 1) return canvas.pixels;
+  const out = new Uint8Array(canvas.width * canvas.height * 3);
+  const area = scale * scale;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      for (let sy = 0; sy < scale; sy++) {
+        const row = (y * scale + sy) * canvas.pixelWidth;
+        for (let sx = 0; sx < scale; sx++) {
+          const index = (row + x * scale + sx) * 3;
+          red += canvas.pixels[index]!;
+          green += canvas.pixels[index + 1]!;
+          blue += canvas.pixels[index + 2]!;
+        }
+      }
+      const target = (y * canvas.width + x) * 3;
+      out[target] = Math.round(red / area);
+      out[target + 1] = Math.round(green / area);
+      out[target + 2] = Math.round(blue / area);
+    }
+  }
+  return out;
 }
 
 export type RankCardRenderInput = {
@@ -563,15 +616,40 @@ function formatVoice(seconds: number, lang: Locale, t: RankText): string {
   return t("cardHours", { n: String(Math.floor(seconds / 3600)) });
 }
 
+function estimateTextWidth(text: string, size: number, weight: number): number {
+  let units = 0;
+  for (const char of text) {
+    if (char === " ") units += 0.28;
+    else if (".,:;!'|".includes(char)) units += 0.24;
+    else if ("ilI1".includes(char)) units += 0.28;
+    else if ("mwMW".includes(char)) units += 0.82;
+    else if (char === "·") units += 0.34;
+    else if (/[A-ZА-ЯЁ]/.test(char)) units += 0.66;
+    else if (/[a-zа-яё]/.test(char)) units += 0.54;
+    else if (/\d/.test(char)) units += 0.56;
+    else units += 0.72;
+  }
+  return units * size * (weight >= 600 ? 1.04 : 1);
+}
+
+function fitText(text: string, maxWidth: number, preferredSize: number, minimumSize: number, weight: number): { text: string; size: number } {
+  let size = preferredSize;
+  while (size > minimumSize && estimateTextWidth(text, size, weight) > maxWidth) size -= 1;
+  if (estimateTextWidth(text, size, weight) <= maxWidth) return { text, size };
+  const chars = [...text];
+  while (chars.length > 1 && estimateTextWidth(`${chars.join("").trimEnd()}…`, size, weight) > maxWidth) chars.pop();
+  return { text: `${chars.join("").trimEnd()}…`, size };
+}
+
 export async function renderRankCard(input: RankCardRenderInput): Promise<Buffer> {
   const design = rankCardDesign(input.data.card) ?? rankCardDesign(DEFAULT_RANK_CARD)!;
   const background = renderRankCardBackground(design, input.data.progress);
   const avatar = input.avatarUrl ? await avatarCache.get(input.avatarUrl) : null;
   const t = trFor(rankTr, input.lang);
   const p = design.palette;
-  const name = input.displayName.trim().slice(0, 32) || input.displayName;
-  const guild = input.guildName.trim().slice(0, 40);
-  const stats = [
+  const rawName = input.displayName.trim().slice(0, 32) || input.displayName;
+  const rawGuild = input.guildName.trim().slice(0, 40);
+  const rawStats = [
     `${t("cardMessages")}: ${formatNumber(input.data.messages, input.lang)}`,
     `${t("cardVoice")}: ${formatVoice(input.data.voiceSeconds, input.lang, t)}`,
     `${t("cardTracks")}: ${formatNumber(input.data.musicTracks, input.lang)}`,
@@ -580,13 +658,16 @@ export async function renderRankCard(input: RankCardRenderInput): Promise<Buffer
   const xpText = input.data.needed > 0
     ? t("cardXp", { current: formatNumber(input.data.current, input.lang), needed: formatNumber(input.data.needed, input.lang) })
     : `${formatNumber(input.data.xp, input.lang)} XP`;
+  const name = fitText(rawName, BAR_WIDTH, 34, 25, 700);
+  const guild = rawGuild ? fitText(rawGuild, BAR_WIDTH, 16, 13, 400) : null;
+  const stats = fitText(rawStats, BAR_WIDTH, 15, 12, 400);
   const texts: Scene["texts"] = [
-    { text: name, x: 330, y: 94, size: 34, color: p.text, weight: 700 },
-    ...(guild ? [{ text: guild, x: 330, y: 126, size: 16, color: p.muted }] : []),
-    { text: t("cardLevel", { level: String(input.data.level) }), x: 330, y: 184, size: 26, color: p.accent, weight: 700 },
-    { text: t("cardRank", { rank: String(input.data.rank) }), x: 540, y: 184, size: 26, color: p.accent2, weight: 700 },
-    { text: xpText, x: 330, y: 236, size: 15, color: p.muted },
-    { text: stats, x: 330, y: 308, size: 15, color: p.muted },
+    { text: name.text, x: CONTENT_CENTER, y: 94, size: name.size, color: p.text, weight: 700 },
+    ...(guild ? [{ text: guild.text, x: CONTENT_CENTER, y: 126, size: guild.size, color: p.muted }] : []),
+    { text: t("cardLevel", { level: String(input.data.level) }), x: LEVEL_X, y: 184, size: 26, color: p.accent, weight: 700 },
+    { text: t("cardRank", { rank: String(input.data.rank) }), x: RANK_X, y: 184, size: 26, color: p.accent2, weight: 700 },
+    { text: xpText, x: CONTENT_CENTER, y: 236, size: 15, color: p.muted },
+    { text: stats.text, x: CONTENT_CENTER, y: 308, size: stats.size, color: p.muted },
   ];
   const scene: Scene = {
     width: RANK_CARD_WIDTH,

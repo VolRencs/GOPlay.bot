@@ -36,7 +36,7 @@
 </script>
 
 <div
-  class={["rank-preview", { "is-locked": locked, "is-selected": selected, "is-legend": design.kind === "legend" }]}
+  class={["rank-preview", { "is-light": design.id === "light", "is-locked": locked, "is-selected": selected, "is-legend": design.kind === "legend" }]}
   data-pattern={design.pattern}
   style={style}
   role="img"
@@ -152,8 +152,12 @@
         <rect x={204 + index * 5} y={52 - height} width="3" height={height} rx="1.5" fill={index % 2 ? p.accent2 : p.accent} opacity=".42" />
       {/each}
     {:else}
-      {#each spectrum as color, index}
-        <polygon points={`${-26 + index * 26},0 ${-6 + index * 26},0 ${84 + index * 26},110 ${64 + index * 26},110`} fill={color} opacity=".2" />
+      {#each Array.from({ length: 9 }) as _, index}
+        <polygon
+          points={`${index * 41 - 45},0 ${index * 41 + 3},0 ${index * 41 + 41},110 ${index * 41 - 7},110`}
+          fill={spectrum[index % spectrum.length]}
+          opacity=".16"
+        />
       {/each}
       <circle cx="278" cy="32" r="38" fill={spectrum[0]} opacity=".13" />
       <polygon points="276,2 314,28 282,64 244,30" fill={spectrum[0]} opacity=".32" />
@@ -222,12 +226,20 @@
       linear-gradient(0deg, rgb(0 0 0 / 16%) 0%, transparent 42%);
     pointer-events: none;
   }
+  .rank-preview.is-light .rank-preview-shade {
+    background:
+      linear-gradient(90deg, rgb(255 255 255 / 26%) 0%, transparent 48%),
+      linear-gradient(0deg, rgb(255 255 255 / 18%) 0%, transparent 42%);
+  }
+  .rank-preview.is-light .rank-preview-info {
+    text-shadow: 0 1px 2px rgb(255 255 255 / 45%);
+  }
   .rank-preview-content {
     position: absolute;
     z-index: 2;
     inset: 13% 5% 21% 5%;
     display: grid;
-    grid-template-columns: 17% minmax(0, 1fr);
+    grid-template-columns: 16% minmax(0, 1fr);
     gap: 5%;
     align-items: center;
   }
@@ -243,7 +255,9 @@
   .rank-preview-info {
     display: grid;
     gap: .12rem;
+    justify-items: center;
     min-width: 0;
+    text-align: center;
     text-shadow: 0 1px 2px rgb(0 0 0 / 28%);
   }
   .rank-preview-info strong {
@@ -261,7 +275,7 @@
   }
   .rank-preview-info > i {
     display: block;
-    width: min(100%, 150px);
+    width: 100%;
     height: 4px;
     margin-top: 2px;
     overflow: hidden;

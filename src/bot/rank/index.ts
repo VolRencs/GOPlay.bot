@@ -18,7 +18,7 @@ export async function handleRankCommand(i: Interaction): Promise<boolean> {
     await i.deferReply();
     const member = guild.members.cache.get(target.id) ?? await guild.members.fetch(target.id).catch(() => null);
     const displayName = member?.displayName ?? target.displayName ?? target.username;
-    const avatarUrl = member?.displayAvatarURL({ size: 256, extension: "png" }) ?? target.displayAvatarURL({ size: 256, extension: "png" });
+    const avatarUrl = member?.displayAvatarURL({ size: 256, extension: "png", forceStatic: true }) ?? target.displayAvatarURL({ size: 256, extension: "png", forceStatic: true });
     const data = rankCardData(guild.id, target.id);
     const png = await renderRankCard({ data, displayName, guildName: guild.name, avatarUrl, lang });
     await i.editReply({ files: [{ attachment: png, name: "rank.png" }] });
