@@ -3,11 +3,10 @@ import { appealPunishmentTypes, createAppeal, declineAppeal, type AppealPunishme
 import { punishmentLabel } from "../../lib/labels.ts";
 import { failInteraction } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
-import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { trAppeals } from "../../lib/i18n/bot/appeals.ts";
+import { guildLang, trAppeals, trFor } from "../../lib/i18n.ts";
 import { logger } from "../../lib/logger.ts";
 import { dmAllowed } from "../../db/statements.ts";
-import { onInteraction } from "../events.ts";
+import { onInteraction } from "../runtime/registry.ts";
 
 export function registerAppeals() {
   onInteraction("APPEALS", handleInteraction);

@@ -4,10 +4,10 @@ import {
   RULES, defaultRule, describeRule, escalatedTimeoutMs, evaluateEmoji, evaluateFlood, parseConfig,
   parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, strongest, type BotConfigs, type Rule,
 } from "../src/lib/automod/rules.ts";
-import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/text.ts";
+import { extractFeatures, matchDomain, normalizeText, similarity } from "../src/lib/automod/evaluate.ts";
 import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
 import { escalationFactor, punishmentRank } from "../src/lib/automod/evaluate.ts";
-import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/bot/automod/state.ts";
+import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/lib/automod/evaluate.ts";
 
 const base = { channelId: "c1", content: "hello", attachments: [] as { name: string; contentType: string | null }[], embeds: [] as never[], stickerCount: 0 };
 const features = (content: string, extra: Partial<typeof base> = {}) => extractFeatures({ ...base, ...extra, content });

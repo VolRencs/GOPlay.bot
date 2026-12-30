@@ -22,7 +22,7 @@ const serverEnv = {
 };
 const children: ChildProcess[] = [
   spawn(process.execPath, serverArgs, { stdio: "inherit", cwd: root, env: serverEnv }),
-  spawn(process.execPath, ["--env-file-if-exists=.env", join(root, "src", "bot", "index.ts")], { stdio: "inherit", cwd: root }),
+  spawn(process.execPath, [join(root, "src", "bot", "index.ts")], { stdio: "inherit", cwd: root }),
 ];
 
 function killChildren(targets: ChildProcess[], signal: NodeJS.Signals): void {

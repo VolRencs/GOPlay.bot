@@ -13,9 +13,8 @@ import { offerAppeal } from "../appeals/index.ts";
 import { appealPunishmentTypes } from "../../lib/appeals.ts";
 import { clearWarns } from "../../lib/server-cleanup.ts";
 import { DAY_MS } from "../../lib/constants.ts";
-import { guildTr } from "../../lib/i18n/bot.ts";
-import { trModeration } from "../../lib/i18n/bot/moderation.ts";
-import type { LogType } from "../../lib/logging/registry.ts";
+import { guildTr, trModeration } from "../../lib/i18n.ts";
+import type { LogType } from "../../contracts/logging.ts";
 function canTarget(actor: GuildMember, target: GuildMember) {
   const above = actor.guild.ownerId === actor.id || actor.roles.highest.position > target.roles.highest.position;
   return actor.id !== target.id && above && target.manageable;
@@ -68,6 +67,38 @@ export function recordPunishmentOnceAndOffer(client: Client, input: PunishmentIn
     return null;
   }
 }
+type DiscordPunishment = "warn" | "timeout" | "kick" | "ban";
+
+/** Shared punishment executor: marks bot actions, applies the Discord action and records the punishment. */
+export async function punish(
+  client: Client,
+  guild: Guild,
+  userId: string,
+  type: DiscordPunishment,
+  reason: string,
+  options: { member?: GuildMember | null; timeoutMs?: number; dedupe?: boolean } = {},
+): Promise<boolean> {
+  const input: PunishmentInput = { guildId: guild.id, guildName: guild.name, userId, type, reason };
+  const record = () => options.dedupe ? recordPunishmentOnceAndOffer(client, input) : recordPunishmentAndOffer(client, input);
+  if (type === "warn") return record() !== null;
+  if (type === "timeout" && (!options.member || options.timeoutMs === undefined)) return false;
+  if (type === "kick" && !options.member) return false;
+  const logType: LogType = type === "timeout" ? "member_timeout" : type === "kick" ? "member_kick" : "member_ban";
+  markBotAction(guild.id, logType, userId);
+  let applied = false;
+  try {
+    if (type === "timeout") applied = await options.member!.timeout(options.timeoutMs!, reason).then(() => true, () => false);
+    else if (type === "kick") applied = await options.member!.kick(reason).then(() => true, () => false);
+    else if (options.member) applied = await options.member.ban({ reason }).then(() => true, () => false);
+    else applied = await guild.bans.create(userId, { reason }).then(() => true, () => false);
+  } finally {
+    if (!applied) clearBotAction(guild.id, logType, userId);
+  }
+  if (!applied) return false;
+  record();
+  return true;
+}
+
 type ModerationSpec = { logType?: LogType; channelAction?: "purge" | "slowmode" | "lock" | "unlock" };
 export async function moderate(i: ChatInputCommandInteraction, spec: ModerationSpec) {
   const t = guildTr(trModeration, i.guildId ?? "");
@@ -96,9 +127,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     if (command === "warn") {
       const target = await fetchModerationTarget(i.guild, user.id);
       if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
-      if (recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: "warn", reason }) === null) {
-        return i.editReply({ content: t("noPermsGeneric") });
-      }
+      if (!await punish(i.client, i.guild, user.id, "warn", reason)) return i.editReply({ content: t("noPermsGeneric") });
       emitLog({ type: "member_warn", guildId: i.guildId!, targetId: user.id, targetName: user.username, targetAvatar: user.displayAvatarURL({ size: 64 }), actorId: i.user.id, reason, at: Date.now() });
       return i.editReply(`✅ ${command}: ${user.username}`);
     }
@@ -108,21 +137,27 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
       const target = await fetchModerationTarget(i.guild, user.id);
       if (command === "ban") {
         if (target && !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
-        if (logType) markBotAction(i.guildId!, logType, user.id);
-        if (target) await target.ban({ reason });
-        else await i.guild.bans.create(user.id, { reason });
+        if (!await punish(i.client, i.guild, user.id, "ban", reason, { member: target })) return i.editReply({ content: t("noPermsGeneric") });
       } else {
         if (!target || !canTarget(i.member as GuildMember, target)) return i.editReply({ content: t("noPermsTarget") });
-        if (logType) markBotAction(i.guildId!, logType, user.id);
-        if (command === "kick") await target.kick(reason);
-        if (command === "timeout") await target.timeout(timeoutMinutes * 60_000, reason);
-        if (command === "untimeout") await target.timeout(null, reason);
+        if (command === "kick") {
+          if (!await punish(i.client, i.guild, user.id, "kick", reason, { member: target })) return i.editReply({ content: t("noPermsGeneric") });
+        } else if (command === "timeout") {
+          if (!await punish(i.client, i.guild, user.id, "timeout", reason, { member: target, timeoutMs: timeoutMinutes * 60_000 })) return i.editReply({ content: t("noPermsGeneric") });
+        } else if (command === "untimeout") {
+          if (logType) markBotAction(i.guildId!, logType, user.id);
+          try { await target.timeout(null, reason); }
+          catch (error) {
+            if (logType) clearBotAction(i.guildId!, logType, user.id);
+            throw error;
+          }
+          recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason });
+        }
       }
     } catch (error) {
       if (logType) clearBotAction(i.guildId!, logType, user.id);
       throw error;
     }
-    recordPunishmentAndOffer(i.client, { guildId: i.guildId!, guildName: i.guild.name, userId: user.id, type: command, reason });
     if (logType) {
       const timeout = command === "timeout"
         ? { timeoutSeconds: timeoutMinutes * 60 }

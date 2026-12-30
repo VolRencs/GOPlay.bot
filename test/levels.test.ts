@@ -5,7 +5,7 @@ import { markCleanup, useTempDb } from "./helpers.ts";
 useTempDb("goplay-levels-");
 
 const { xpForLevel, levelFromXp, levelProgress, rewardAtLevel, levelDefaults, MAX_LEVEL } = await import("../src/lib/levels.ts");
-const { levelSettingsFor } = await import("../src/lib/settings-views.ts");
+const { levelSettingsFor } = await import("../src/settings/index.ts");
 const { bumpSettingsVersion } = await import("../src/lib/settings-cache.ts");
 const { db } = await import("../src/db/database.ts");
 const { stmt } = await import("../src/db/statements.ts");

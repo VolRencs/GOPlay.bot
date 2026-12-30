@@ -3,11 +3,103 @@ import { once } from "node:events";
 import { logger } from "../logger.ts";
 import { count, time } from "../perf.ts";
 import { createLimiter, memoProbe } from "../cache.ts";
-import { backendOptions, resolveAudioMedia, resolveMedia, type BackendFailure } from "./backend.ts";
 import { MAX_DURATION_SECONDS, MAX_PLAYLIST, type Track } from "./types.ts";
-import type { ResolveResult, VideoResult } from "ytrust";
+import type { AudioResult, ResolveOptions, ResolveResult, VideoResult } from "ytrust";
 
-export { probeMusicBackend } from "./backend.ts";
+type YtrustModule = typeof import("ytrust");
+
+export type BackendFailure = { ok: false; code: string; message: string };
+type BackendResult<T> = { ok: true; value: T } | BackendFailure;
+
+const DEFAULT_TIMEOUT_SEC = 15;
+
+let backendPromise: Promise<YtrustModule> | null = null;
+let reportedVersion = false;
+let probeWarned = false;
+
+/** Load the native addon lazily so a music failure cannot take down the bot. */
+function loadBackend(): Promise<YtrustModule> {
+  backendPromise ??= import("ytrust").catch(error => {
+    backendPromise = null;
+    throw error;
+  });
+  return backendPromise;
+}
+
+function normalizeFailure(error: unknown): BackendFailure {
+  const message = error instanceof Error ? error.message : String(error);
+  const rawCode = typeof error === "object" && error !== null && "code" in error
+    ? (error as { code?: unknown }).code
+    : undefined;
+  const code = typeof rawCode === "string" && rawCode ? rawCode : "UNKNOWN";
+  return { ok: false, code, message };
+}
+
+function envTimeout(): number {
+  const value = Number(process.env.YTRUST_TIMEOUT);
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_TIMEOUT_SEC;
+  return Math.max(1, Math.trunc(value));
+}
+
+function baseOptions(): ResolveOptions {
+  const options: ResolveOptions = { timeout: envTimeout() };
+  const cookies = process.env.YTRUST_COOKIES?.trim();
+  if (cookies) options.cookiesPath = cookies;
+  const browser = process.env.YTRUST_COOKIES_FROM_BROWSER?.trim();
+  if (browser) options.cookiesFromBrowser = browser;
+  const proxy = process.env.YTRUST_PROXY?.trim();
+  if (proxy) options.proxy = proxy;
+  return options;
+}
+
+export function backendOptions(playlistLimit?: number): ResolveOptions {
+  const options = baseOptions();
+  if (playlistLimit !== undefined) {
+    const limit = Math.max(1, Math.trunc(playlistLimit));
+    options.playlistLimit = limit;
+    options.playlistItems = `1-${limit}`;
+  }
+  return options;
+}
+
+export const probeMusicBackend = memoProbe(async () => {
+  try {
+    const module = await loadBackend();
+    const version = module.version();
+    if (!reportedVersion) {
+      reportedVersion = true;
+      logger.info("[MUSIC] ytrust", version);
+    }
+    probeWarned = false;
+    return true;
+  } catch {
+    if (!probeWarned) {
+      probeWarned = true;
+      logger.warn("[MUSIC] ytrust недоступен");
+    }
+    return false;
+  }
+});
+
+async function callBackend<T>(run: (module: YtrustModule) => Promise<T>): Promise<BackendResult<T>> {
+  try {
+    const module = await loadBackend();
+    return { ok: true, value: await run(module) };
+  } catch (error) {
+    return normalizeFailure(error);
+  }
+}
+
+export function resolveMedia(input: string, options: ResolveOptions): Promise<BackendResult<ResolveResult>> {
+  return callBackend(module => module.resolve(input, options));
+}
+
+export function resolveAudioMedia(input: string): Promise<BackendResult<AudioResult>> {
+  // ytrust.resolveAudio enforces noPlaylist and waits out YouTube's cold CDN edge
+  // before returning the URL, so ffmpeg starts against a playable stream.
+  return callBackend(module => module.resolveAudio(input, { ...baseOptions(), ensurePlayable: true }));
+}
+
 
 export const FFMPEG = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
 
@@ -241,6 +333,7 @@ const RESOLVE_TIMEOUT: ResolveRun = { meta: null, error: { ok: false, code: "TIM
 const MEDIA_TIMEOUT: BackendFailure = { ok: false, code: "TIMEOUT", message: "media resolve timed out" };
 
 export async function runInResolveSlot<T>(start: () => Promise<T>, timeoutMs: number, timeoutResult: T): Promise<T> {
+  if (orphanedResolves >= MAX_ORPHANED_RESOLVES) return timeoutResult;
   const release = await withResolveSlot.acquire();
   let work: Promise<T>;
   try {

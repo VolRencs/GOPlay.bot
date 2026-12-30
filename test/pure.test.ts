@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-pure-");
 
-const { isMissingDiscordResource } = await import("../src/lib/errors.ts");
+const { isMissingDiscordResource, parseCustomId, replyEphemeral } = await import("../src/lib/errors.ts");
 const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
 const { parsePagination } = await import("../src/lib/format.ts");
-const { tempConfigFromJson, tempConfigFromValue } = await import("../src/contracts/tempchannels.ts");
+const { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue } = await import("../src/contracts/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
 test("isMissingDiscordResource различает коды и источники", () => {
@@ -58,20 +58,16 @@ test("extractFilenames не выпускает пути за пределы ка
 });
 
 test("i18n: у каждой строки словарей есть непустые ru и en", async () => {
-  const dir = join(import.meta.dirname, "../src/lib/i18n");
-  const files = ["bot.ts", ...readdirSync(join(dir, "bot")).filter(file => file.endsWith(".ts")).map(file => `bot/${file}`)];
+  const module = await import("../src/lib/i18n.ts") as Record<string, unknown>;
   let checked = 0;
-  for (const file of files) {
-    const module = await import(`../src/lib/i18n/${file}`) as Record<string, unknown>;
-    for (const [name, value] of Object.entries(module)) {
-      if (typeof value !== "function" || !("messages" in value)) continue;
-      checked++;
-      const messages = (value as { messages: Record<string, { ru?: unknown; en?: unknown }> }).messages;
-      assert.ok(Object.keys(messages).length > 0, `${file}: ${name} пуст`);
-      for (const [key, entry] of Object.entries(messages)) {
-        assert.ok(typeof entry.ru === "string" && entry.ru.trim(), `${file}: ${name}.${key} без ru`);
-        assert.ok(typeof entry.en === "string" && entry.en.trim(), `${file}: ${name}.${key} без en`);
-      }
+  for (const [name, value] of Object.entries(module)) {
+    if (typeof value !== "function" || !("messages" in value)) continue;
+    checked++;
+    const messages = (value as { messages: Record<string, { ru?: unknown; en?: unknown }> }).messages;
+    assert.ok(Object.keys(messages).length > 0, `${name} пуст`);
+    for (const [key, entry] of Object.entries(messages)) {
+      assert.ok(typeof entry.ru === "string" && entry.ru.trim(), `${name}.${key} без ru`);
+      assert.ok(typeof entry.en === "string" && entry.en.trim(), `${name}.${key} без en`);
     }
   }
   assert.ok(checked > 0, "Не найдено ни одного переводчика с messages");
@@ -81,6 +77,56 @@ test("parsePagination ограничивает limit и offset", () => {
   assert.deepEqual(parsePagination(new URLSearchParams()), { limit: 50, offset: 0 });
   assert.deepEqual(parsePagination(new URLSearchParams("limit=500&offset=10000001")), { limit: 200, offset: 10_000_000 });
   assert.deepEqual(parsePagination(new URLSearchParams("limit=-1&offset=-5")), { limit: 50, offset: 0 });
+});
+
+test("import boundaries: слои не нарушают правила", () => {
+  const sources: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(ts|svelte)$/.test(entry.name)) sources.push(path);
+    }
+  };
+  walk(join(import.meta.dirname, "../src"));
+  const runtimeImports = (source: string): string[] => {
+    const found: string[] = [];
+    const lines = source.split("\n");
+    for (let index = 0; index < lines.length; index++) {
+      let line = lines[index]!;
+      if (!/^\s*import\b/.test(line) || /^\s*import\s+type\b/.test(line)) continue;
+      while (!/from\s+["'][^"']+["']/.test(line) && !/^\s*import\s+["'][^"']+["']/.test(line) && index + 1 < lines.length) line += "\n" + lines[++index]!;
+      const match = line.match(/from\s+["']([^"']+)["']/) ?? line.match(/^\s*import\s+["']([^"']+)["']/);
+      if (match) found.push(match[1]!);
+    }
+    return found;
+  };
+  const root = join(import.meta.dirname, "../src");
+  for (const file of sources) {
+    const relative = file.slice(root.length + 1).replaceAll("\\", "/");
+    const imports = runtimeImports(readFileSync(file, "utf8"));
+    const forbidden = (patterns: RegExp[]) => imports.filter(spec => patterns.some(pattern => pattern.test(spec)));
+    if (relative.startsWith("contracts/")) {
+      const bad = forbidden([/^node:/, /^#db\//, /^#settings\//, /^#components\//, /^\$app\//, /^@sveltejs\//, /(?:^|\/)bot\//]);
+      assert.deepEqual(bad, [], `${relative} нарушает границу contracts: ${bad.join(", ")}`);
+    }
+    if (relative.startsWith("bot/")) {
+      const bad = forbidden([/^svelte(?:\/|$)/, /^@sveltejs\//, /^\$app\//, /^#components\//, /(?:^|\/)components\//]);
+      assert.deepEqual(bad, [], `${relative} нарушает границу bot: ${bad.join(", ")}`);
+    }
+    if (relative.startsWith("routes/")) {
+      const bad = forbidden([/(?:^|\/)bot\//]);
+      assert.deepEqual(bad, [], `${relative} нарушает границу routes: ${bad.join(", ")}`);
+    }
+    if (relative.startsWith("components/")) {
+      const bad = forbidden([/^node:/, /^#db\//, /^#settings\//, /(?:^|\/)bot\//, /^#lib\/(auth|guild-access|player|uploads|welcome-render|logger)\.ts$/]);
+      assert.deepEqual(bad, [], `${relative} нарушает границу components: ${bad.join(", ")}`);
+    }
+    if (relative.startsWith("lib/") || relative.startsWith("settings/")) {
+      const bad = forbidden([/(?:^|\/)bot\//]);
+      assert.deepEqual(bad, [], `${relative} нарушает границу server-lib: ${bad.join(", ")}`);
+    }
+  }
 });
 
 test("schema: создаёт прикладные таблицы и не содержит устаревших колонок", () => {
@@ -124,8 +170,11 @@ test("tempConfigFromJson: снимок настроек читается и пу
   const config = tempConfigFromJson(JSON.stringify({ category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: true }));
   assert.deepEqual(config, { category_id: null, name_template: "Room", user_limit: 5, can_rename: 0, can_manage_access: 1, can_close: 1 });
   assert.equal(tempConfigFromJson("broken"), null);
-  assert.deepEqual(tempConfigFromValue({ categoryId: "123456789012345", nameTemplate: "  Room  ", userLimit: 150, canRename: false }), {
+  assert.deepEqual(tempConfigFromValue({ category_id: "123456789012345", name_template: "  Room  ", user_limit: 150, can_rename: 0 }), {
     category_id: "123456789012345", name_template: "Room", user_limit: 99, can_rename: 0, can_manage_access: 1, can_close: 1,
+  });
+  assert.deepEqual(tempConfigFromValue({ categoryId: "123456789012345", nameTemplate: "Room" }), {
+    category_id: null, name_template: DEFAULT_SETTINGS.name_template, user_limit: 0, can_rename: 1, can_manage_access: 1, can_close: 1,
   });
 });
 
@@ -139,4 +188,18 @@ test("clampNumber: кламп, fallback и режимы округления/ц�
   assert.equal(clampNumber(4.6, 0, 0, 10, "round"), 5);
   assert.equal(clampNumber(4.6, 7, 0, 10, "integer"), 7);
   assert.equal(clampNumber(4, 7, 0, 10, "integer"), 4);
+});
+
+test("parseCustomId разбирает составные идентификаторы по префиксу", () => {
+  assert.deepEqual(parseCustomId("event:join:123", "event:"), ["join", "123"]);
+  assert.equal(parseCustomId("event:join:123", "role:"), null);
+});
+
+test("replyEphemeral отвечает и глотает ошибки Discord", async () => {
+  let received: { content: string; flags: number } | null = null;
+  const reply = async (opts: { content: string; flags: number }) => { received = opts; return {}; };
+  await replyEphemeral({ reply } as never, "Готово");
+  assert.deepEqual(received, { content: "Готово", flags: 64 });
+  const failing = { reply: async () => { throw new Error("expired"); } };
+  await assert.doesNotReject(() => replyEphemeral(failing as never, "Готово"));
 });

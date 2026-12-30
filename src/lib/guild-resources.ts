@@ -1,7 +1,10 @@
 import { ttlCacheAsync } from "./cache.ts";
-import { BOT_TOKEN_ERROR } from "./constants.ts";
+import { BOT_TOKEN_ERROR, SERVER_FALLBACK_NAME } from "./constants.ts";
 import { assignableRoles, discordFetch } from "./discord-api.ts";
-import { jsonError } from "./json.ts";
+import { ApiError } from "./json.ts";
+import { assertBotToken } from "./guild-access.ts";
+import { logger } from "./logger.ts";
+import type { ChannelKind, ResourcesGet } from "../contracts/dashboard.ts";
 
 type GuildChannel = { id: string; name: string; type: number; position: number };
 type GuildRole = { id: string; name: string; managed: boolean; position: number };
@@ -164,10 +167,74 @@ const defaultValidator = createGuildResourceValidator();
 export const guildResourceSnapshot = defaultValidator.snapshot;
 export const validateResources = defaultValidator.validate;
 
-export const resourceError = (result: Extract<ResourceValidation, { ok: false }>): Response =>
-  jsonError(result.error, result.status);
+export async function ensureResources(guildId: string, ...specs: ResourceSpec[]): Promise<void> {
+  for (const spec of specs) {
+    const result = await validateResources(guildId, spec);
+    if (!result.ok) throw new ApiError(result.status, result.error);
+  }
+}
 
 export function assignableGuildRoles(snapshot: GuildResourceSnapshot): GuildRole[] | null {
   if (!snapshot.botRoleIds) return null;
   return assignableRoles(snapshot.roles, snapshot.botRoleIds);
+}
+
+type DiscordEmoji = { id: string | null; name: string | null; animated: boolean };
+type DiscordGuildSummary = { name?: string; icon?: string | null; approximate_member_count?: number; approximate_presence_count?: number };
+
+async function loadGuildEmojis(guildId: string): Promise<DiscordEmoji[]> {
+  const response = await discordFetch(`/guilds/${guildId}/emojis`);
+  if (response.ok) return await response.json() as DiscordEmoji[];
+  logger.warn("[RESOURCES] Не удалось получить эмодзи сервера", guildId, response.status);
+  return [];
+}
+
+async function loadGuildSummary(guildId: string): Promise<DiscordGuildSummary> {
+  const response = await discordFetch(`/guilds/${guildId}?with_counts=true`);
+  if (!response.ok) {
+    logger.warn("[RESOURCES] Не удалось получить данные сервера", guildId, response.status);
+    return {};
+  }
+  return await response.json() as DiscordGuildSummary;
+}
+
+async function loadResourcesView(guildId: string): Promise<ResourcesGet> {
+  const [snapshot, emojiRows, guild] = await Promise.all([
+    guildResourceSnapshot(guildId),
+    loadGuildEmojis(guildId),
+    loadGuildSummary(guildId),
+  ]);
+  const sortedChannels = snapshot.channels.toSorted((a, b) => a.position - b.position);
+  const listChannels = (types: readonly number[], kind: ChannelKind): ResourcesGet["channels"] =>
+    sortedChannels.filter(channel => types.includes(channel.type)).map(({ id, name }) => ({ id, name, kind }));
+  const channels = listChannels(CHANNEL_TYPES.text, "text");
+  const voiceChannels = listChannels(CHANNEL_TYPES.voice, "voice");
+  const categories = listChannels(CHANNEL_TYPES.category, "category");
+  const assignable = assignableGuildRoles(snapshot);
+  if (!assignable) throw new Error("Не удалось определить роль бота на сервере");
+  const roles = assignable.filter(role => role.name !== "@everyone").sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name }));
+  const emojis = emojiRows
+    .filter(emoji => emoji.id && emoji.name)
+    .map(emoji => ({ id: emoji.id!, name: emoji.name!, animated: emoji.animated, value: `<${emoji.animated ? "a" : ""}:${emoji.name!}:${emoji.id!}>` }));
+  return {
+    channels,
+    voiceChannels,
+    categories,
+    roles,
+    emojis,
+    server: { name: guild.name ?? SERVER_FALLBACK_NAME, icon: guild.icon ?? null },
+    stats: { members: guild.approximate_member_count ?? null, online: guild.approximate_presence_count ?? null },
+  };
+}
+
+const resourcesCache = ttlCacheAsync<string, ResourcesGet>(loadResourcesView, 60_000);
+
+export async function getGuildResourcesView(guildId: string): Promise<ResourcesGet> {
+  assertBotToken();
+  try {
+    return await resourcesCache.get(guildId);
+  } catch (error) {
+    logger.warn("[RESOURCES] Не удалось получить данные сервера", guildId, error);
+    throw new ApiError(502, "Не удалось получить данные сервера. Убедитесь, что бот всё ещё на сервере.");
+  }
 }

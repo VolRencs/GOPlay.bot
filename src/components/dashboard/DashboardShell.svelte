@@ -1,18 +1,15 @@
 <script lang="ts">
-  import { beforeNavigate, goto } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { untrack, type Component } from "svelte";
-  import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
   import { Bot, X } from "@lucide/svelte";
-  import Brand from "../Brand.svelte";
   import PageHeader from "../PageHeader.svelte";
-  import SectionError from "./ui/SectionError.svelte";
-  import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
+  import DashboardSidebar from "./DashboardSidebar.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import ConfirmHost from "./ui/ConfirmHost.svelte";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
   import { TAB_DEFS, TAB_GROUPS, isTabKey, loadPanel, type TabKey } from "./tabs.ts";
-  import { createDashboardState, setDashboardContext } from "./DashboardContext.svelte.ts";
+  import { createDashboardState, createLeaveGuard, setDashboardContext } from "./state.svelte.ts";
   import { SERVER_FALLBACK_NAME } from "#lib/constants.ts";
   import { guildIconUrl } from "#lib/format.ts";
 
@@ -27,10 +24,6 @@
   let savingAll = $state(false);
   let nudgeActive = $state(false);
   let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
-  let leaveTimer: ReturnType<typeof setTimeout> | null = null;
-  let destroyed = false;
-  let allowLeave = false;
-  let confirmingLeave = false;
   let rootEl: HTMLElement;
   let barEl = $state<HTMLDivElement>();
   let ActivePanel = $state<Component | null>(null);
@@ -38,9 +31,17 @@
   let panelReloadToken = $state(0);
 
   const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
-  const noHover = new MediaQuery("(hover: none)");
   const server = $derived(resources?.server ?? { name: SERVER_FALLBACK_NAME, icon: null });
   const serverIcon = $derived(guildIconUrl(guildId, server.icon));
+  const sidebarGroups = $derived(TAB_GROUPS.map(group => ({
+    label: group.label,
+    items: group.keys.map(key => ({
+      key,
+      label: TAB_DEFS[key].nav,
+      icon: TAB_DEFS[key].icon,
+      onSelect: () => selectTab(key),
+    })),
+  })));
 
   $effect(() => {
     const current = tab;
@@ -55,15 +56,6 @@
     });
     return () => { cancelled = true; };
   });
-
-  function reveal(node: HTMLElement) {
-    if (reduceMotion.current || noHover.current) return;
-    return on(node, "pointermove", event => {
-      const rect = node.getBoundingClientRect();
-      node.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-      node.style.setProperty("--my", `${event.clientY - rect.top}px`);
-    });
-  }
 
   function nudgeBar() {
     nudgeActive = true;
@@ -85,9 +77,7 @@
   }
 
   $effect(() => () => {
-    destroyed = true;
     if (nudgeTimer !== null) clearTimeout(nudgeTimer);
-    if (leaveTimer !== null) clearTimeout(leaveTimer);
   });
 
   $effect(() => {
@@ -125,71 +115,32 @@
     dash.discardAll();
   }
 
-  beforeNavigate(navigation => {
-    if (allowLeave) { allowLeave = false; return; }
-    if (navigation.shallow) return;
-    if (document.activeElement instanceof HTMLElement && rootEl?.contains(document.activeElement)) document.activeElement.blur();
-    if (!isDirty) return;
-    navigation.cancel();
-    if (navigation.type === "leave") return;
-    if (navigation.type !== "popstate") {
-      nudgeBar();
-      return;
-    }
-    if (confirmingLeave) return;
-    const delta = navigation.delta;
-    if (!Number.isInteger(delta) || delta === 0) { nudgeBar(); return; }
-    confirmingLeave = true;
-    void confirmAction("Есть несохранённые изменения. Покинуть страницу?", "Покинуть", "danger").then(confirmed => {
-      confirmingLeave = false;
-      if (destroyed) return;
-      if (!confirmed) { nudgeBar(); return; }
-      allowLeave = true;
-      window.history.go(delta);
-      if (leaveTimer !== null) clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(() => { allowLeave = false; leaveTimer = null; }, 1500);
-    });
+  createLeaveGuard({
+    isDirty: () => isDirty,
+    message: "Есть несохранённые изменения. Покинуть страницу?",
+    confirmLabel: "Покинуть",
+    mode: "nudge",
+    onBeforeBlock: () => {
+      if (document.activeElement instanceof HTMLElement && rootEl?.contains(document.activeElement)) document.activeElement.blur();
+    },
+    onBlocked: nudgeBar,
   });
 </script>
 
 <main bind:this={rootEl} class={isDirty ? "settings-shell is-dirty" : "settings-shell"}>
-  <aside class="sidebar" aria-label="Настройки сервера">
-    <Brand href="/" />
-    <label class="mobile-section-picker">
-      <span class="mobile-section-select">
-        <select value={tab} onchange={event => {
-          const select = event.currentTarget;
-          if (!isTabKey(select.value)) return;
-          const next = select.value;
-          selectTab(next);
-          if (select.value !== tab) select.value = tab;
-        }} aria-label="Раздел настроек">
-          {#each TAB_GROUPS as group (group.label)}
-            <optgroup label={group.label}>
-              {#each group.keys as key (key)}
-                <option value={key}>{TAB_DEFS[key].nav}</option>
-              {/each}
-            </optgroup>
-          {/each}
-        </select>
-      </span>
-    </label>
-    <div class="sidebar-groups">
-      {#each TAB_GROUPS as group (group.label)}
-        <section class="sidebar-group">
-          <p class="sidebar-group-label">{group.label}</p>
-          <div class="sidebar-group-items">
-            {#each group.keys as key (key)}
-              {const Icon = TAB_DEFS[key].icon}
-              <button type="button" class={tab === key ? "nav-item active" : "nav-item"} aria-current={tab === key ? "page" : undefined} onclick={() => selectTab(key)} {@attach reveal}>
-                <Icon size={18} />{TAB_DEFS[key].nav}
-              </button>
-            {/each}
-          </div>
-        </section>
-      {/each}
-    </div>
-  </aside>
+  <DashboardSidebar
+    ariaLabel="Настройки сервера"
+    mobileLabel="Раздел настроек"
+    active={tab}
+    groups={sidebarGroups}
+    onMobileChange={key => {
+      if (!isTabKey(key)) return false;
+      if (key === tab) return true;
+      if (isDirty) { nudgeBar(); return false; }
+      void switchTab(key);
+      return true;
+    }}
+  />
   <section class="settings-content">
     <PageHeader
       back={{ href: "/dashboard", label: "Все серверы" }}
@@ -202,14 +153,14 @@
       {/snippet}
     </PageHeader>
     {#if resourcesError}
-      <SectionError message={resourcesError} onRetry={dash.reloadResources} />
+      <SettingsGate error={resourcesError} loaded={false} onRetry={dash.reloadResources} />
     {/if}
     {#if panelLoadError}
-      <SectionError message={panelLoadError} onRetry={() => { panelReloadToken++; }} />
+      <SettingsGate error={panelLoadError} loaded={false} onRetry={() => { panelReloadToken++; }} />
     {:else if ActivePanel && (resources !== null || tab === "stats")}
       <ActivePanel />
     {:else if !resourcesError}
-      <SettingsSkeleton />
+      <SettingsGate error={null} loaded={false} onRetry={dash.reloadResources} />
     {/if}
   </section>
   {#if isDirty}

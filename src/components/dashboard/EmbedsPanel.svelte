@@ -1,60 +1,25 @@
 <script lang="ts">
   import { Send, Trash2 } from "@lucide/svelte";
-  import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
   import Select from "./ui/Select.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
-  import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
-  import { asFields, asString, clearSessionDraft, createSessionDraft, createSessionDraftRestore } from "./drafts.svelte.ts";
+  import TextField from "./ui/TextField.svelte";
+  import { clearSessionDraft } from "./state.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson, apiSend, apiUpload } from "./api.ts";
-  import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
-  import { MediaField as MediaFieldState, mediaPreview } from "./actions.svelte.ts";
-  import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
+  import { createApiResource, createConfigDraft, createDraftEditor, createPanelAction } from "./state.svelte.ts";
+  import { MediaField as MediaFieldState, mediaPreview } from "./state.svelte.ts";
+  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
-  import { channelOptions, colorNumberToHex, hexToColorNumber, DEFAULT_ACCENT, type EmbedField, type EmbedPayload } from "./types.ts";
-  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
+  import { channelOptions } from "#contracts/dashboard.ts";
+  import { emptyEmbedForm, embedFormFromDraft, embedFormFromItem, embedFormPayload, embedPayloadAssets } from "#contracts/embeds.ts";
+  import type { EmbedDto, EmbedForm, EmbedPayload, EmbedsGetDto } from "#contracts/embeds.ts";
+  import type { EmbedSendingDto } from "#contracts/embeds.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
-
-  type EmbedForm = {
-    id?: number;
-    published: boolean;
-    name: string;
-    mode: "embed" | "text";
-    title: string;
-    description: string;
-    footer: string;
-    author: string;
-    authorUrl: string;
-    authorIcon: string;
-    color: string;
-    fields: EmbedField[];
-    image: string;
-    thumbnail: string;
-  };
-  const emptyEmbedForm = (): EmbedForm => ({ published: false, name: "", mode: "embed", title: "", description: "", footer: "", author: "", authorUrl: "", authorIcon: "", color: DEFAULT_ACCENT, fields: [], image: "", thumbnail: "" });
-  function embedFormFromItem(item: EmbedDto): EmbedForm {
-    const p = item.payload;
-    return {
-      id: item.id,
-      published: Boolean(item.messageId),
-      name: item.name,
-      mode: item.mode,
-      title: p.title ?? "",
-      description: p.description ?? "",
-      footer: p.footer?.text ?? "",
-      author: p.author?.name ?? "",
-      authorUrl: p.author?.url ?? "",
-      authorIcon: p.author?.iconUrl ?? "",
-      color: colorNumberToHex(p.color),
-      fields: (p.fields ?? []).map(field => ({ ...field, inline: Boolean(field.inline) })),
-      image: p.image?.url ?? "",
-      thumbnail: p.thumbnail?.url ?? "",
-    };
-  }
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -77,62 +42,40 @@
   const loading = $derived(resource.loading);
 
   let channel = $state("");
-  let pendingBaselineId = $state<number | null>(null);
-  const draft = createConfigDraft<EmbedForm>(emptyEmbedForm, true);
-  const form = $derived(draft.value);
-  const formDirty = $derived(draft.dirty);
-  const setForm = (patch: Partial<EmbedForm>) => draft.setValue(current => ({ ...current, ...patch }));
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
   const verifyAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
   let composerEl = $state<HTMLElement>();
   const image = new MediaFieldState();
   const thumbnail = new MediaFieldState();
   const authorIcon = new MediaFieldState();
-  const dirty = $derived(formDirty || Boolean(image.file || thumbnail.file || authorIcon.file));
+  const draftKey = `goplay-draft-embeds-${dash.guildId}`;
+  const draft = createConfigDraft<EmbedForm>(emptyEmbedForm, true);
+  const form = $derived(draft.value);
+  const dirty = $derived(draft.dirty || Boolean(image.file || thumbnail.file || authorIcon.file));
+  const editor = createDraftEditor<EmbedForm, EmbedDto>({
+    draft,
+    key: draftKey,
+    enabled: () => Boolean(guildId),
+    dirty: () => dirty,
+    deps: () => [form],
+    value: () => form,
+    empty: emptyEmbedForm,
+    fromItem: embedFormFromItem,
+    items: () => items,
+    idOf: current => current.id,
+    restore: saved => {
+      const restored = embedFormFromDraft(saved);
+      return restored ? { value: restored.form, ...(restored.pendingId !== undefined ? { pendingId: restored.pendingId } : {}) } : null;
+    },
+    clearFiles: () => { image.clear(); thumbnail.clear(); authorIcon.clear(); },
+    onEdit: () => composerEl?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    ready: () => !loading && !error,
+  });
+  const setForm = (patch: Partial<EmbedForm>) => draft.setValue(current => ({ ...current, ...patch }));
 
   $effect(() => () => { image.dispose(); thumbnail.dispose(); authorIcon.dispose(); });
 
-  const draftKey = `goplay-draft-embeds-${dash.guildId}`;
-  createSessionDraft(draftKey, () => Boolean(guildId) && dirty, () => [form], () => form);
-  createSessionDraftRestore(draftKey, d => {
-    const savedId = typeof d.id === "number" && Number.isInteger(d.id) && d.id > 0 ? d.id : undefined;
-    if (savedId === undefined && !Object.keys(d).length) return;
-    const savedColor = asString(d.color, DEFAULT_ACCENT);
-    if (savedId !== undefined) pendingBaselineId = savedId;
-    setForm({
-      ...(savedId !== undefined ? { id: savedId, published: d.published === true } : {}),
-      name: asString(d.name), mode: d.mode === "text" ? "text" : "embed", title: asString(d.title), description: asString(d.description),
-      footer: asString(d.footer), author: asString(d.author), authorUrl: asString(d.authorUrl), authorIcon: asString(d.authorIcon),
-      color: /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : DEFAULT_ACCENT, fields: asFields(d.fields), image: asString(d.image), thumbnail: asString(d.thumbnail),
-    });
-  });
-
-  $effect(() => {
-    const id = pendingBaselineId;
-    if (id === null) return;
-    if (form.id !== id) { pendingBaselineId = null; return; }
-    const item = items.find(entry => entry.id === id);
-    if (!item) return;
-    draft.markSaved(embedFormFromItem(item));
-    pendingBaselineId = null;
-  });
-
-  const payload: EmbedPayload = $derived({
-    title: form.title,
-    description: form.description,
-    color: hexToColorNumber(form.color),
-    footer: { text: form.footer },
-    ...(form.author.trim() ? { author: { name: form.author, ...(form.authorUrl.trim() ? { url: form.authorUrl.trim() } : {}), ...(form.authorIcon ? { iconUrl: form.authorIcon } : {}) } } : {}),
-    fields: form.fields,
-    image: { url: form.image },
-    thumbnail: { url: form.thumbnail },
-  });
-
-  const payloadAssets = (savedPayload: EmbedPayload | undefined) => ({
-    image: savedPayload?.image?.url ?? "",
-    thumbnail: savedPayload?.thumbnail?.url ?? "",
-    authorIcon: savedPayload?.author?.iconUrl ?? "",
-  });
+  const payload: EmbedPayload = $derived(embedFormPayload(form));
 
   function verifySendings() {
     void verifyAction.run(
@@ -146,29 +89,9 @@
     );
   }
 
-  async function editTemplate(item: EmbedDto) {
-    if (!(await confirmDiscard(dirty))) return;
-    pendingBaselineId = null;
-    clearSessionDraft(draftKey);
-    draft.commit(embedFormFromItem(item));
-    image.clear(); thumbnail.clear(); authorIcon.clear();
-    composerEl?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  async function reset(force = false) {
-    if (!force && !(await confirmDiscard(dirty))) return;
-    pendingBaselineId = null;
-    draft.commit(emptyEmbedForm());
-    image.clear(); thumbnail.clear(); authorIcon.clear();
-    clearSessionDraft(draftKey);
-  }
-
-  function restoreSaved() {
-    pendingBaselineId = null;
-    draft.reset();
-    image.clear(); thumbnail.clear(); authorIcon.clear();
-    clearSessionDraft(draftKey);
-  }
+  const editTemplate = (item: EmbedDto) => editor.edit(item);
+  const reset = (force = false) => editor.reset(force);
+  const restoreSaved = () => editor.restoreSaved();
 
   const clearImage = () => { setForm({ image: "" }); image.clear(); };
   const clearThumbnail = () => { setForm({ thumbnail: "" }); thumbnail.clear(); };
@@ -192,7 +115,7 @@
         const contentChanged = stableJson(form) !== stableJson(requestForm);
         const filesChanged = image.file !== requestFiles.image || thumbnail.file !== requestFiles.thumbnail || authorIcon.file !== requestFiles.author;
         const savedId = action === "save" && data.id ? data.id : requestForm.id;
-        const assets = payloadAssets(data.payload);
+        const assets = embedPayloadAssets(data.payload);
         const next: EmbedForm = { ...requestForm, ...(savedId ? { id: savedId } : {}), ...(action === "update" ? { published: true } : {}), ...assets };
         if (!contentChanged && !filesChanged) {
           draft.commit(next);
@@ -262,13 +185,11 @@
 
 <SettingsGate error={error} loaded={!loading || items.length > 0} onRetry={resource.reload} loading="Загрузка сообщений">
   <section class="panel-stack">
-    <Workbench>
+    <Workbench listLabel={`Шаблоны · ${items.length}`}>
+      {#snippet listAction()}
+        <button type="button" class="btn secondary small" disabled={panelAction.busy} onclick={() => void reset()}>Новый</button>
+      {/snippet}
       {#snippet list()}
-        <WorkbenchSideHead label={`Шаблоны · ${items.length}`}>
-          {#snippet action()}
-            <button type="button" class="btn secondary small" disabled={panelAction.busy} onclick={() => void reset()}>Новый</button>
-          {/snippet}
-        </WorkbenchSideHead>
         {#if items.length}
           {#each items as item (item.id)}
             <WorkbenchItem active={form.id === item.id} onClick={() => void editTemplate(item)}>
@@ -300,7 +221,7 @@
         <div class="workbench-editor-body is-simple">
           <div class="rule-config">
           <div class="settings-field-grid field-wide">
-            <label>Название<input value={form.name} maxlength={100} oninput={e => setForm({ name: e.currentTarget.value })} /></label>
+            <TextField label="Название" value={form.name} maxlength={100} onChange={name => setForm({ name })} />
             <label>Тип
               <Select value={form.mode} onChange={mode => setForm({ mode: mode as "embed" | "text" })} ariaLabel="Тип сообщения" options={[{ value: "embed", label: "Embed" }, { value: "text", label: "Текст" }]} />
             </label>

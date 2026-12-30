@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { parseImageConfig, WELCOME_BACKGROUND_MIME_TYPES } from "#lib/welcome.ts";
-  import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
+  import { WELCOME_BACKGROUND_MIME_TYPES } from "#lib/welcome.ts";
   import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
   import { formatBytes } from "#lib/format.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
-  import { createObjectUrl } from "./actions.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
+  import { createObjectUrl } from "./state.svelte.ts";
   import { apiSend, apiUpload } from "./api.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
   import WelcomeMemberEvent from "./WelcomeMemberEvent.svelte";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -21,16 +20,7 @@
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
   const resources = $derived(dash.resources);
-  const tab = createSettingsTab<WelcomeDto, WelcomeDto>({
-    initial: { ...welcomeDefaults },
-    fromGet: data => data,
-    toBody: value => value,
-    afterSave: value => ({ ...value, imageConfig: parseImageConfig(value.imageConfig) }),
-    loadError: "Не удалось загрузить настройки приветствия.",
-    saveError: "Не удалось сохранить настройки приветствия.",
-    savedMessage: "Настройки приветствия и прощания сохранены.",
-    settingsKey: "welcome",
-  });
+  const tab = createSettingsTab("welcome");
   const value = $derived(tab.value);
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);

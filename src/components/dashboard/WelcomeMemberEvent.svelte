@@ -6,8 +6,9 @@
   import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
+  import TextField from "./ui/TextField.svelte";
   import WelcomePreview from "./WelcomePreview.svelte";
-  import { channelOptions, type Channel } from "./types.ts";
+  import { channelOptions, type Channel } from "#contracts/dashboard.ts";
 
   type MemberEventPatch = { enabled?: boolean; channel?: string | null; message?: string; imageEnabled?: boolean; config?: WelcomeImageConfig };
 
@@ -83,8 +84,8 @@
             <h3>Редактор картинки</h3>
             <div class="editor-group">
               <span class="field-label">Текст на картинке</span>
-              <label>Ник<input value={config.title} maxlength={WELCOME_IMAGE_LIMITS.titleMax} oninput={e => set({ config: { ...config, title: e.currentTarget.value } })} /></label>
-              <label>Нижний текст<input value={config.subtitle} maxlength={WELCOME_IMAGE_LIMITS.subtitleMax} oninput={e => set({ config: { ...config, subtitle: e.currentTarget.value } })} /></label>
+              <TextField label="Ник" value={config.title} maxlength={WELCOME_IMAGE_LIMITS.titleMax} onChange={title => set({ config: { ...config, title } })} />
+              <TextField label="Нижний текст" value={config.subtitle} maxlength={WELCOME_IMAGE_LIMITS.subtitleMax} onChange={subtitle => set({ config: { ...config, subtitle } })} />
               <div class="image-editor-colors">
                 <ColorRow label="Цвет ника" color={config.titleColor} onChange={titleColor => set({ config: { ...config, titleColor } })} presets={false} />
                 <ColorRow label="Цвет нижнего текста" color={config.subtitleColor} onChange={subtitleColor => set({ config: { ...config, subtitleColor } })} presets={false} />

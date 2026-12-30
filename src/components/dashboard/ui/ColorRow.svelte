@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COLOR_PRESETS } from "../types.ts";
+  import { COLOR_PRESETS } from "#lib/colors.ts";
 
   let { color, onChange, label = "Цвет", presets = true }: {
     color: string;

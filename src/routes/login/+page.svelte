@@ -3,7 +3,7 @@
   import { ShieldCheck } from "@lucide/svelte";
   import { authClient } from "#lib/auth-client.ts";
   import Brand from "#components/Brand.svelte";
-  import { createAsyncAction } from "#components/dashboard/actions.svelte.ts";
+  import { createAsyncAction } from "#components/dashboard/state.svelte.ts";
 
   const action = createAsyncAction();
   let error = $state("");

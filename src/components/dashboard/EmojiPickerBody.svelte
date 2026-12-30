@@ -14,7 +14,7 @@
 <script lang="ts">
   import "goemoji/styles.css";
   import { EmojiPicker, type Emoji } from "goemoji";
-  import type { ServerEmoji } from "./types.ts";
+  import type { ServerEmoji } from "#contracts/dashboard.ts";
 
   let { serverEmojis, onSelect, onEscape }: {
     serverEmojis: ServerEmoji[];

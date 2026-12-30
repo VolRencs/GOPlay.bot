@@ -1,10 +1,10 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { Bot, Server, Settings, ShieldCheck, User } from "@lucide/svelte";
-  import Brand from "#components/Brand.svelte";
   import PageHeader from "#components/PageHeader.svelte";
   import AccountLink from "#components/AccountLink.svelte";
   import AdminPanel from "#components/dashboard/AdminPanel.svelte";
+  import DashboardSidebar from "#components/dashboard/DashboardSidebar.svelte";
   import HubProfile from "#components/dashboard/HubProfile.svelte";
   import HubSettings from "#components/dashboard/HubSettings.svelte";
   import StatusPill from "#components/dashboard/ui/StatusPill.svelte";
@@ -26,6 +26,15 @@
   const visibleSections = $derived(SECTIONS.filter(section => section.key !== "admin" || data.access.isAdmin));
   const active = $derived(SECTIONS.find(section => section.key === data.section) ?? SERVERS_SECTION);
   const ActiveIcon = $derived(active.icon);
+  const sidebarGroups = $derived([{
+    label: "Центр управления",
+    items: visibleSections.map(section => ({
+      key: section.key,
+      label: section.label,
+      icon: section.icon,
+      href: `/dashboard?section=${section.key}`,
+    })),
+  }]);
 </script>
 
 <svelte:head>
@@ -33,38 +42,17 @@
 </svelte:head>
 
 <main class="settings-shell">
-  <aside class="sidebar" aria-label="Центр управления">
-    <Brand href="/" />
-    <label class="mobile-section-picker">
-      <span class="mobile-section-select">
-        <select
-          value={data.section}
-          onchange={event => {
-            const next = event.currentTarget.value;
-            if (SECTIONS.some(section => section.key === next)) void goto(`/dashboard?section=${next}`);
-          }}
-          aria-label="Раздел центра управления"
-        >
-          {#each visibleSections as section (section.key)}
-            <option value={section.key}>{section.label}</option>
-          {/each}
-        </select>
-      </span>
-    </label>
-    <div class="sidebar-groups">
-      <section class="sidebar-group">
-        <p class="sidebar-group-label">Центр управления</p>
-        <div class="sidebar-group-items">
-          {#each visibleSections as section (section.key)}
-            {const Icon = $derived(section.icon)}
-            <a class={data.section === section.key ? "nav-item active" : "nav-item"} href={`/dashboard?section=${section.key}`} aria-current={data.section === section.key ? "page" : undefined}>
-              <Icon size={18} />{section.label}
-            </a>
-          {/each}
-        </div>
-      </section>
-    </div>
-  </aside>
+  <DashboardSidebar
+    ariaLabel="Центр управления"
+    mobileLabel="Раздел центра управления"
+    active={data.section}
+    groups={sidebarGroups}
+    onMobileChange={key => {
+      if (!SECTIONS.some(section => section.key === key)) return false;
+      void goto(`/dashboard?section=${key}`);
+      return true;
+    }}
+  />
 
   <section class="settings-content">
     <PageHeader eyebrow="GOPLAY · ЦЕНТР УПРАВЛЕНИЯ" title={active.title} description={active.description}>

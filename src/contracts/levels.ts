@@ -1,5 +1,6 @@
-import { isSnowflake, isSnowflakeArray, isSnowflakeOrNull } from "../lib/ids.ts";
+import { isSnowflake } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
+import { field, fieldError, parseSchema } from "./fields.ts";
 import { levelDefaults, levelRanges, MAX_LEVEL, MAX_REWARDS, notifyModes, type LevelReward, type LevelSettings, type NotifyMode } from "../lib/levels.ts";
 
 export type LevelSettingsDto = {
@@ -56,60 +57,79 @@ export function normalize(dto: LevelsDto): LevelsDto {
   return toDto(fromDto(dto));
 }
 
-export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
-  if (!body || typeof body !== "object") return { ok: false, error: "Некорректный запрос." };
-  const raw = body as Partial<LevelsDto>;
-  if (!raw.settings || typeof raw.settings !== "object" || Array.isArray(raw.settings)) return { ok: false, error: "Некорректные настройки уровней." };
-  const s = raw.settings as Partial<LevelsDto["settings"]>;
-  if (typeof s.enabled !== "boolean") return { ok: false, error: "Некорректное состояние системы уровней." };
-  const numbers = {} as Record<keyof typeof levelRangesDto, number>;
-  for (const key of Object.keys(levelRangesDto) as (keyof typeof levelRangesDto)[]) {
-    const value = s[key];
-    const range = levelRangesDto[key];
-    if (typeof value !== "number" || !Number.isInteger(value) || value < range.min || value > range.max) {
-      return { ok: false, error: "Некорректные числовые настройки уровней." };
-    }
-    numbers[key] = value;
-  }
-  const notifyMode = notifyModes.find(value => value === s.notifyMode);
-  if (!notifyMode) return { ok: false, error: "Некорректный режим уведомлений." };
-  const notifyChannelId = s.notifyChannelId ?? null;
-  if (!isSnowflakeOrNull(notifyChannelId)) return { ok: false, error: "Некорректный канал уведомлений." };
-  if (s.enabled && notifyMode === "channel" && !notifyChannelId) return { ok: false, error: "Выберите канал для уведомлений о новом уровне." };
-  const ignoredChannels = s.ignoredChannelIds ?? [];
-  const ignoredRoles = s.ignoredRoleIds ?? [];
-  if (!isSnowflakeArray(ignoredChannels) || !isSnowflakeArray(ignoredRoles)) return { ok: false, error: "Некорректные исключения каналов или ролей." };
-  if (ignoredChannels.length > 100 || ignoredRoles.length > 100) return { ok: false, error: "Слишком много исключений: максимум 100 каналов и 100 ролей." };
-  if (!Array.isArray(raw.rewards) || raw.rewards.length > MAX_REWARDS) return { ok: false, error: "Некорректный список наград." };
+const levelNumberField = (key: keyof typeof levelRangesDto) =>
+  field.integer(levelRangesDto[key].min, levelRangesDto[key].max, "Некорректные числовые настройки уровней.");
+
+const levelSettingsSchema = {
+  enabled: field.boolean("Некорректное состояние системы уровней."),
+  xpPerMessage: levelNumberField("xpPerMessage"),
+  messageCooldownSeconds: levelNumberField("messageCooldownSeconds"),
+  minMessageLength: levelNumberField("minMessageLength"),
+  xpPerVoiceMinute: levelNumberField("xpPerVoiceMinute"),
+  baseXp: levelNumberField("baseXp"),
+  growthPercent: levelNumberField("growthPercent"),
+  notifyMode: field.enumOf(notifyModes, "Некорректный режим уведомлений."),
+  notifyChannelId: field.snowflakeOrNull("Некорректный канал уведомлений.", true),
+  ignoredChannelIds: field.snowflakeList({
+    missingAsEmpty: true,
+    maxItems: 100,
+    arrayError: "Некорректные исключения каналов или ролей.",
+    itemError: "Некорректные исключения каналов или ролей.",
+    maxError: "Слишком много исключений: максимум 100 каналов и 100 ролей.",
+  }),
+  ignoredRoleIds: field.snowflakeList({
+    missingAsEmpty: true,
+    maxItems: 100,
+    arrayError: "Некорректные исключения каналов или ролей.",
+    itemError: "Некорректные исключения каналов или ролей.",
+    maxError: "Слишком много исключений: максимум 100 каналов и 100 ролей.",
+  }),
+};
+
+function parseRewards(value: unknown): ParseResult<LevelRewardDto[]> {
+  if (!Array.isArray(value) || value.length > MAX_REWARDS) return fieldError("Некорректный список наград.");
   const rewards: LevelRewardDto[] = [];
   const levels = new Set<number>();
-  for (const entry of raw.rewards) {
-    if (!entry || typeof entry !== "object") return { ok: false, error: "Некорректная награда за уровень." };
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") return fieldError("Некорректная награда за уровень.");
     const reward = entry as Partial<LevelRewardDto>;
     const level = reward.level;
-    if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return { ok: false, error: "Некорректный уровень награды." };
-    if (typeof reward.roleId !== "string" || !isSnowflake(reward.roleId)) return { ok: false, error: "Некорректная роль награды." };
-    if (levels.has(level)) return { ok: false, error: "На один уровень можно назначить только одну роль." };
+    if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return fieldError("Некорректный уровень награды.");
+    if (typeof reward.roleId !== "string" || !isSnowflake(reward.roleId)) return fieldError("Некорректная роль награды.");
+    if (levels.has(level)) return fieldError("На один уровень можно назначить только одну роль.");
     levels.add(level);
     rewards.push({ level, roleId: reward.roleId });
   }
-  rewards.sort((a, b) => a.level - b.level);
+  return { ok: true, value: rewards.sort((a, b) => a.level - b.level) };
+}
 
+const levelsSchema = {
+  settings: field.object(levelSettingsSchema, "Некорректные настройки уровней."),
+  rewards: field.custom(parseRewards),
+};
+
+export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
+  const parsed = parseSchema(body, levelsSchema, "Некорректный запрос.");
+  if (!parsed.ok) return parsed;
+  const { settings, rewards } = parsed.value;
+  if (settings.enabled && settings.notifyMode === "channel" && !settings.notifyChannelId) {
+    return fieldError("Выберите канал для уведомлений о новом уровне.");
+  }
   return {
     ok: true,
     value: {
       settings: {
-        enabled: s.enabled,
-        xpPerMessage: numbers.xpPerMessage,
-        messageCooldownSeconds: numbers.messageCooldownSeconds,
-        minMessageLength: numbers.minMessageLength,
-        xpPerVoiceMinute: numbers.xpPerVoiceMinute,
-        baseXp: numbers.baseXp,
-        growthPercent: numbers.growthPercent,
-        ignoredChannelIds: [...new Set(ignoredChannels)],
-        ignoredRoleIds: [...new Set(ignoredRoles)],
-        notifyMode,
-        notifyChannelId,
+        enabled: settings.enabled,
+        xpPerMessage: settings.xpPerMessage,
+        messageCooldownSeconds: settings.messageCooldownSeconds,
+        minMessageLength: settings.minMessageLength,
+        xpPerVoiceMinute: settings.xpPerVoiceMinute,
+        baseXp: settings.baseXp,
+        growthPercent: settings.growthPercent,
+        ignoredChannelIds: settings.ignoredChannelIds,
+        ignoredRoleIds: settings.ignoredRoleIds,
+        notifyMode: settings.notifyMode,
+        notifyChannelId: settings.notifyChannelId,
       },
       rewards,
     },

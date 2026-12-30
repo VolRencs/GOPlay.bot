@@ -1,4 +1,5 @@
-import { ActionRowBuilder, ChannelType, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
+import { BRAND_COLOR } from "../../lib/colors.ts";
 import { isUniqueConstraintError, stmt } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
@@ -6,13 +7,12 @@ import { count } from "../../lib/perf.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
 import { isSnowflake } from "../../lib/ids.ts";
-import type { TempChannelRow } from "../../db/rows.ts";
+import type { TempChannelRow } from "../../db/statements.ts";
 import { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue, type TempConfig } from "../../contracts/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
-import { tempTr, guildTr } from "../../lib/i18n/bot.ts";
-import { sendPanel } from "./panel.ts";
+import { tempTr, guildTr } from "../../lib/i18n.ts";
 import { fetchMember } from "../utils/members.ts";
-import { on, onInteraction } from "../events.ts";
+import { on, onInteraction } from "../runtime/registry.ts";
 
 const configCache = createGuildSettingsCache<Map<string, TempConfig>>((guildId) => {
   const configs = new Map<string, TempConfig>();
@@ -23,7 +23,6 @@ const configCache = createGuildSettingsCache<Map<string, TempConfig>>((guildId) 
   return configs;
 });
 
-export const invalidateTempChannels = configCache.delete;
 
 export function getConfig(guildId: string, sourceChannelId: string | null): TempConfig {
   if (!sourceChannelId) return DEFAULT_SETTINGS;
@@ -434,4 +433,31 @@ export async function cleanupTempChannels(client: Client) {
     catch (error) { logger.warn("[TEMP] Очистка временного канала не удалась", row.guild_id, row.channel_id, error); }
   }
   logger.info("[TEMP] Очистка временных каналов завершена, проверено:", rows.length);
+}
+
+async function sendPanel(guild: Guild, channel: VoiceChannel) {
+  const t = guildTr(tempTr, guild.id);
+  const embed = new EmbedBuilder()
+    .setColor(BRAND_COLOR)
+    .setTitle(t("panelTitle"))
+    .setDescription(t("panelDesc"));
+  const buttons = (items: readonly (readonly [string, string, ButtonStyle])[]) =>
+    new ActionRowBuilder<ButtonBuilder>().addComponents(items.map(([id, label, style]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style)));
+  const row = buttons([
+    ["temp:rename", t("btnRename"), ButtonStyle.Primary],
+    ["temp:limit", t("btnLimit"), ButtonStyle.Secondary],
+    ["temp:lock", t("btnLock"), ButtonStyle.Secondary],
+    ["temp:allow", t("btnAllow"), ButtonStyle.Success],
+  ]);
+  const row2 = buttons([
+    ["temp:deny", t("btnDeny"), ButtonStyle.Danger],
+    ["temp:transfer", t("btnTransfer"), ButtonStyle.Secondary],
+    ["temp:delete", t("btnDelete"), ButtonStyle.Danger],
+  ]);
+  try {
+    return await channel.send({ embeds: [embed], components: [row, row2] });
+  } catch (error) {
+    logger.warn("[TEMP] Панель управления не отправлена", guild.id, error);
+    return null;
+  }
 }

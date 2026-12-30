@@ -5,15 +5,14 @@ import { logger } from "../../lib/logger.ts";
 import { failInteraction, guard } from "../../lib/errors.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { levelFromXp, levelProgress, rewardAtLevel, type LevelReward, type LevelSettings } from "../../lib/levels.ts";
-import { levelRewardsFor, levelSettingsFor } from "../../lib/settings-views.ts";
-import { guildLang, guildTr } from "../../lib/i18n/bot.ts";
-import { levelsTr } from "../../lib/i18n/bot/levels.ts";
+import { levelRewardsFor, levelSettingsFor } from "../../settings/index.ts";
+import { guildLang, guildTr, levelsTr } from "../../lib/i18n.ts";
 import { BRAND_COLOR } from "../../lib/colors.ts";
 import { progressBar, userRef } from "../../lib/format.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { fetchMember, fetchMemberFresh } from "../utils/members.ts";
 import { createCleanupGate } from "../../lib/server-cleanup.ts";
-import { on, onOnce } from "../events.ts";
+import { on, onOnce, runtime } from "../runtime/registry.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
 type LevelUp = { guildId: string; userId: string; level: number };
@@ -30,8 +29,6 @@ const voiceSessions = new Map<string, { guildId: string; userId: string; channel
 const rewardLocks = createKeyedLock();
 const pendingRewards = new Set<Promise<void>>();
 let levelFlushFailures = 0;
-let levelTimer: ReturnType<typeof setInterval> | null = null;
-let voiceTimer: ReturnType<typeof setInterval> | null = null;
 
 const keyFor = (guildId: string, userId: string) => `${guildId}:${userId}`;
 
@@ -50,13 +47,15 @@ export function flushLevels(): LevelUp[] {
   const cleaned = new Set<string>();
   cleanupGate.begin();
   try {
+    const settingsByGuild = new Map<string, LevelSettings>();
+    for (const guildId of new Set(entries.map(entry => entry.guildId))) settingsByGuild.set(guildId, levelSettingsFor(guildId));
     withTransaction(() => {
       for (const [guildId, guildEntries] of Map.groupBy(entries, entry => entry.guildId)) {
         if (cleanupGate.check(guildId)) {
           cleaned.add(guildId);
           continue;
         }
-        const settings = levelSettingsFor(guildId);
+        const settings = settingsByGuild.get(guildId)!;
         const rows = new Map(
           stmt.levelRowsFor.all(guildId, JSON.stringify(guildEntries.map(entry => entry.userId)))
             .map(row => [row.user_id, row]),
@@ -233,16 +232,16 @@ export function registerLevels(client: Client): void {
   on(client, Events.GuildCreate, "LEVELS_GUILD_READY", guild => seedGuildVoiceSessions(guild));
   on(client, Events.GuildDelete, "LEVELS_PURGE", guild => purgeLevelsGuild(guild.id));
   onOnce(client, Events.ClientReady, "LEVELS_READY", () => seedVoiceSessions(client));
-  levelTimer = setInterval(() => {
+  runtime.timer("levels:flush", FLUSH_INTERVAL, "LEVELS:FLUSH", () => {
     const levelUps = flushLevels();
     if (levelUps.length) guard("LEVELS", () => applyLevelUps(client, levelUps));
-  }, FLUSH_INTERVAL).unref();
-  voiceTimer = setInterval(() => guard("LEVELS:VOICE", () => tickVoice(client)), VOICE_INTERVAL).unref();
+  });
+  runtime.timer("levels:voice", VOICE_INTERVAL, "LEVELS:VOICE", () => tickVoice(client));
 }
 
 export function stopLevels(): void {
-  if (levelTimer) { clearInterval(levelTimer); levelTimer = null; }
-  if (voiceTimer) { clearInterval(voiceTimer); voiceTimer = null; }
+  runtime.clearTimer("levels:flush");
+  runtime.clearTimer("levels:voice");
 }
 
 export async function flushRewards(): Promise<void> {

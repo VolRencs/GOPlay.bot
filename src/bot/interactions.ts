@@ -2,12 +2,11 @@ import { MessageFlags, type ButtonInteraction, type Client, type Interaction, ty
 import { handleChatCommand } from "./commands.ts";
 import { handleLevelCommand } from "./levels/index.ts";
 import { handleMusicCommand, handleStopCommand } from "./music/index.ts";
-import { trModeration } from "../lib/i18n/bot/moderation.ts";
-import { guildLang } from "../lib/i18n/bot.ts";
-import { failInteraction } from "../lib/errors.ts";
+import { guildLang, trModeration } from "../lib/i18n.ts";
+import { failInteraction, parseCustomId, replyEphemeral } from "../lib/errors.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
 import { count } from "../lib/perf.ts";
-import { onInteraction } from "./events.ts";
+import { onInteraction } from "./runtime/registry.ts";
 import { runtime } from "./runtime/registry.ts";
 
 export function registerInteractions(client: Client): void {
@@ -31,21 +30,22 @@ async function handleRoleInteraction(i: ButtonInteraction | StringSelectMenuInte
   }
 }
 
+const featureCommandHandlers = [handleMusicCommand, handleStopCommand, handleLevelCommand];
+
 async function routeInteraction(i: Interaction) {
   try {
     count("events.interaction");
     if (i.isChatInputCommand()) {
-      if (await handleMusicCommand(i)) return;
-      if (await handleStopCommand(i)) return;
-      if (await handleLevelCommand(i)) return;
-      if (!await handleChatCommand(i)) await i.reply({ content: trModeration(guildLang(i.guildId ?? ""), "genericError"), flags: MessageFlags.Ephemeral }).catch(() => null);
+      for (const handler of featureCommandHandlers) if (await handler(i)) return;
+      if (!await handleChatCommand(i)) await replyEphemeral(i, trModeration(guildLang(i.guildId ?? ""), "genericError"));
     }
-    if (i.isButton() && i.customId.startsWith("role:")) {
-      const [, id, roleId] = i.customId.split(":");
-      if (id && roleId) await handleRoleInteraction(i, Number(id), [roleId]);
+    if (i.isButton()) {
+      const parts = parseCustomId(i.customId, "role:");
+      if (parts?.[0] && parts[1]) await handleRoleInteraction(i, Number(parts[0]), [parts[1]]);
     }
-    if (i.isStringSelectMenu() && i.customId.startsWith("roles:")) {
-      await handleRoleInteraction(i, Number(i.customId.split(":")[1]), i.values);
+    if (i.isStringSelectMenu()) {
+      const parts = parseCustomId(i.customId, "roles:");
+      if (parts?.[0]) await handleRoleInteraction(i, Number(parts[0]), i.values);
     }
   } catch (error) {
     failInteraction("[INTERACTION] Обработка взаимодействия не удалась", i, error, trModeration(guildLang(i.guildId ?? ""), "genericError"), i.guildId ?? "dm");

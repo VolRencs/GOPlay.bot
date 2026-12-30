@@ -1,18 +1,17 @@
 import { Events, MessageFlags, type Client, type Interaction } from "discord.js";
 import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsByChannel, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, reminderContent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage } from "../../lib/events/store.ts";
-import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/embed.ts";
-import type { EventEmbedPayload, EventRow } from "../../lib/events/types.ts";
+import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/store.ts";
+import type { EventEmbedPayload, EventRow } from "../../contracts/events.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { reattachEventImages } from "../../lib/assets.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
-import { on, onInteraction, onOnce } from "../events.ts";
-import { eventsTr, guildLang, guildTr } from "../../lib/i18n/bot.ts";
+import { on, onInteraction, onOnce, runtime } from "../runtime/registry.ts";
+import { eventsTr, guildLang, guildTr } from "../../lib/i18n.ts";
 
 let registered = false;
-let eventsTimer: ReturnType<typeof setInterval> | null = null;
 const withEventRoleLock = createKeyedLock();
 const publishRetryAt = new Map<string, number>();
 
@@ -46,19 +45,37 @@ export function registerEvents(client: Client) {
     }
     if (removals.length) void Promise.allSettled(removals);
   });
-  onOnce(client, Events.ClientReady, "EVENTS:RECOVER", () => recoverMessages(client));
-  eventsTimer = setInterval(() => void tick(client), 30_000).unref();
+  onOnce(client, Events.ClientReady, "EVENTS:RECOVER", () => startRecovery(client));
+  runtime.timer("events:tick", 30_000, "EVENTS:TICK", () => startTick(client));
 }
 
 let recovering = false;
+let activeTick: Promise<void> | null = null;
+let activeRecovery: Promise<void> | null = null;
+
+function startRecovery(client: Client): Promise<void> {
+  const task = recoverMessages(client).finally(() => { if (activeRecovery === task) activeRecovery = null; });
+  activeRecovery = task;
+  return task;
+}
+
+function startTick(client: Client): Promise<void> {
+  if (activeTick) return activeTick;
+  const task = tick(client).finally(() => { if (activeTick === task) activeTick = null; });
+  activeTick = task;
+  return task;
+}
+
 async function recoverMessages(client: Client): Promise<void> {
   recovering = true;
   try {
     const guildIds = [...client.guilds.cache.keys()];
     await publishMissingEvents(client, new Set(), Date.now(), false);
     for (const event of eventsWithMessage(guildIds)) {
-      const channel = await resolveChannel(event.channel_id);
-      if (!channel) continue;
+      let channel;
+      try { channel = await resolveChannel(event.channel_id, true); }
+      catch { continue; }
+      if (!channel) { detachEventMessage(event.message_id); continue; }
       try { await channel.messages.fetch(event.message_id); }
       catch (error) {
         if (isMissingDiscordResource(error, "message")) detachEventMessage(event.message_id);
@@ -71,9 +88,10 @@ let stopping = false;
 
 export async function stopEvents(): Promise<void> {
   stopping = true;
-  if (eventsTimer) { clearInterval(eventsTimer); eventsTimer = null; }
+  runtime.clearTimer("events:tick");
   for (const timer of refreshRetries.values()) clearTimeout(timer);
   refreshRetries.clear();
+  await Promise.allSettled([activeTick, activeRecovery].filter((task): task is Promise<void> => task !== null));
   await Promise.allSettled([...queues.values()]);
   queues.clear();
   queueGuilds.clear();
@@ -182,10 +200,10 @@ async function refreshMessageNow(guildId: string, eventId: string) {
     return;
   }
   const channel = await resolveChannel(event.channel_id, true);
-  if (!channel) return;
+  if (!channel) { detachEventMessage(event.message_id); return; }
   const { embed, components, files } = await buildEventMessage(event);
   try {
-    await channel.messages.edit(event.message_id, { embeds: [embed], components, files, allowedMentions: { parse: [] } });
+    await channel.messages.edit(event.message_id, { embeds: [embed], components, files, attachments: [], allowedMentions: { parse: [] } });
   } catch (error) {
     if (isMissingDiscordResource(error)) detachEventMessage(event.message_id);
     else throw error;
@@ -198,7 +216,10 @@ async function sendReminders(event: EventRow): Promise<void> {
   const guildName = guildNameFor(event.guild_id);
   const content = reminderContent(event, guildName);
   for (let i = 0; i < participants.length; i += REMINDER_CONCURRENCY) {
-    await Promise.allSettled(participants.slice(i, i + REMINDER_CONCURRENCY).map(p => sendReminderDm(p.user_id, event, guildName, content)));
+    const results = await Promise.allSettled(participants.slice(i, i + REMINDER_CONCURRENCY).map(p => sendReminderDm(p.user_id, event, guildName, content)));
+    if (results.some(result => result.status === "rejected" || result.value === "retry")) {
+      throw new Error("Не удалось доставить напоминание части участников");
+    }
   }
 }
 
@@ -217,7 +238,7 @@ async function publishMissingEvents(client: Client, createdIds: Set<string>, now
 
 let ticking = false;
 async function tick(client: Client) {
-  if (ticking || recovering) return;
+  if (stopping || ticking || recovering) return;
   ticking = true;
   try {
     const now = Date.now();

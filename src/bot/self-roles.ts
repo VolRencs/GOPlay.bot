@@ -2,10 +2,11 @@ import type { Guild, MessageReaction, PartialMessageReaction, PartialUser, User 
 import { normalizeEmojiText, sameEmojiValue } from "goemoji/discord";
 import { count } from "../lib/perf.ts";
 import { createKeyedLock } from "../lib/cache.ts";
-import { cachedPanel, reactionPanel } from "./config-cache.ts";
 import { fetchMemberFresh } from "./utils/members.ts";
-import { selfRolesTr, guildLang } from "../lib/i18n/bot.ts";
+import { selfRolesTr, guildLang } from "../lib/i18n.ts";
 import { logger } from "../lib/logger.ts";
+import { stmt } from "../db/statements.ts";
+import { createVersionedCache, invalidateGuildCaches } from "../lib/settings-cache.ts";
 
 const ROLE_LOCK_TIMEOUT_MS = 10_000;
 const withRoleLock = createKeyedLock(ROLE_LOCK_TIMEOUT_MS);
@@ -61,4 +62,51 @@ export async function handleReaction(reaction: MessageReaction | PartialMessageR
   if (!option || (removing && panel.role_mode === "add")) return;
   const result = await applyPanelRoleSafe(message.guild.id, panel.id, option.role_id, message.guild, author.id, removing ? "remove" : "add");
   if (result.notify && !removing && result.text) await author.send(result.text).catch(() => null);
+}
+
+const guildOfPanelKey = (key: string) => key.slice(0, key.indexOf(":"));
+
+type ReactionPanel = { id: number; role_mode: string; options: { role_id: string; emoji: string | null }[] };
+const reactionPanelCache = createVersionedCache<string, Map<string, ReactionPanel>>({
+  guildOf: guildId => guildId,
+  load: (guildId) => {
+    const panels = new Map<string, ReactionPanel>();
+    for (const row of stmt.panelReactions.all(guildId)) {
+      if (!row.message_id) continue;
+      const panel = panels.getOrInsertComputed(row.message_id, () => ({ id: row.id, role_mode: row.role_mode, options: [] }));
+      if (row.role_id !== null) panel.options.push({ role_id: row.role_id, emoji: row.emoji });
+    }
+    return panels;
+  },
+});
+
+type CachedPanel = {
+  role_limit: number;
+  role_mode: string;
+  notify_enabled: number;
+  notify_template: string;
+  options: { role_id: string; emoji: string | null }[];
+};
+
+const panelInfoCache = createVersionedCache<string, CachedPanel | null>({
+  guildOf: guildOfPanelKey,
+  load: (key) => {
+    const separator = key.indexOf(":");
+    const guildId = key.slice(0, separator);
+    const panelId = Number(key.slice(separator + 1));
+    const panel = stmt.panel.get(panelId, guildId);
+    return panel ? { ...panel, options: stmt.panelOptionEmoji.all(panelId) } : null;
+  },
+});
+
+function cachedPanel(guildId: string, panelId: number): CachedPanel | null {
+  return panelInfoCache.get(`${guildId}:${panelId}`);
+}
+
+function reactionPanel(guildId: string, messageId: string): ReactionPanel | undefined {
+  return reactionPanelCache.get(guildId).get(messageId);
+}
+
+export function purgeConfigCaches(guildId: string): void {
+  invalidateGuildCaches(guildId);
 }

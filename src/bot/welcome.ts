@@ -13,9 +13,6 @@ import { hasDiscordError } from "../lib/errors.ts";
 
 const welcomeSettingsCache = createGuildSettingsCache<WelcomeDomain | null>(guildId => stmt.welcomeSettings.get(guildId) ?? null);
 
-export function invalidateWelcomeSettings(guildId: string): void {
-  welcomeSettingsCache.delete(guildId);
-}
 
 function memberTemplate(template: string, member: GuildMember | PartialGuildMember) {
   return renderWelcomeTemplate(template.replace(/\r\n?/g, "\n"), {

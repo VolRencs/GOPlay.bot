@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let { labelledBy, onClose, children }: { labelledBy: string; onClose?: () => void; children: Snippet } = $props();
+  let { labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: Snippet } = $props();
 
   function modalBehavior(dialog: HTMLDialogElement) {
     dialog.showModal();
@@ -17,7 +17,7 @@
   {@attach modalBehavior}
   class="modal"
   aria-labelledby={labelledBy}
-  oncancel={event => { event.preventDefault(); onClose?.(); }}
+  oncancel={event => { event.preventDefault(); onClose(); }}
 >
   {@render children()}
 </dialog>

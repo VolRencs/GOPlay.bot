@@ -5,11 +5,10 @@
   import Select from "./ui/Select.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./types.ts";
-  import { musicDefaults, normalize, type MusicDto } from "#contracts/music.ts";
+  import { channelOptions } from "#contracts/dashboard.ts";
   import { MAX_MUSIC_LEAVE_SECONDS, clampMusicSeconds } from "#lib/constants.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
 
   const leavePresets = [
     { value: 0, label: "Выкл" },
@@ -20,17 +19,7 @@
 
   const dash = useDashboard();
   const resources = $derived(dash.resources);
-  const tab = createSettingsTab<MusicDto, MusicDto>({
-    initial: musicDefaults,
-    fromGet: normalize,
-    toBody: value => value,
-    afterSave: normalize,
-    loadError: "Не удалось загрузить настройки музыки.",
-    saveError: "Не удалось сохранить настройки музыки.",
-    savedMessage: "Настройки музыки сохранены.",
-    settingsKey: "music",
-    sortArrays: true,
-  });
+  const tab = createSettingsTab("music");
   const value = $derived(tab.value);
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);

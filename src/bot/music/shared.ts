@@ -1,7 +1,6 @@
 import { PermissionFlagsBits, type APIInteractionGuildMember, type ButtonInteraction, type ChatInputCommandInteraction, type GuildMember, type StringSelectMenuInteraction, type VoiceBasedChannel } from "discord.js";
-import { hasCurrent, queueSizeOf, stopAndLeave } from "../../lib/player/index.ts";
-import { guildTr } from "../../lib/i18n/bot.ts";
-import { musicTr } from "../../lib/i18n/bot/music.ts";
+import { hasCurrent, queueSizeOf, stopAndLeave } from "../../lib/player/session.ts";
+import { guildTr, musicTr } from "../../lib/i18n.ts";
 
 export const musicTFor = (guildId: string) => guildTr(musicTr, guildId);
 export const NO_MENTIONS = { parse: [] } as const;

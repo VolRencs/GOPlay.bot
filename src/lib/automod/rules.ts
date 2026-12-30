@@ -1,10 +1,10 @@
 import { MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS } from "../constants.ts";
-import type { Bi, Locale } from "../i18n/core.ts";
+import type { Bi, Locale } from "../i18n.ts";
 import { isSnowflake, isSnowflakeOrNull } from "../ids.ts";
 import { punishmentLabelsM } from "../labels.ts";
 import type { ParseResult } from "../json.ts";
 import { channelRef, roleRef } from "../format.ts";
-import type { MessageFeatures } from "./text.ts";
+import type { MessageFeatures } from "./evaluate.ts";
 import { evaluateAttachments, evaluateCaps, evaluateChannelPolicy, evaluateLinks, MEDIA_LABELS } from "./evaluate.ts";
 
 export type Engine = "discord" | "bot";
@@ -95,7 +95,7 @@ const SCOPE_LABELS: Record<FloodScope, Bi> = {
   guild: { ru: "На всём сервере", en: "Server-wide" },
 };
 
-type FieldSpec =
+export type FieldSpec =
   | { type: "int"; key: string; label: Bi; min: number; max: number; default: number; suffix?: string; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "toggle"; key: string; label: Bi; default: boolean; showWhen?: (config: Record<string, unknown>) => boolean }
   | { type: "enum"; key: string; label: Bi; values: readonly string[]; labels: Record<string, Bi>; default: string; showWhen?: (config: Record<string, unknown>) => boolean }

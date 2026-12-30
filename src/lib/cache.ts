@@ -163,3 +163,10 @@ export function memoProbe(probe: () => Promise<boolean>): () => Promise<boolean>
     return pending;
   };
 }
+
+const sharedKeyedLock = createKeyedLock();
+
+/** One process-wide lock registry keyed by logical operation (e.g. guild write scope). */
+export function withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  return sharedKeyedLock(key, fn);
+}

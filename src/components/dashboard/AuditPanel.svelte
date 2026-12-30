@@ -1,22 +1,18 @@
 <script lang="ts">
   import { AUDIT_SECTIONS } from "#lib/labels.ts";
   import { apiGet } from "./api.ts";
-  import { createAsyncAction } from "./actions.svelte.ts";
-  import { createApiResource } from "./hooks.svelte.ts";
+  import { createPagedResource } from "./state.svelte.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import Select from "./ui/Select.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
   import { formatTime } from "../../lib/format.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
   import { guildEndpoint, type AuditListDto } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
   let section = $state("all");
   const setSection = (value: string) => { section = value; };
-  let moreController: AbortController | null = null;
-  const moreAction = createAsyncAction();
-
   const auditParams = (offset: number) => {
     const params = new URLSearchParams({ limit: "50", offset: String(offset) });
     if (section !== "all") params.set("section", section);
@@ -24,28 +20,17 @@
   };
   const fetchAudit = (offset: number, signal?: AbortSignal) =>
     apiGet<AuditListDto>(guildEndpoint(guildId, `audit?${auditParams(offset)}`), signal);
-
-  const res = createApiResource<AuditListDto | null>(signal => fetchAudit(0, signal), () => [guildId, section], null);
-  const entries = $derived(res.data?.entries ?? null);
-  const total = $derived(res.data?.total ?? 0);
-
-  $effect(() => {
-    void guildId;
-    void section;
-    return () => { moreController?.abort(); moreController = null; };
+  const res = createPagedResource<AuditListDto["entries"][number]>({
+    deps: () => [guildId, section],
+    load: async (offset, signal) => {
+      const result = await fetchAudit(offset, signal);
+      if (!result.ok) return result;
+      return { ok: true, data: { items: result.data.entries, total: result.data.total, hasMore: offset + result.data.entries.length < result.data.total } };
+    },
+    onMoreError: dash.fail,
   });
-
-  const loadMore = () => {
-    moreController?.abort();
-    const controller = new AbortController();
-    moreController = controller;
-    void moreAction.run(async () => {
-      const page = await fetchAudit(entries?.length ?? 0, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!page.ok) { dash.fail(page.error); return; }
-      res.setData(value => value ? { entries: [...value.entries, ...page.data.entries], total: page.data.total } : page.data);
-    }).finally(() => { if (moreController === controller) moreController = null; });
-  };
+  const entries = $derived(res.items);
+  const total = $derived(res.total);
 </script>
 
 <section class="panel-stack">
@@ -72,9 +57,9 @@
           <p>{entry.summary}</p>
         </div>
       {/each}
-      {#if entries && entries.length < total}
-        <button type="button" class="btn secondary" disabled={moreAction.busy} onclick={loadMore}>
-          {moreAction.busy ? "Загружаем…" : `Показать ещё (${entries.length} из ${total})`}
+      {#if entries && res.hasMore}
+        <button type="button" class="btn secondary" disabled={res.busyMore} onclick={res.loadMore}>
+          {res.busyMore ? "Загружаем…" : `Показать ещё (${entries.length} из ${total})`}
         </button>
       {/if}
     </SettingsGate>

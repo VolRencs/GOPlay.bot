@@ -1,11 +1,12 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, type ButtonInteraction, type StringSelectMenuInteraction } from "discord.js";
 import { failInteraction } from "../../lib/errors.ts";
 import { SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
-import { guildLang } from "../../lib/i18n/bot.ts";
+import { guildLang } from "../../lib/i18n.ts";
+import type { Track } from "../../lib/player/types.ts";
 import {
   cycleLoop, getQueueSnapshot, moveQueueTrack, playbackStateOf, removeQueueTracks,
-  shuffleQueue, skipCurrent, stopAndLeave, togglePause, type Track,
-} from "../../lib/player/index.ts";
+  shuffleQueue, skipCurrent, stopAndLeave, togglePause,
+} from "../../lib/player/session.ts";
 import { runtime } from "../runtime/registry.ts";
 import { NO_MENTIONS, isAdminInteraction, musicTFor } from "./shared.ts";
 import { queueView, pageWindow, trackLabel } from "./panel.ts";

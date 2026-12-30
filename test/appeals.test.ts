@@ -281,3 +281,49 @@ test("decision DM carries the outcome, punishment info and moderator comment", a
 test("punishment labels cover every moderation action type", () => {
   for (const type of ["warn", "timeout", "kick", "ban", "untimeout", "automod"]) assert.ok(punishmentLabel("ru", type), type);
 });
+test("reviewGuildAppeal: сервисный слой, ApiError, аудит и статус", async () => {
+  const { reviewGuildAppeal } = await import("../src/lib/appeals.ts");
+  const actor = { id: "actor", name: "Модератор" };
+  await assert.rejects(reviewGuildAppeal("g1", actor, "mod1", 9999, { action: "rejected" }), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 404);
+  await assert.rejects(reviewGuildAppeal("g1", actor, "mod1", 1, { action: "bad" }), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 400);
+  punishment(31, "g1", "u1", "warn");
+  const created = createAppeal({ guildId: "g1", userId: "u1", punishmentId: 31, reason: "Достаточно длинная причина для теста." });
+  assert.ok(created.ok);
+  const result = await reviewGuildAppeal("g1", actor, "mod1", created.value.id, { action: "rejected", comment: "Нет оснований." });
+  assert.equal(result.ok, true);
+  assert.equal(result.appeal.status, "rejected");
+  assert.equal(result.reversal, null);
+  await assert.rejects(reviewGuildAppeal("g1", actor, "mod1", created.value.id, { action: "rejected" }), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 409);
+  const audit = db.prepare("SELECT summary FROM dashboard_audit WHERE guild_id='g1' ORDER BY id DESC LIMIT 1").get() as { summary: string };
+  assert.match(audit.summary, /Апелляция #\d+/);
+  assert.match(audit.summary, /комментарий: Нет оснований/);
+});
+
+test("reviewGuildAppeal откатывает claim при ошибке снятия наказания в Discord", async t => {
+  const { reviewGuildAppeal } = await import("../src/lib/appeals.ts");
+  punishment(41, "g1", "u1", "ban");
+  const appeal = createAppeal({ guildId: "g1", userId: "u1", punishmentId: 41, reason: "Достаточно длинная причина для теста." });
+  assert.ok(appeal.ok);
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("network down"); });
+  await withToken("test-token", async () => {
+    await assert.rejects(
+      reviewGuildAppeal("g1", { id: "actor", name: "Модератор" }, "mod1", appeal.value.id, { action: "approved", comment: "Снимаю бан." }),
+      (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 502,
+    );
+  });
+  const pending = stmt.appealById.get(appeal.value.id, "g1")!;
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.reviewed_by, null);
+  assert.equal(pending.moderator_comment, null);
+  const retried = await reviewGuildAppeal("g1", { id: "actor", name: "Модератор" }, "mod2", appeal.value.id, { action: "rejected" });
+  assert.equal(retried.ok, true);
+  assert.equal(retried.appeal.status, "rejected");
+});
+
+test("listGuildAppeals: валидный запрос и ApiError на некорректный статус", async () => {
+  const { listGuildAppeals } = await import("../src/lib/appeals.ts");
+  const result = await listGuildAppeals("g1", new URL("https://app.test/api?status=rejected"));
+  assert.ok(result.appeals.length >= 1);
+  assert.ok(result.appeals.every(appeal => appeal.status === "rejected"));
+  await assert.rejects(listGuildAppeals("g1", new URL("https://app.test/api?status=unknown")), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 400);
+});

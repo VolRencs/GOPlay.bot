@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import "../../styles/app.css";
+  import "../../styles/dashboard.css";
+  import "../../styles/pages.css";
 
   let { children }: { children: Snippet } = $props();
 </script>

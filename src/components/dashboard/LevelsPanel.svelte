@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
   import { MAX_LEVEL, MAX_REWARDS, xpForLevel, type NotifyMode } from "#lib/levels.ts";
-  import { levelDefaultsDto, levelRangesDto, normalize, type LevelRewardDto, type LevelSettingsDto, type LevelsDto } from "#contracts/levels.ts";
+  import { levelRangesDto, type LevelRewardDto, type LevelSettingsDto } from "#contracts/levels.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import CheckList from "./ui/CheckList.svelte";
   import NumberField from "./ui/NumberField.svelte";
@@ -10,12 +10,11 @@
   import StatusPill from "./ui/StatusPill.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./types.ts";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
-  import RewardLevelInput from "./RewardLevelInput.svelte";
+  import { channelOptions } from "#contracts/dashboard.ts";
+  import { confirmAction } from "./state.svelte.ts";
   import { formatNumber } from "../../lib/format.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
 
   const notifyOptions: { value: NotifyMode; label: string }[] = [
     { value: "channel", label: "В выбранный канал" },
@@ -33,17 +32,7 @@
 
   const dash = useDashboard();
   const resources = $derived(dash.resources);
-  const tab = createSettingsTab<LevelsDto, LevelsDto>({
-    initial: { settings: { ...levelDefaultsDto, ignoredChannelIds: [], ignoredRoleIds: [] }, rewards: [] },
-    fromGet: normalize,
-    toBody: normalize,
-    afterSave: normalize,
-    loadError: "Не удалось загрузить настройки уровней.",
-    saveError: "Не удалось сохранить настройки уровней.",
-    savedMessage: "Настройки уровней сохранены.",
-    settingsKey: "levels",
-    sortArrays: true,
-  });
+  const tab = createSettingsTab("levels");
   const value = $derived(tab.value.settings);
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);
@@ -180,9 +169,7 @@
         <div class="reward-rows">
           {#each rewards as reward (reward.level)}
             <div class="reward-row">
-              <label>Уровень
-                <RewardLevelInput level={reward.level} onCommit={level => setRewardLevel(reward, level)} />
-              </label>
+              <NumberField label="Уровень" min={1} max={MAX_LEVEL} value={reward.level} validate={level => setRewardLevel(reward, level)} invalidMessage="Уровень уже занят или вне диапазона." />
               <label>Роль
                 <Select
                   value={reward.roleId}

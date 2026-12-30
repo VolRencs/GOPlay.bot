@@ -2,12 +2,10 @@ import { MessageFlags, type Interaction } from "discord.js";
 import { count, time } from "../../lib/perf.ts";
 import { failInteraction } from "../../lib/errors.ts";
 import { channelRef } from "../../lib/format.ts";
-import { musicSettingsFor } from "../../lib/settings-views.ts";
-import {
-  MAX_QUEUE, connectToVoice, enqueueTrack, getSessionTextChannelId, hasCurrent, hydrateTrackMeta,
-  isSingleYouTubeVideoUrl, playNext, playbackStateOf, probeFfmpeg, probeMusicBackend, probeOpus,
-  queueSizeOf, resolveTracks, stopAndLeave, type ResolveErrorKind, type Track,
-} from "../../lib/player/index.ts";
+import { musicSettingsFor } from "../../settings/index.ts";
+import { MAX_QUEUE, type Track } from "../../lib/player/types.ts";
+import { hydrateTrackMeta, isSingleYouTubeVideoUrl, probeFfmpeg, probeMusicBackend, probeOpus, resolveTracks, type ResolveErrorKind } from "../../lib/player/resolver.ts";
+import { connectToVoice, enqueueTrack, getSessionTextChannelId, hasCurrent, playNext, playbackStateOf, queueSizeOf, stopAndLeave } from "../../lib/player/session.ts";
 import { deletePanelMessage, forgetPanel, panels } from "./panel-manager.ts";
 import { NO_MENTIONS, beginMusicCommand, canConnectAndSpeak, endMusicCommand, isAdminInteraction, leaveIfIdle, memberHasAllowedRole, musicTFor } from "./shared.ts";
 

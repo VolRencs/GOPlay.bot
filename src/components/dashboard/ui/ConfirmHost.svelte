@@ -1,6 +1,6 @@
 <script lang="ts">
   import ModalShell from "./ModalShell.svelte";
-  import { clearConfirms, closeConfirm, confirmState } from "./confirm.svelte.ts";
+  import { clearConfirms, closeConfirm, confirmState } from "../state.svelte.ts";
 
   const current = $derived(confirmState.queue[0]);
   const titleId = $props.id();

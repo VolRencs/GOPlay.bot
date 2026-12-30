@@ -1,22 +1,147 @@
 import { read, upsert, write, type ReadStatement } from "./database.ts";
-import type {
-  AppealCounterRow, AppealExistingRow, AppealPunishmentRow, AppealRow,
-  AutoroleSettingsRow,
-  EventGuildParticipantRow, GuildSettingsVersionRow,
-  EventNextSeriesRow, EventNextWaitlistedRow, GuildDailyChannelStatRow, GuildDailyMetricRow,
-  GuildDailyUserStatRow, GuildHourlyMessageRow, GuildIdRow, GuildNameRow,
-  LevelRankRow, LevelSettingsRow, LevelTopRow, LoggingSettingsReadRow, LoggingSettingsRow, MemberLevelRow,
-  MessageCacheRow, MessageContentRow, MusicSessionRow, MusicSettingsRow,
-  ReactionPanelRow, ReminderDueRow, SelfRoleOptionEmojiRow,
-  SelfRolePanelReadRow, TempChannelRow, WarnRow, WelcomeSettingsRow,
-} from "./rows.ts";
 import type { AuditEntrySource } from "../contracts/dashboard.ts";
 import type { EmbedSendingSource, EmbedSource } from "../contracts/embeds.ts";
 import type { RolePanelRowSource } from "../contracts/roles.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
+import type { AppealFields, AppealStatus } from "../contracts/appeals.ts";
+import type { AutoroleDomain } from "../contracts/roles.ts";
 import type { TempPresetRow } from "../contracts/tempchannels.ts";
 import type { LevelReward } from "../lib/levels.ts";
-import type { EventCounts, EventRow, ParticipantRow } from "../lib/events/types.ts";
+import type { EventCounts, EventRow, ParticipantRow } from "../contracts/events.ts";
+
+export type GuildNameRow = { name: string };
+export type GuildIdRow = { id: string };
+export type GuildSettingsVersionRow = { guild_id: string; version: number };
+
+export type LoggingSettingsReadRow = Pick<LoggingSettingsRow, "channel_id" | "categories_json">;
+
+export type TempChannelRow = {
+  guild_id: string;
+  channel_id: string;
+  owner_id: string;
+  panel_message_id: string | null;
+  config_json: string;
+};
+
+export type SelfRolePanelReadRow = {
+  role_limit: number;
+  role_mode: string;
+  notify_enabled: number;
+  notify_template: string;
+};
+
+export type SelfRoleOptionEmojiRow = { role_id: string; emoji: string | null };
+export type MessageContentRow = { content: string };
+
+export type ReactionPanelRow = { id: number; role_mode: string; message_id: string | null; role_id: string | null; emoji: string | null };
+
+export type MusicSessionRow = {
+  guild_id: string;
+  channel_id: string;
+  message_id: string;
+};
+
+export type AutoroleSettingsRow = AutoroleDomain & { guild_id: string };
+
+export type LevelSettingsRow = {
+  guild_id: string;
+  enabled: number;
+  xp_per_message: number;
+  message_cooldown_seconds: number;
+  min_message_length: number;
+  xp_per_voice_minute: number;
+  base_xp: number;
+  growth_percent: number;
+  ignored_channel_ids_json: string;
+  ignored_role_ids_json: string;
+  notify_mode: string;
+  notify_channel_id: string | null;
+};
+
+export type MemberLevelRow = {
+  guild_id: string;
+  user_id: string;
+  xp: number;
+  level: number;
+  messages: number;
+  voice_seconds: number;
+};
+
+export type LevelRankRow = { rank: number };
+export type LevelTopRow = { user_id: string; xp: number };
+
+export type AppealPunishmentRow = {
+  guild_id: string;
+  user_id: string;
+  type: string;
+};
+
+export type AppealRow = AppealFields;
+
+export type AppealExistingRow = { number: number; status: AppealStatus };
+export type AppealCounterRow = { appeal_counter: number };
+export type WarnRow = { reason: string | null; created_at: number };
+export type EventNextWaitlistedRow = { user_id: string };
+export type ReminderDueRow = { id: number; event_id: string };
+export type EventGuildParticipantRow = { eventId: string; userId: string; joinedAt: number; waitlist: number };
+
+export type WelcomeSettingsRow = WelcomeDomain & { guild_id: string };
+
+export type LoggingSettingsRow = {
+  guild_id: string;
+  channel_id: string | null;
+  categories_json: string;
+};
+
+export type MusicSettingsRow = {
+  guild_id: string;
+  command_channel_id: string | null;
+  voice_channel_ids_json: string;
+  allowed_role_ids_json: string;
+  leave_after_seconds: number;
+  playlists_enabled: number;
+  playlist_role_ids_json: string;
+};
+
+export type MessageCacheRow = {
+  message_id: string;
+  guild_id: string;
+  content: string;
+  created_at: number;
+};
+
+export type GuildDailyMetricRow = {
+  guild_id: string;
+  day: string;
+  joins: number;
+  leaves: number;
+  messages: number;
+  moderation: number;
+};
+
+export type GuildDailyChannelStatRow = {
+  guild_id: string;
+  day: string;
+  channel_id: string;
+  messages: number;
+};
+
+export type GuildDailyUserStatRow = {
+  guild_id: string;
+  day: string;
+  user_id: string;
+  messages: number;
+};
+
+export type GuildHourlyMessageRow = {
+  guild_id: string;
+  day: string;
+  hour: number;
+  messages: number;
+  joins: number;
+  leaves: number;
+};
+
 
 export const stmt = {
   guildInsert: write("INSERT OR IGNORE INTO guilds(id,name) VALUES(?,?)"),
@@ -149,7 +274,9 @@ export const stmt = {
   eventsMissingMessageForGuilds: read<EventRow>("SELECT * FROM events WHERE message_id IS NULL AND status IN ('scheduled','live') AND guild_id IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 50"),
   eventsWithMessageForGuilds: read<EventRow & { message_id: string }>("SELECT * FROM events WHERE message_id IS NOT NULL AND status IN ('scheduled','live') AND guild_id IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 500"),
   eventsOfUserInGuild: read<{ event_id: string }>("SELECT p.event_id FROM event_participants p JOIN events e ON e.id=p.event_id WHERE e.guild_id=? AND p.user_id=?"),
-  eventNextInSeries: read<EventNextSeriesRow>("SELECT id FROM events WHERE series_id=? AND status='scheduled' LIMIT 1"),
+  eventNextInSeries: read<EventRow>("SELECT * FROM events WHERE series_id=? AND status='scheduled' AND id<>? ORDER BY scheduled_at LIMIT 1"),
+  eventUpdateFollower: write("UPDATE events SET channel_id=?,embed_json=?,buttons_json=?,scheduled_at=?,max_participants=?,registration_enabled=?,waitlist_enabled=?,event_role_id=?,reminders_json=?,recurrence_json=?,updated_at=? WHERE id=? AND guild_id=? AND status='scheduled'"),
+  eventDeleteScheduledSeries: write("DELETE FROM events WHERE series_id=? AND status='scheduled' AND id<>?"),
   eventFlipLive: write("UPDATE events SET status='live',started_at=COALESCE(started_at,?),updated_at=? WHERE id=? AND status='scheduled'"),
   eventsPrune: write("DELETE FROM events WHERE status IN ('completed','cancelled','live') AND COALESCE(started_at, scheduled_at) < ?"),
   participantGet: read<ParticipantRow>("SELECT * FROM event_participants WHERE event_id=? AND user_id=?"),
@@ -232,7 +359,7 @@ export const embedsQueries = {
   sendingInsert: write("INSERT INTO embed_sendings(guild_id,embed_id,channel_id,message_id,sent_at) VALUES(?,?,?,?,?)"),
   sendingById: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE id=? AND guild_id=?"),
   sendingsByEmbed: read<{ channel_id: string; message_id: string }>("SELECT channel_id,message_id FROM embed_sendings WHERE guild_id=? AND embed_id=?"),
-  sendingByMessage: read<{ id: number }>("SELECT id FROM embed_sendings WHERE guild_id=? AND channel_id=? AND message_id=? LIMIT 1"),
+  sendingByMessage: read<{ id: number; embed_id: number }>("SELECT id,embed_id FROM embed_sendings WHERE guild_id=? AND channel_id=? AND message_id=? LIMIT 1"),
   sendingDelete: write("DELETE FROM embed_sendings WHERE id=? AND guild_id=?"),
   delete: write("DELETE FROM embeds WHERE id=? AND guild_id=?"),
 };

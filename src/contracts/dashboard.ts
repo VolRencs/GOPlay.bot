@@ -1,7 +1,9 @@
 import type { CustomEmoji } from "goemoji/discord";
-import type { Locale } from "../lib/i18n/core.ts";
+import type { ButtonStyleName } from "../lib/constants.ts";
+import type { Locale } from "../lib/i18n.ts";
 import type { ParseResult } from "../lib/json.ts";
 import type { ThemeId } from "../lib/themes.ts";
+import { field, parseSchema } from "./fields.ts";
 
 export type ChannelKind = "text" | "voice" | "category";
 export type Channel = { id: string; name: string; kind: ChannelKind };
@@ -29,29 +31,21 @@ export type StatsGet = {
   peakHour: { day: string; hour: number; messages: number } | null;
 };
 
-export const SETTINGS_ENDPOINTS = {
-  autorole: "autorole",
-  lang: "lang",
-  levels: "levels",
-  logging: "logging",
-  music: "music",
-  tempchannels: "tempchannels",
-  welcome: "welcome",
-} as const;
+export const SETTINGS_KEYS = ["autorole", "lang", "levels", "logging", "music", "tempchannels", "welcome"] as const;
 
-export type SettingsKey = keyof typeof SETTINGS_ENDPOINTS;
+export type SettingsKey = (typeof SETTINGS_KEYS)[number];
 
 export const guildEndpoint = (guildId: string, path: string): string => `/api/guilds/${guildId}/${path}`;
 
-export const settingsEndpoint = (guildId: string, key: SettingsKey): string => guildEndpoint(guildId, SETTINGS_ENDPOINTS[key]);
+export const settingsEndpoint = (guildId: string, key: SettingsKey): string => guildEndpoint(guildId, key);
 
 export type LangCode = Locale;
-export type LangDto = { lang: LangCode };
+
+const langField = field.enumOf(["ru", "en"] as const, "Некорректный язык.");
 
 export function parseLangInput(body: unknown): ParseResult<LangCode> {
-  const value = body as Partial<LangDto> | null;
-  if (value?.lang !== "ru" && value?.lang !== "en") return { ok: false, error: "Некорректный язык." };
-  return { ok: true, value: value.lang };
+  const parsed = parseSchema(body, { lang: langField }, "Некорректный язык.");
+  return parsed.ok ? { ok: true, value: parsed.value.lang } : parsed;
 }
 
 export type AdminGuildDto = {
@@ -108,3 +102,10 @@ export type ProfileData = {
   appeals: { id: number; guildId: string; guildName: string; number: number; type: string; status: string; reason: string; moderatorComment: string | null; createdAt: number; updatedAt: number }[];
   events: { id: string; guildId: string; guildName: string; title: string; scheduledAt: number; status: string; waitlist: boolean }[];
 };
+
+const buttonColorOptions: Record<ButtonStyleName, string> = { primary: "Синяя", secondary: "Серая", success: "Зелёная", danger: "Красная" };
+export const buttonColorOptionsList: { value: ButtonStyleName; label: string }[] = (Object.keys(buttonColorOptions) as ButtonStyleName[]).map(value => ({ value, label: buttonColorOptions[value] }));
+
+export function channelOptions(channels: Channel[], emptyLabel: string) {
+  return [{ value: "", label: emptyLabel }, ...channels.map(c => ({ value: c.id, label: `# ${c.name}` }))];
+}

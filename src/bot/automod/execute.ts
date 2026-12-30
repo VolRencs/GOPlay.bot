@@ -4,13 +4,12 @@ import { escalatedTimeoutMs, type AutomodSettings, type Punishment, type Rule } 
 import { punishmentLabel } from "../../lib/labels.ts";
 import { countRecentAutomodPunishments, recordAutomodEvent } from "../../db/automod.ts";
 import { addMetric } from "../metrics.ts";
-import { clearBotAction, emitLog, markBotAction } from "../logging/index.ts";
-import { recordPunishmentOnceAndOffer } from "../moderation/index.ts";
-import { guildLang, trFor } from "../../lib/i18n/bot.ts";
-import { automodTr } from "../../lib/i18n/bot/automod.ts";
+import { emitLog, markBotAction } from "../logging/index.ts";
+import { punish, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
+import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { fetchMemberCached } from "../utils/members.ts";
 import { logger } from "../../lib/logger.ts";
-import { claimPunishment, releasePunishment } from "./state.ts";
+import { claimPunishment, releasePunishment } from "../../lib/automod/evaluate.ts";
 
 export function isExemptMember(member: GuildMember, settings: AutomodSettings): boolean {
   if (member.user.bot) return true;
@@ -93,43 +92,24 @@ async function applyPunishment(client: Client, guild: Guild, rule: Rule, punishm
       const duration = escalatedTimeoutMs(rule.timeoutSeconds, recent, rule.escalation, MAX_TIMEOUT_SECONDS * 1000);
       const desiredUntil = Date.now() + duration;
       let applied = nativeActive && (existingUntil >= desiredUntil - 1_000 || !canTimeout);
-      if (!applied) {
-        markBotAction(guild.id, "member_timeout", userId);
-        applied = await member.timeout(duration, reason).then(() => true, () => false);
-        if (!applied) clearBotAction(guild.id, "member_timeout", userId);
-      }
-      if (!applied) return { action: "timeout", applied: false };
-      recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "timeout", reason });
-      return { action: "timeout", applied: true };
+      if (applied) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "timeout", reason });
+      else applied = await punish(client, guild, userId, "timeout", reason, { member, timeoutMs: duration, dedupe: true });
+      return { action: "timeout", applied };
     }
     case "warn": {
-      const record = recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "warn", reason });
-      return { action: "warn", applied: record !== null };
+      const applied = await punish(client, guild, userId, "warn", reason, { dedupe: true });
+      return { action: "warn", applied };
     }
     case "kick": {
       if (!member || !member.kickable || !bot?.permissions.has(PermissionFlagsBits.KickMembers)) return { action: "kick", applied: false };
-      markBotAction(guild.id, "member_kick", userId);
-      const applied = await member.kick(reason).then(() => true, () => false);
-      if (!applied) {
-        clearBotAction(guild.id, "member_kick", userId);
-        return { action: "kick", applied: false };
-      }
-      recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "kick", reason });
-      return { action: "kick", applied: true };
+      const applied = await punish(client, guild, userId, "kick", reason, { member, dedupe: true });
+      return { action: "kick", applied };
     }
     case "ban": {
       if (!bot?.permissions.has(PermissionFlagsBits.BanMembers)) return { action: "ban", applied: false };
       if (member && !member.bannable) return { action: "ban", applied: false };
-      markBotAction(guild.id, "member_ban", userId);
-      const applied = member
-        ? await member.ban({ reason }).then(() => true, () => false)
-        : await guild.bans.create(userId, { reason }).then(() => true, () => false);
-      if (!applied) {
-        clearBotAction(guild.id, "member_ban", userId);
-        return { action: "ban", applied: false };
-      }
-      recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId, type: "ban", reason });
-      return { action: "ban", applied: true };
+      const applied = await punish(client, guild, userId, "ban", reason, { member, dedupe: true });
+      return { action: "ban", applied };
     }
     default:
       return assertNever(punishment);

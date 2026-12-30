@@ -2,17 +2,15 @@
   import { appealStatusMeta, punishmentLabel } from "#lib/labels.ts";
   import type { AppealsListDto, AppealDto } from "#contracts/appeals.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
   import Select from "./ui/Select.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { createAsyncAction } from "./actions.svelte.ts";
+  import TextField from "./ui/TextField.svelte";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson } from "./api.ts";
-  import { createApiResource, createPanelAction } from "./hooks.svelte.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
+  import { createPagedResource, createPanelAction } from "./state.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
-
-  type AppealsPage = { appeals: AppealDto[]; hasMore: boolean };
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -21,7 +19,6 @@
   let expanded = $state<number | null>(null);
   let comment = $state("");
   let moreError = $state("");
-  let moreController: AbortController | null = null;
   let debouncedFilters = $state.raw({ ...initialFilters });
 
   $effect(() => {
@@ -32,7 +29,6 @@
   });
 
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
-  const moreAction = createAsyncAction();
 
   const query = (nextOffset: number, f: typeof debouncedFilters) => {
     const params = new URLSearchParams({ status: f.status, limit: "100", offset: String(nextOffset) });
@@ -44,18 +40,17 @@
   };
   const loadPage = (nextOffset: number, signal?: AbortSignal, f = debouncedFilters) =>
     apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset, f)}`), signal);
-  const toPage = (appeals: AppealDto[], hasMore = appeals.length >= 100): AppealsPage => ({ appeals, hasMore });
-
-  const res = createApiResource<AppealsPage | null>(
-    async signal => {
-      const result = await loadPage(0, signal);
-      return result.ok ? { ok: true, data: toPage(result.data.appeals) } : result;
+  const res = createPagedResource<AppealDto>({
+    deps: () => [guildId, debouncedFilters],
+    load: async (offset, signal) => {
+      const result = await loadPage(offset, signal);
+      if (!result.ok) return result;
+      return { ok: true, data: { items: result.data.appeals, hasMore: result.data.appeals.length >= 100 } };
     },
-    () => [guildId, debouncedFilters],
-    null,
-  );
-  const appeals = $derived(res.data?.appeals ?? null);
-  const hasMore = $derived(res.data?.hasMore ?? false);
+    onMoreError: message => { moreError = message; },
+  });
+  const appeals = $derived(res.items);
+  const hasMore = $derived(res.hasMore);
 
   $effect(() => {
     void guildId;
@@ -63,41 +58,29 @@
     expanded = null;
     comment = "";
     moreError = "";
-    return () => { moreController?.abort(); moreController = null; };
   });
 
   const more = () => {
     moreError = "";
-    moreController?.abort();
-    const controller = new AbortController();
-    moreController = controller;
-    void moreAction.run(async () => {
-      const result = await loadPage(appeals?.length ?? 0, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!result.ok) { moreError = result.error; return; }
-      const rows = result.data.appeals;
-      res.setData(current => toPage([...(current?.appeals ?? []), ...rows], rows.length >= 100));
-    }).finally(() => { if (moreController === controller) moreController = null; });
+    res.loadMore();
   };
 
   const review = (row: AppealDto, action: string) => {
     const submittedComment = comment;
     return panelAction.run(
-      () => apiJson<{ appeal?: { status: string }; notified?: boolean; reversal?: { failed: boolean; label: string } }>(
+      () => apiJson<{ appeal?: { status: string }; notified?: boolean; reversal?: { label: string } }>(
         guildEndpoint(guildId, `appeals/${row.id}`), "POST", { action, comment: submittedComment.trim() || undefined }, "Не удалось изменить статус апелляции.",
       ),
       data => {
         const label = appealStatusMeta[data.appeal?.status ?? ""]?.label.ru ?? action;
         const dmNote = data.notified === false ? " · личное сообщение пользователю не доставлено" : "";
-        const revNote = data.reversal ? ` · ${data.reversal.failed ? "Снять не удалось" : "Снят"}: ${data.reversal.label}.` : "";
-        const failed = Boolean(data.reversal?.failed);
+        const revNote = data.reversal ? ` · Снят: ${data.reversal.label}.` : "";
         if (comment === submittedComment) comment = "";
         expanded = null;
         return {
           message: data.reversal
             ? `Апелляция #${row.number}: «${label}».${revNote}${dmNote}`
             : `Апелляция #${row.number} переведена в «${label}».${dmNote}`,
-          ...(failed ? { tone: "warn" as const } : {}),
         };
       },
       res.reload,
@@ -123,18 +106,10 @@
           options={[{ value: "all", label: "Все" }, ...Object.entries(appealStatusMeta).map(([key, meta]) => ({ value: key, label: meta.label.ru }))]}
         />
       </label>
-      <label>Пользователь (ID)
-        <input value={filters.userId} placeholder="ID в Discord" oninput={e => setFilters({ userId: e.currentTarget.value })} />
-      </label>
-      <label>Рассмотрел (ID)
-        <input value={filters.moderatorId} placeholder="ID модератора" oninput={e => setFilters({ moderatorId: e.currentTarget.value })} />
-      </label>
-      <label>Создана с
-        <input type="date" value={filters.from} oninput={e => setFilters({ from: e.currentTarget.value })} />
-      </label>
-      <label>Создана по
-        <input type="date" value={filters.to} oninput={e => setFilters({ to: e.currentTarget.value })} />
-      </label>
+      <TextField label="Пользователь (ID)" value={filters.userId} placeholder="ID в Discord" onChange={userId => setFilters({ userId })} />
+      <TextField label="Рассмотрел (ID)" value={filters.moderatorId} placeholder="ID модератора" onChange={moderatorId => setFilters({ moderatorId })} />
+      <TextField label="Создана с" type="date" value={filters.from} onChange={from => setFilters({ from })} />
+      <TextField label="Создана по" type="date" value={filters.to} onChange={to => setFilters({ to })} />
     </div>
     <p class="hint">При смене статуса пользователь получает личное сообщение с комментарием.</p>
   </article>
@@ -144,7 +119,7 @@
         {const meta = $derived(appealStatusMeta[row.status] ?? { label: { ru: row.status }, tone: "" })}
         {const activeAppeal = $derived(row.status === "pending" || row.status === "reviewing")}
         <div class="appeal-item">
-          <button type="button" class="appeal-toggle" disabled={panelAction.busy} onclick={() => { expanded = expanded === row.id ? null : row.id; comment = ""; }} aria-expanded={expanded === row.id}>
+          <button type="button" class="appeal-toggle" disabled={panelAction.busy} onclick={() => { expanded = expanded === row.id ? null : row.id; comment = ""; }} aria-expanded={expanded === row.id} aria-controls={`appeal-detail-${row.id}`}>
             <span class="appeal-head">
               <strong>#{row.number}</strong>
               <StatusPill tone={meta.tone}>{meta.label.ru}</StatusPill>
@@ -158,7 +133,7 @@
             <span class="appeal-expand" aria-hidden="true">{expanded === row.id ? "▲" : "▼"}</span>
           </button>
           {#if expanded === row.id}
-            <div class="appeal-detail">
+            <div class="appeal-detail" id={`appeal-detail-${row.id}`}>
               <div class="appeal-grid">
                 <div>
                   <span class="field-label">Пользователь</span>
@@ -208,7 +183,7 @@
       {/each}
       {#if moreError}<p class="error-note" role="alert">⚠ {moreError}</p>{/if}
       {#if appeals && hasMore}
-        <button type="button" class="btn secondary" disabled={moreAction.busy} onclick={more}>{moreAction.busy ? "Загружаем…" : "Показать ещё"}</button>
+        <button type="button" class="btn secondary" disabled={res.busyMore} onclick={more}>{res.busyMore ? "Загружаем…" : "Показать ещё"}</button>
       {/if}
     </SettingsGate>
   </article>

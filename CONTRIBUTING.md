@@ -28,23 +28,23 @@ Thanks for your interest in the project! A few short rules to get your PRs merge
 
 - Bot slash commands: `src/bot/commands.ts` (RU description +
   `description_localizations` for EN, including option descriptions).
-- Bot strings RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
+- Bot strings RU/EN: `src/lib/i18n.ts`.
   Add every new string in both languages at once.
 - DB schema: the project uses a single database (`data/bot.sqlite`).
   `src/db/migrations/001_init.sql` is the only baseline and must always match
   the live schema. Apply schema changes directly to the database, then update
   `001_init.sql` in the same change. Do not add new migration files. Never touch
   better-auth tables — they are managed by `scripts/migrate-auth.ts`.
-- Settings: save through `settingsPutRoute` or call `bumpSettingsVersion(guildId)`
-  in the same transaction. Bot-side reads must use `createGuildSettingsCache`
+- Settings: save through `settingsPutRoute` / `handleSettingsPut` or `commitGuildChange`
+  (`src/lib/dashboard-audit.ts`), so mutation, version bump and audit share one transaction. Bot-side reads must use `createGuildSettingsCache`
   from `src/lib/settings-cache.ts`; do not add another TTL/`data_version` cache.
   See `docs/architecture.md`.
 - Dashboard API: `src/routes/api/guilds/[guildId]/*/+server.ts`. Every new endpoint must
-  go through the public wrappers in `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
-  and validate every channel/role/message ID from the request via
+  go through the public wrappers in `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`,
+  built on `src/lib/api-route.ts`) and validate every channel/role/message ID from the request via
   `src/lib/guild-resources.ts` before saving or sending.
   Write to the audit log via `src/lib/dashboard-audit.ts` where applicable.
-- Dashboard panels: `src/components/dashboard/*.svelte` + types in `types.ts`.
+- Dashboard panels: `src/components/dashboard/*.svelte`; общие типы и опции — в `src/contracts/*`, состояние — в `state.svelte.ts`.
 - Embed fields/limits: `src/contracts/embeds.ts`; message and event composers share this model.
 - Music (`src/lib/player/`): the resolver never leaves the YouTube domain allowlist;
   new sources only with equivalent restrictions (see the SSRF comments).

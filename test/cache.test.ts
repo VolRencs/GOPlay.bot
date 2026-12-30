@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 
-const { ttlCacheAsync, createLimiter, createKeyedLock, memoProbe } = await import("../src/lib/cache.ts");
+const { ttlCacheAsync, createLimiter, createKeyedLock, memoProbe, withKeyLock } = await import("../src/lib/cache.ts");
 
 test("ttlCacheAsync не отдаёт устаревшее значение при ошибке", async () => {
   let calls = 0;
@@ -110,4 +110,21 @@ test("memoProbe превращает rejection и синхронный throw в 
   assert.equal(calls, 1);
   const throwing = memoProbe(() => { throw new Error("spawn EINVAL"); });
   assert.equal(await throwing(), false);
+});
+
+test("withKeyLock сериализует операции по общему ключу", async () => {
+  const order: string[] = [];
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const first = withKeyLock("g1:lock-test", async () => {
+    order.push("first:start");
+    await hold;
+    order.push("first:end");
+  });
+  const second = withKeyLock("g1:lock-test", async () => { order.push("second"); });
+  await sleep(5);
+  assert.deepEqual(order, ["first:start"]);
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual(order, ["first:start", "first:end", "second"]);
 });

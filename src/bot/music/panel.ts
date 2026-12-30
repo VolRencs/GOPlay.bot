@@ -11,10 +11,9 @@ import {
   ThumbnailBuilder,
 } from "discord.js";
 import { BRAND_COLOR } from "../../lib/colors.ts";
-import { fmtTime, getQueueSnapshot, type LoopMode, type Track } from "../../lib/player/index.ts";
-import { trFor } from "../../lib/i18n/bot.ts";
-import type { Locale } from "../../lib/i18n/core.ts";
-import { musicTr } from "../../lib/i18n/bot/music.ts";
+import { fmtTime, type LoopMode, type Track } from "../../lib/player/types.ts";
+import { getQueueSnapshot } from "../../lib/player/session.ts";
+import { musicTr, trFor, type Locale } from "../../lib/i18n.ts";
 import { progressBar, userRef } from "../../lib/format.ts";
 
 const QUEUE_PAGE_SIZE = 10;

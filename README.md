@@ -138,16 +138,16 @@ Detailed instructions are in the [`.env.example`](.env.example) header.
 src/routes/           SvelteKit: landing, /login, /dashboard (center hub),
                       API (/api/guilds, /api/admin, /api/auth) and upload serving
                       (/uploads/...) in +server.ts
-src/styles/           CSS tokens, shared styles and page styles
-src/bot/              Bot entry point (index.ts), runtime/ (event + timer registry)
+src/styles/           base.css, dashboard.css, pages.css, landing.css
+src/bot/              Bot entry point (index.ts), runtime/registry.ts (events/interactions/timers)
                       and modules: commands, moderation, automod, appeals, logging,
                       tempchannels, music, events, levels, welcome, self-roles,
-                      interactions, config-cache, metrics, heartbeat, shutdown
+                      interactions, metrics, heartbeat, lifecycle
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
-src/settings/         Settings registry: one definition per section + route adapters
-src/lib/              Shared logic: auth, guild-access, settings-route/views, automod, welcome,
+src/settings/         Single settings registry: sections, state, views and caches
+src/lib/              Shared logic: auth, guild-access, settings-route/cache, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
-                      player/* (ytrust/ffmpeg stack), i18n
+                      player/* (ytrust/ffmpeg stack), i18n.ts
 src/components/       Svelte: shared components, dashboard/* (shell and panels), dashboard/ui/* (primitives)
 scripts/              migrate-auth.ts, run-both.ts (bot + web runner)
 docs/                 architecture.md, design-system.md

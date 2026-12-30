@@ -2,15 +2,18 @@ import { type SQLInputValue } from "node:sqlite";
 import { read, withTransaction, type ReadStatement } from "../db/database.ts";
 import { dmAllowed, stmt } from "../db/statements.ts";
 import { discordFetch, sendDiscordDM } from "./discord-api.ts";
-import { punishmentLabel } from "./labels.ts";
+import { AUDIT_SECTION, appealStatusMeta, punishmentLabel } from "./labels.ts";
+import { withKeyLock } from "./cache.ts";
 import { logger } from "./logger.ts";
-import type { Locale } from "./i18n/core.ts";
-import { guildLang } from "./i18n/bot.ts";
-import { trAppeals } from "./i18n/bot/appeals.ts";
-import type { ParseResult } from "./json.ts";
+import type { Locale } from "./i18n.ts";
+import { guildLang, trAppeals } from "./i18n.ts";
+import { ApiError, type ParseResult } from "./json.ts";
+import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppealDto, type AppealReviewDto, type AppealsListDto } from "../contracts/appeals.ts";
+import { assertBotToken, guildMemberNamesFor } from "./guild-access.ts";
+import { recordDashboardChange } from "./dashboard-audit.ts";
 
 import type { AppealListQuery, AppealSource, AppealStatus, ReviewAction } from "../contracts/appeals.ts";
-import type { AppealPunishmentRow, AppealRow } from "../db/rows.ts";
+import type { AppealPunishmentRow, AppealRow } from "../db/statements.ts";
 
 export const appealPunishmentTypes = ["warn", "timeout", "ban"] as const;
 export type AppealPunishmentType = (typeof appealPunishmentTypes)[number];
@@ -138,7 +141,6 @@ export function reversalFor(type: string): "unban" | "untimeout" | null {
 
 export async function applyAppealReversal(lang: Locale, guildId: string, userId: string, reversal: "unban" | "untimeout"): Promise<{ ok: boolean; label: string }> {
   const label = punishmentLabel(lang, reversal === "unban" ? "ban" : "timeout");
-  if (!process.env.DISCORD_TOKEN) return { ok: false, label };
   try {
     const response = reversal === "unban"
       ? await discordFetch(`/guilds/${guildId}/bans/${userId}`, { method: "DELETE" })
@@ -190,4 +192,54 @@ export function listAppeals(query: AppealListQuery): AppealView[] {
     listAppealCache.set(key, queryStmt);
   }
   return queryStmt.all(...params);
+}
+
+/** Reviews a guild appeal under a per-appeal lock, applying Discord reversal before status change. */
+export async function reviewGuildAppeal(
+  guildId: string,
+  actor: { id: string; name: string },
+  reviewerId: string,
+  appealId: number,
+  rawBody: unknown,
+): Promise<{ ok: true; appeal: AppealReviewDto; reversal: { label: string } | null; notified: boolean }> {
+  const parsed = parseAppealReviewInput(rawBody as { action?: unknown; comment?: unknown } | null);
+  if (!parsed.ok) throw new ApiError(400, parsed.error);
+  const { action, comment } = parsed.value;
+  return withKeyLock(`${guildId}:appeal:${appealId}`, async () => {
+    const existing = getAppeal(guildId, appealId);
+    if (!existing) throw new ApiError(404, "Апелляция не найдена.");
+    if (existing.status !== "pending" && existing.status !== "reviewing") throw new ApiError(409, "Апелляция уже закрыта.");
+    const previousStatus = existing.status;
+    const reversal = action === "approved" ? reversalFor(existing.type) : null;
+    let reversalResult: { ok: boolean; label: string } | null = null;
+    if (reversal) {
+      assertBotToken();
+      const claimed = claimAppeal(guildId, appealId, reviewerId, comment);
+      if (!claimed) throw new ApiError(409, "Апелляция уже закрыта.");
+      reversalResult = await applyAppealReversal(guildLang(guildId), guildId, existing.user_id, reversal);
+      if (!reversalResult.ok) {
+        stmt.appealUpdate.run(existing.status, existing.moderator_comment, existing.updated_at, existing.reviewed_by, existing.reviewed_at, appealId, guildId, "reviewing");
+        throw new ApiError(502, "Не удалось снять наказание в Discord. Апелляция осталась на рассмотрении, попробуйте ещё раз.");
+      }
+    }
+
+    const result = reviewAppeal({ guildId, appealId, action, reviewerId, comment });
+    if (!result.ok) throw new ApiError(result.status, result.error);
+    const { appeal } = result.value;
+    const notified = await notifyAppealStatus(appeal, reversalResult);
+    const statusLabel = (status: string) => appealStatusMeta[status]?.label.ru ?? status;
+    recordDashboardChange(guildId, actor, AUDIT_SECTION.appeals, `Апелляция #${appeal.number}: «${statusLabel(previousStatus)}» → «${statusLabel(appeal.status)}»${comment ? ` · комментарий: ${comment}` : ""}`);
+    const responseAppeal: AppealReviewDto = { id: appeal.id, number: appeal.number, status: appeal.status };
+    return { ok: true, appeal: responseAppeal, reversal: reversalResult ? { label: reversalResult.label } : null, notified };
+  });
+}
+
+/** Lists guild appeals with member names resolved for the dashboard. */
+export async function listGuildAppeals(guildId: string, url: URL): Promise<AppealsListDto> {
+  const parsed = parseAppealListQuery(url, guildId);
+  if (!parsed.ok) throw new ApiError(400, parsed.error);
+  const appeals = listAppeals(parsed.value);
+  const ids = appeals.flatMap(appeal => appeal.reviewed_by ? [appeal.user_id, appeal.reviewed_by] : [appeal.user_id]);
+  const names = await guildMemberNamesFor(guildId, ids);
+  return { appeals: appeals.map(appeal => toAppealDto(appeal, names)) };
 }

@@ -3,16 +3,16 @@
   import { punishmentLabelsM } from "#lib/labels.ts";
   import { stableJson } from "#lib/json.ts";
   import { apiJson, apiSend } from "./api.ts";
-  import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
-  import { createApiLoad, createConfigDraft } from "./hooks.svelte.ts";
-  import { trackSave } from "./actions.svelte.ts";
+  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
+  import { createApiLoad, createConfigDraft } from "./state.svelte.ts";
+  import { trackSave } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import CheckList from "./ui/CheckList.svelte";
   import Select from "./ui/Select.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { channelOptions } from "./types.ts";
+  import { channelOptions } from "#contracts/dashboard.ts";
   import AutomodRuleEditor from "./AutomodRuleEditor.svelte";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -35,11 +35,16 @@
   const setRules = (next: Record<string, Rule> | ((current: Record<string, Rule>) => Record<string, Rule>)) =>
     draft.setValue(current => ({ ...current, rules: typeof next === "function" ? next(current.rules) : next }));
 
+  let saveVersion = 0;
+  let activeLoadVersion = 0;
   const load = createApiLoad<AutomodGet>({
-    request: signal => apiSend<AutomodGet>(guildEndpoint(guildId, "automod"), { signal }, "Не удалось загрузить автомодерацию."),
+    request: signal => {
+      activeLoadVersion = saveVersion;
+      return apiSend<AutomodGet>(guildEndpoint(guildId, "automod"), { signal }, "Не удалось загрузить автомодерацию.");
+    },
     onData: data => {
-      // A poll response may arrive while the user is editing; never overwrite a dirty draft.
-      if (draft.dirty) return;
+      // A poll response may arrive while the user is editing or after a save; ignore stale snapshots.
+      if (draft.dirty || activeLoadVersion !== saveVersion) return;
       const next = Object.fromEntries(data.rules.map(rule => [rule.kind, rule]));
       draft.commit({ rules: next, settings: data.settings });
     },
@@ -52,7 +57,7 @@
   const hasSyncError = $derived(Object.values(rules).some(rule => rule.engine === "discord" && rule.syncState === "error"));
 
   $effect(() => {
-    if (!needsSync || dirty) return;
+    if ((!needsSync && !hasSyncError) || dirty) return;
     const timer = setInterval(load.reload, 5_000);
     return () => clearInterval(timer);
   });
@@ -60,16 +65,19 @@
   async function saveRule(kind: string): Promise<boolean> {
     if (draft.saved === null) return false;
     const current = draft.value.rules[kind] ?? defaultRule(kind as RuleKind);
+    saveVersion += 1;
     const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "rule", rule: current }, "Не удалось сохранить правило.");
     if (!sent.ok) { dash.fail(sent.error); return false; }
     const saved = { ...current, ...(sent.data.syncState ? { syncState: sent.data.syncState } : {}) } as Rule;
     const apply = (value: AutomodDraft): AutomodDraft => ({ ...value, rules: { ...value.rules, [kind]: saved } });
     if (stableJson(draft.value.rules[kind] ?? defaultRule(kind as RuleKind), true) === stableJson(current, true)) draft.patch(apply);
     else draft.markSaved(apply);
+    load.reload();
     return true;
   }
 
   async function saveSettings(settingsToSave: AutomodSettings): Promise<boolean> {
+    saveVersion += 1;
     const sent = await apiJson<{ unchanged?: boolean; syncState?: Rule["syncState"] }>(guildEndpoint(guildId, "automod"), "PUT", { scope: "settings", settings: settingsToSave }, "Не удалось сохранить общие настройки.");
     if (!sent.ok) { dash.fail(sent.error); return false; }
     draft.markSaved(value => ({ ...value, settings: settingsToSave }));
@@ -77,6 +85,7 @@
       draft.setValue(value => ({ ...value, rules: markNativePending(value.rules) }));
       draft.markSaved(value => ({ ...value, rules: markNativePending(value.rules) }));
     }
+    load.reload();
     return true;
   }
 

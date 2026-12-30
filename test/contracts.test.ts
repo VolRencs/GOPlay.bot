@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppeal } from "../src/contracts/appeals.ts";
-import { SETTINGS_ENDPOINTS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
+import { SETTINGS_KEYS, parseLangInput, settingsEndpoint, toAuditDto as toAudit } from "../src/contracts/dashboard.ts";
 import { toDto as toEmbed, sendingToDto } from "../src/contracts/embeds.ts";
 import { parseLoggingInput } from "../src/contracts/logging.ts";
 import { fromDto as fromLevels, levelDefaultsDto, parseLevelsInput, toDto as toLevels } from "../src/contracts/levels.ts";
 import { fromDto as fromMusic, musicDefaults, parseMusicInput, toDto as toMusic } from "../src/contracts/music.ts";
-import { parseAutoroleInput, toDto as toRole } from "../src/contracts/roles.ts";
+import { emptyRolePanelForm, groupRolePanels, parseAutoroleInput, rolePanelFormFromDraft, rolePanelFormFromSaved, toDto as toRole } from "../src/contracts/roles.ts";
 import { parseTempchannelsInput, toDto as toTempPreset } from "../src/contracts/tempchannels.ts";
 import { fromDto as fromWelcome, parseWelcomeInput, toDto as toWelcome, welcomeDefaults } from "../src/contracts/welcome.ts";
 import { welcomeValues } from "../src/lib/welcome.ts";
+import { field, parseSchema } from "../src/contracts/fields.ts";
 
 test("welcome DTO converts booleans and image config", () => {
   const dto = toWelcome({ enabled: 1, channel_id: "1", message: "Hi", image_enabled: 0, background_path: null, image_config_json: "{}", goodbye_enabled: 1, goodbye_channel_id: null, goodbye_message: "Bye" });
@@ -75,12 +76,9 @@ test("role, appeal, audit and temp DTOs expose camelCase", () => {
   assert.equal(preset.config.canManageAccess, false);
 });
 
-test("settings registry maps every key to a unique endpoint", () => {
-  const endpoints = Object.values(SETTINGS_ENDPOINTS);
-  assert.equal(new Set(endpoints).size, endpoints.length);
-  for (const [key, segment] of Object.entries(SETTINGS_ENDPOINTS)) {
-    assert.equal(settingsEndpoint("g1", key as keyof typeof SETTINGS_ENDPOINTS), `/api/guilds/g1/${segment}`);
-  }
+test("settings registry maps every key to its endpoint", () => {
+  assert.equal(new Set(SETTINGS_KEYS).size, SETTINGS_KEYS.length);
+  for (const key of SETTINGS_KEYS) assert.equal(settingsEndpoint("g1", key), `/api/guilds/g1/${key}`);
 });
 
 test("contract parsers accept valid input and reject invalid values", () => {
@@ -105,6 +103,7 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseLevelsInput({ settings: { ...levelDefaultsDto, xpPerMessage: -1 }, rewards: [] }).ok, false);
   assert.equal(parseWelcomeInput({ ...welcomeDefaults }).ok, true);
   assert.equal(parseWelcomeInput({ ...welcomeDefaults, message: 1 }).ok, false);
+  assert.equal(parseWelcomeInput({ ...welcomeDefaults, enabled: false, channelId: 0 as never }).ok, false, "falsy не-строка не должна считаться пустым каналом");
   assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345"], config: {} }] }).ok, true);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "", triggerChannelIds: [], config: {} }] }).ok, false);
   assert.equal(parseTempchannelsInput({ presets: [{ name: "Room", triggerChannelIds: ["123456789012345", "bad"], config: {} }] }).ok, false, "невалидный канал-триггер отклоняется");
@@ -117,4 +116,82 @@ test("contract parsers accept valid input and reject invalid values", () => {
   assert.equal(parseAppealReviewInput({ action: "deleted" }).ok, false);
   assert.equal(parseAppealListQuery(new URL("https://example.test/api?status=unknown"), "g1").ok, false);
   assert.equal(parseAppealListQuery(new URL("https://example.test/api?status=approved"), "g1").ok, true);
+});
+
+test("role panel form model groups rows and restores sendings", () => {
+  const rows = [
+    { id: 1, channelId: "c1", messageId: "m1", title: "Panel", style: "buttons", roleLimit: 0, roleMode: "toggle", notifyEnabled: true, notifyTemplate: null, roleId: "r1", label: "One", emoji: "✅", buttonColor: "primary" },
+    { id: 1, channelId: "c1", messageId: "m1", title: "Panel", style: "buttons", roleLimit: 0, roleMode: "toggle", notifyEnabled: true, notifyTemplate: null, roleId: "r2", label: null, emoji: null, buttonColor: "danger" },
+    { id: 2, channelId: null, messageId: null, title: null, style: "weird", roleLimit: 1, roleMode: "bad", notifyEnabled: false, notifyTemplate: null, roleId: null, label: null, emoji: null, buttonColor: null },
+  ];
+  const panels = groupRolePanels(rows);
+  assert.equal(panels.length, 2);
+  assert.equal(panels[0]?.options.length, 2);
+  assert.equal(panels[1]?.style, "buttons");
+  assert.equal(panels[1]?.roleMode, "toggle");
+  assert.equal(rolePanelFormFromSaved(panels[0]!, [{ id: 9, channelId: "c1", messageId: "m1" }]).sendingId, "9");
+  assert.equal(rolePanelFormFromSaved(panels[1]!, []).sendingId, "");
+  assert.equal(emptyRolePanelForm().options.length, 1);
+});
+
+test("rolePanelFormFromDraft восстанавливает черновик и чинит повреждённые поля", () => {
+  const restored = rolePanelFormFromDraft({
+    panelId: 7,
+    sendingId: "12",
+    options: [{ roleId: "123456789012345", label: "Роль", emoji: "✅", buttonColor: "danger" }, { roleId: "", label: "skip" }, null],
+    style: "select",
+    limit: 3,
+    mode: "add",
+    notify: false,
+    template: "Привет",
+  });
+  assert.equal(restored?.panelId, 7);
+  assert.equal(restored?.options.length, 1);
+  assert.equal(restored?.style, "select");
+  assert.equal(restored?.notify, false);
+  assert.equal(restored?.template, "Привет");
+  const broken = rolePanelFormFromDraft({ style: "weird", mode: "bad", options: "nope", template: 42 });
+  assert.equal(broken?.style, "buttons");
+  assert.equal(broken?.mode, "toggle");
+  assert.equal(broken?.options.length, 1);
+  assert.equal(broken?.panelId, undefined);
+  assert.equal(broken?.notify, true);
+});
+
+test("field schema: общие правила полей собирают валидный объект и объясняют ошибки", () => {
+  const schema = {
+    enabled: field.boolean("bad boolean"),
+    count: field.integer(1, 3, "bad count"),
+    name: field.string(4, "bad string"),
+    mode: field.enumOf(["a", "b"] as const, "bad enum"),
+    channelId: field.snowflakeOrNull("bad channel", true),
+    ids: field.snowflakeList({
+      missingAsEmpty: true,
+      maxItems: 2,
+      arrayError: "bad list",
+      itemError: "bad item",
+      maxError: "too many",
+    }),
+    nested: field.object({ level: field.integer(1, 2, "bad level") }, "bad nested"),
+  };
+  const valid = parseSchema({
+    enabled: true,
+    count: 2,
+    name: "test",
+    mode: "a",
+    ids: ["123456789012345", "123456789012345"],
+    nested: { level: 1 },
+  }, schema, "not an object");
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.value.enabled, true);
+    assert.equal(valid.value.channelId, null);
+    assert.deepEqual(valid.value.ids, ["123456789012345"]);
+  }
+  assert.equal(parseSchema([], schema, "not an object").ok, false);
+  assert.equal(parseSchema({ count: 0 }, schema, "not an object").ok, false);
+  assert.equal(parseSchema({ count: 2, name: "test", mode: "c" }, schema, "not an object").ok, false);
+  assert.equal(parseSchema({ count: 2, name: "test", mode: "a", ids: ["1", "2", "3"] }, schema, "not an object").ok, false);
+  assert.equal(parseSchema({ count: 2, name: "test", mode: "a", ids: ["bad"] }, schema, "not an object").ok, false);
+  assert.equal(parseSchema({ count: 2, name: "test", mode: "a", ids: [], nested: {} }, schema, "not an object").ok, false);
 });

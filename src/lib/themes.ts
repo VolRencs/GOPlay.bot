@@ -16,3 +16,9 @@ export function themeColor(id: ThemeId): string {
     ?? THEMES.find(entry => entry.id === DEFAULT_THEME)!;
   return theme.preview[0];
 }
+
+export function applyDocumentTheme(theme: ThemeId): void {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor(theme));
+}

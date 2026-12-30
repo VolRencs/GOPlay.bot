@@ -31,17 +31,22 @@ async function request<T>(url: string, init: RequestInit, failMessage: string): 
   }
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export function apiGet<T>(url: string, signal?: AbortSignal): Promise<ApiResult<T>> {
   return apiSend<T>(url, signal ? { signal } : {}, "Не удалось загрузить данные.");
 }
 
-export function apiSend<T>(url: string, init: RequestInit, failMessage: string): Promise<ApiResult<T>> {
+export function apiSend<T>(url: string, init: RequestInit, failMessage: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<ApiResult<T>> {
   const method = (init.method ?? "GET").toUpperCase();
-  return request<T>(url, method === "GET" ? { cache: "no-store", ...init } : init, failMessage);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const timedInit = { ...init, signal };
+  return request<T>(url, method === "GET" ? { cache: "no-store", ...timedInit } : timedInit, failMessage);
 }
 
 export function apiUpload<T>(url: string, body: FormData, failMessage: string): Promise<ApiResult<T>> {
-  return apiSend<T>(url, { method: "POST", body, signal: AbortSignal.timeout(60_000) }, failMessage);
+  return apiSend<T>(url, { method: "POST", body }, failMessage, 60_000);
 }
 
 export function apiJson<T>(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body: unknown, failMessage: string): Promise<ApiResult<T>> {

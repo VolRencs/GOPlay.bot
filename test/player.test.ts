@@ -4,13 +4,15 @@ import { useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-player-");
 const {
+  isNaturalEnd, isRetryableFailure, nextLoopMode, fmtTime,
+  partitionByIndices, moveWithinList, shuffleWithin, pickFollowTarget, nextRecoveryAction,
+} = await import("../src/lib/player/types.ts");
+const {
   pickAudioFormat, formatHeaders, formatExpiresAt,
   mapBackendError, safeMediaTarget, normalizeTrackKey, isAllowedStreamUrl,
-  isSingleYouTubeVideoUrl, pickFollowTarget,
-  isNaturalEnd, isRetryableFailure, nextLoopMode, fmtTime,
-  partitionByIndices, moveWithinList, shuffleWithin,
-  ffmpegArgs, shouldDropTrackOnHydration, redactMediaUrl, runInResolveSlot,
-} = await import("../src/lib/player/index.ts");
+  isSingleYouTubeVideoUrl, shouldDropTrackOnHydration, redactMediaUrl, runInResolveSlot,
+} = await import("../src/lib/player/resolver.ts");
+const { ffmpegArgs } = await import("../src/lib/player/session.ts");
 
 const pickUrl = (meta: Record<string, unknown>): string | null => {
   const url = pickAudioFormat(meta)?.url;
@@ -221,4 +223,10 @@ test("runInResolveSlot возвращает таймаут, не дожидая�
   assert.ok(Date.now() - started < 500, "таймауты не ждут завершения native-вызова");
   for (const item of deferred) item.resolve("late");
   await new Promise(resolve => setTimeout(resolve, 20));
+});
+
+test("nextRecoveryAction: resume → restart → fail", () => {
+  assert.equal(nextRecoveryAction("none"), "resume");
+  assert.equal(nextRecoveryAction("resumed"), "restart");
+  assert.equal(nextRecoveryAction("restarted"), "fail");
 });

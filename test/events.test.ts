@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { seedGuilds, useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-events-test-");
-import type { EventInputDto } from "../src/contracts/events.ts";
+import { emptyEventForm, eventDraftFromItem, eventFormFromDraft, eventPayloadFromDraft, nonEmptyFields, parseReminderInput, type EventInputDto } from "../src/contracts/events.ts";
 const { db } = await import("../src/db/database.ts");
 const store = await import("../src/lib/events/store.ts");
-const embed = await import("../src/lib/events/embed.ts");
-const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
+const embed = await import("../src/lib/events/store.ts");
+const { applyEventRole, insertEvent, updateEvent, getEvent, getEventInGuild, listEventsPage, deleteEvent, eventCounts, joinEvent, leaveEvent, nextScheduledEvent, removeParticipant, removeParticipantFromGuild, claimReminder, dueReminders, sendReminderDm, transitionDueEvents, clampEventInput, updateEventMessage, detachEventMessage } = store;
 const listEvents = (guildId: string) => listEventsPage(guildId, 1000, 0).events;
 const { parseEventEmbed, parseEventButtons, renderEventEmbed, renderEventButtons, renderableOf } = embed;
 
@@ -147,6 +147,22 @@ test("manual live transition of a recurring event schedules the next occurrence"
   assert.equal(followers.length, 1, "следующее повторение запланировано");
 });
 
+test("updateEvent обновляет и удаляет следующий экземпляр повторяющейся серии", () => {
+  const recurrence = { freq: "daily" as const, interval: 1 };
+  const row = insertEvent("g3", { ...baseInput(), recurrence });
+  const live = updateEvent("g3", row.id, { ...baseInput(), recurrence, status: "live" })!;
+  const followerBefore = nextScheduledEvent("g3", row.id);
+  assert.ok(followerBefore);
+  const changed = { ...baseInput(), recurrence, status: "live" as const, scheduledAt: live.scheduled_at, embed: { ...baseInput().embed, title: "Новый заголовок" } };
+  updateEvent("g3", row.id, changed);
+  const followerAfter = nextScheduledEvent("g3", row.id);
+  assert.ok(followerAfter);
+  assert.equal(followerAfter.id, followerBefore.id, "экземпляр серии переиспользуется");
+  assert.equal(parseEventEmbed(followerAfter.embed_json).title, "Новый заголовок");
+  updateEvent("g3", row.id, { ...changed, recurrence: { freq: "none", interval: 1 } });
+  assert.equal(nextScheduledEvent("g3", row.id), undefined, "отключение повтора убирает запланированный экземпляр");
+});
+
 test("updateEvent completes the event: stats snapshot and reminder cleanup", () => {
   const row = insertEvent("g1", baseInput());
   joinEvent(row.id, "u1", "g1");
@@ -259,10 +275,68 @@ test("listEventsPage отдаёт total и соблюдает limit/offset", () 
   assert.notEqual(first.events[0]!.id, second.events[0]!.id);
 });
 
-test("applyEventRole and sendReminderDm are no-ops without a token", async () => {
+test("applyEventRole and sendReminderDm do not confirm delivery without a token", async () => {
   await withToken("", async () => {
     const row = insertEvent("g1", baseInput());
     await applyEventRole("g1", "u1", row.event_role_id, true);
-    assert.equal(await sendReminderDm("u1", row), false);
+    assert.equal(await sendReminderDm("u1", row), "retry");
   });
+});
+
+test("event form model: item → payload and draft restoration", () => {
+  const row = { ...baseInput(), id: "evt-1", stats: null, counts: { joined: 2, waitlist: 0 }, participants: [] };
+  const draft = eventDraftFromItem(row);
+  assert.equal(draft.title, "Киновечер");
+  assert.equal(draft.joinLabel, "Участвовать");
+  const payload = eventPayloadFromDraft(draft, { scheduledAt: 1_700_000_000_000 });
+  assert.equal(payload.title, undefined);
+  assert.deepEqual((payload.payload as { title: string }).title, "Киновечер");
+  assert.deepEqual(parseReminderInput(" 60, bad, 1440, -1 "), [60, 1440]);
+  assert.deepEqual(nonEmptyFields([{ name: "A", value: "B" }, { name: " ", value: "x" }]), [{ name: "A", value: "B" }]);
+  const current = emptyEventForm();
+  const restored = eventFormFromDraft({ editingId: "evt-1", title: "Новое", status: "live", joinStyle: "danger", reminders: "60", timestamp: false }, current);
+  assert.equal(restored?.editingId, "evt-1");
+  assert.equal(restored?.draft.title, "Новое");
+  assert.equal(restored?.draft.status, "live");
+  assert.equal(restored?.draft.joinStyle, "danger");
+  assert.equal(restored?.draft.timestamp, false);
+  assert.equal(eventFormFromDraft({ editingId: "x" }, current), null);
+});
+
+test("runGuildCleanup: валидация цели, очистка audit, маркер и запись аудита", async () => {
+  const { runGuildCleanup } = await import("../src/lib/server-cleanup.ts");
+  const actor = { id: "u-cleanup", name: "Модератор" };
+  await assert.rejects(runGuildCleanup("g1", actor, "unknown"), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 400);
+  db.prepare("INSERT OR IGNORE INTO guilds(id,name) VALUES('g-clean','G')").run();
+  const markerBefore = db.prepare("SELECT updated_at FROM cleanup_markers WHERE guild_id='g-clean' AND target='audit'").get();
+  assert.equal(markerBefore, undefined);
+  const result = await runGuildCleanup("g-clean", actor, "audit");
+  assert.deepEqual(result, { ok: true, removed: 0 });
+  const marker = db.prepare("SELECT updated_at FROM cleanup_markers WHERE guild_id='g-clean' AND target='audit'").get() as { updated_at: number };
+  assert.ok(marker.updated_at > 0);
+  const version = db.prepare("SELECT version FROM guild_settings_version WHERE guild_id='g-clean'").get() as { version: number };
+  assert.equal(version.version, 1);
+  const audit = db.prepare("SELECT summary FROM dashboard_audit WHERE guild_id='g-clean' ORDER BY id DESC LIMIT 1").get() as { summary: string };
+  assert.match(audit.summary, /Очищено/);
+});
+
+test("events service: ошибки ApiError и удаление участника без Discord", async () => {
+  const { deleteGuildEvent, saveGuildEvent } = await import("../src/lib/events/service.ts");
+  const actor = { id: "u-events", name: "Тестер" };
+  await assert.rejects(saveGuildEvent("g1", actor, null, {}), /Выберите канал/);
+  await withToken("", async () => {
+    const payload = { channelId: "111111111111111111", scheduledAt: now + 3_600_000, payload: { title: "Тест" } };
+    await assert.rejects(saveGuildEvent("g1", actor, null, payload), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 503);
+  });
+  await assert.rejects(deleteGuildEvent("g1", actor, "missing", "bad"), /Некорректный ID участника/);
+  await assert.rejects(deleteGuildEvent("g1", actor, "missing", null), /Событие не найдено/);
+
+  const row = insertEvent("g1", baseInput());
+  const participantId = "123456789012345";
+  assert.equal(joinEvent(row.id, participantId, "g1").ok, true);
+  await withToken("", async () => {
+    const result = await deleteGuildEvent("g1", actor, row.id, participantId);
+    assert.deepEqual(result, { ok: true, promotedUserId: null });
+  });
+  assert.equal(eventCounts(row.id).joined, 0);
 });

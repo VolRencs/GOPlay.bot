@@ -8,7 +8,6 @@ type EventBinding = {
   handler: (...args: unknown[]) => unknown;
   order: number;
   once: boolean;
-  fired: boolean;
 };
 
 type InteractionHandler = (interaction: Interaction) => unknown;
@@ -37,7 +36,6 @@ export class BotRuntime {
       handler: handler as (...args: unknown[]) => unknown,
       order: options.order ?? 0,
       once: options.once ?? false,
-      fired: false,
     });
     bindings.sort((left, right) => left.order - right.order);
     this.handlers.set(event, bindings);
@@ -100,14 +98,12 @@ export class BotRuntime {
       if (this.stopped) return;
       const bindings = this.handlers.get(event);
       if (!bindings) return;
-      if (event === Events.GuildDelete) {
+      if (event === Events.GuildDelete || event === Events.GuildCreate) {
         const guild = args[0] as { available?: boolean } | undefined;
         if (guild && guild.available === false) return;
       }
       for (const binding of [...bindings]) {
-        if (binding.once && binding.fired) continue;
         if (binding.once) {
-          binding.fired = true;
           const index = bindings.indexOf(binding);
           if (index !== -1) bindings.splice(index, 1);
         }
@@ -120,3 +116,29 @@ export class BotRuntime {
 }
 
 export const runtime = new BotRuntime();
+
+export function on<K extends keyof ClientEvents>(
+  _client: Client,
+  event: K,
+  tag: string,
+  handler: (...args: ClientEvents[K]) => unknown,
+  options: { order?: number } = {},
+): void {
+  runtime.on(event, tag, handler, options);
+  runtime.attach(_client);
+}
+
+export function onOnce<K extends keyof ClientEvents>(
+  _client: Client,
+  event: K,
+  tag: string,
+  handler: (...args: ClientEvents[K]) => unknown,
+  options: { order?: number } = {},
+): void {
+  runtime.on(event, tag, handler, { ...options, once: true });
+  runtime.attach(_client);
+}
+
+export function onInteraction(tag: string, handler: (interaction: Interaction) => unknown): void {
+  runtime.onInteraction(tag, handler);
+}

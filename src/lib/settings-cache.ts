@@ -56,9 +56,15 @@ type Entry<V> = { value: V; version: number; expiresAt: number };
  * Cache that invalidates as soon as the guild settings generation changes.
  * The TTL is only a safety net for writes that bypass bumpSettingsVersion.
  */
+const cacheInvalidators = new Set<(guildId: string) => void>();
+
+export function invalidateGuildCaches(guildId: string): void {
+  for (const invalidate of cacheInvalidators) invalidate(guildId);
+}
+
 export function createVersionedCache<K, V>({ load, guildOf }: VersionedCacheOptions<K, V>) {
   const entries = new Map<K, Entry<V>>();
-  return {
+  const cache = {
     get(key: K): V {
       const version = guildSettingsVersion(guildOf(key));
       const hit = entries.get(key);
@@ -80,6 +86,8 @@ export function createVersionedCache<K, V>({ load, guildOf }: VersionedCacheOpti
       for (const key of entries.keys()) if (guildOf(key) === guildId) entries.delete(key);
     },
   };
+  cacheInvalidators.add(cache.deleteGuild);
+  return cache;
 }
 
 export function createGuildSettingsCache<V>(load: (guildId: string) => V) {

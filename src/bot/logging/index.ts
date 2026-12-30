@@ -7,9 +7,9 @@ import { safeJson } from "../../lib/json.ts";
 import { ttlCacheAsync } from "../../lib/cache.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
-import { guildLang } from "../../lib/i18n/bot.ts";
-import { isEmbedLimitError, renderLogEvent, takeLogBatch } from "../../lib/logging/render.ts";
-import { type LogEvent, type LogType } from "../../lib/logging/registry.ts";
+import { guildLang } from "../../lib/i18n.ts";
+import { isEmbedLimitError, renderLogEvent, takeLogBatch } from "../../lib/logging.ts";
+import { type LogEvent, type LogType } from "../../contracts/logging.ts";
 import { runtime } from "../runtime/registry.ts";
 
 let client: Client | null = null;
@@ -29,7 +29,6 @@ const settingsCache = createGuildSettingsCache<{ channelId: string | null; categ
   }
 });
 
-export const invalidateLoggingSettings = settingsCache.delete;
 
 export function loggingCategoryEnabled(guildId: string, type: LogType): boolean {
   const settings = settingsCache.get(guildId);
@@ -73,6 +72,13 @@ export async function resolveChannel(channelId: string, strict = false): Promise
 
 export function invalidateLogChannel(channelId: string): void {
   channelCache.delete(channelId);
+}
+
+const pendingTasks = new Set<Promise<unknown>>();
+
+export function trackLogTask(task: Promise<unknown>): void {
+  pendingTasks.add(task);
+  void task.then(() => pendingTasks.delete(task), () => pendingTasks.delete(task));
 }
 
 const MAX_QUEUE = 1000;
@@ -207,7 +213,7 @@ export async function flushLogs(): Promise<void> {
     if (editLogs.size) flushEditLogs();
     for (const channelId of queues.keys()) void drainChannel(channelId).catch(error => logger.error("[LOG] Ошибка отправки логов при остановке", channelId, error));
     const pending = [...queues.values()].reduce((sum, list) => sum + list.length, 0);
-    if (!pending && !draining.size && !editLogs.size) return;
+    if (!pending && !draining.size && !editLogs.size && !pendingTasks.size) return;
     await sleep(100);
   }
   logger.warn("[LOG] Часть логов не успела отправиться при остановке");

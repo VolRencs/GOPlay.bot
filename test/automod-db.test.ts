@@ -66,3 +66,38 @@ test("automod sync: stale result does not overwrite a newer pending rule", async
   markNativeSynced("g1", "keywords", "fresh", current.updatedAt);
   assert.equal(getNativeRules("g1").find(rule => rule.kind === "keywords")?.syncState, "synced");
 });
+
+test("automod service: валидация, unchanged, запись правила и аудит", async () => {
+  const { automodSnapshot, updateAutomod } = await import("../src/lib/automod/service.ts");
+  const { getAutomodRule } = await import("../src/db/automod.ts");
+  await seedGuilds(["g-svc"]);
+  const actor = { id: "u1", name: "Тестер" };
+  const version = () => (db.prepare("SELECT version FROM guild_settings_version WHERE guild_id='g-svc'").get() as { version: number } | undefined)?.version ?? 0;
+  const audits = () => (db.prepare("SELECT COUNT(*) AS n FROM dashboard_audit WHERE guild_id='g-svc'").get() as { n: number }).n;
+
+  await assert.rejects(updateAutomod("g-svc", actor, { scope: "unknown" }), /Неизвестная область/);
+  await assert.rejects(updateAutomod("g-svc", actor, { scope: "rule", rule: { kind: "caps", engine: "discord" } }), /Движок правила/);
+  const unchanged = await updateAutomod("g-svc", actor, { scope: "settings", settings: { exemptRoleIds: [], exemptChannelIds: [], trapChannelId: null, alertChannelId: null } });
+  assert.deepEqual(unchanged, { ok: true, unchanged: true });
+  assert.equal(version(), 0);
+
+  const caps = {
+    kind: "caps", engine: "bot", enabled: true,
+    config: { minLetters: 5, percent: 75 },
+    punishment: "warn", timeoutSeconds: 600, escalation: false,
+  };
+  const saved = await updateAutomod("g-svc", actor, { scope: "rule", rule: caps });
+  assert.deepEqual(saved, { ok: true, syncState: "synced" });
+  assert.equal(getAutomodRule("g-svc", "bot", "caps")?.enabled, true);
+  assert.equal(version(), 1);
+  assert.equal(audits(), 1);
+
+  const again = await updateAutomod("g-svc", actor, { scope: "rule", rule: caps });
+  assert.deepEqual(again, { ok: true, unchanged: true });
+  assert.equal(version(), 1);
+  assert.equal(automodSnapshot("g-svc").rules.find(rule => rule.kind === "caps")?.enabled, true);
+
+  const native = await updateAutomod("g-svc", actor, { scope: "rule", rule: { ...caps, kind: "keywords", engine: "discord", config: { keywords: ["*bad*"], regex: [], allowList: [] } } });
+  assert.deepEqual(native, { ok: true, syncState: "pending" });
+  assert.equal(version(), 2);
+});

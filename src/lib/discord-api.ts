@@ -56,13 +56,22 @@ const dmChannels = ttlCacheAsync<string, string>(async (userId) => {
   return id;
 }, 300_000);
 
-export async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
-  if (!process.env.DISCORD_TOKEN) return false;
+export type DiscordDmResult = "sent" | "permanent" | "retry";
+
+export async function deliverDiscordDM(userId: string, content: string): Promise<DiscordDmResult> {
+  if (!process.env.DISCORD_TOKEN) return "retry";
   try {
     const headers = { "content-type": "application/json" };
     const channelId = await dmChannels.get(userId);
     const message = await discordFetch(`/channels/${channelId}/messages`, { method: "POST", headers, body: JSON.stringify({ content: content.slice(0, 2000) }) });
-    if (message.status === 404) dmChannels.delete(userId);
-    return message.ok;
-  } catch { return false; }
+    if (message.ok) return "sent";
+    if (message.status === 404) { dmChannels.delete(userId); return "retry"; }
+    return message.status === 403 ? "permanent" : "retry";
+  } catch (error) {
+    return error instanceof Error && error.message === "DM channel 403" ? "permanent" : "retry";
+  }
+}
+
+export async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
+  return (await deliverDiscordDM(userId, content)) === "sent";
 }

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { StatsGet } from "./types.ts";
+  import type { StatsGet } from "#contracts/dashboard.ts";
   import { apiGet } from "./api.ts";
-  import { createApiResource } from "./hooks.svelte.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
+  import { createApiResource } from "./state.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import CardHeader from "./ui/CardHeader.svelte";
   import StatCard from "./ui/StatCard.svelte";

@@ -1,17 +1,17 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
-  import { defaultTempConfig, type TempPresetDto, type TempchannelsDto } from "#contracts/tempchannels.ts";
+  import { defaultTempConfig, type TempPresetDto } from "#contracts/tempchannels.ts";
   import CheckList from "./ui/CheckList.svelte";
   import NumberField from "./ui/NumberField.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleList from "./ui/ToggleList.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
+  import TextField from "./ui/TextField.svelte";
   import Workbench from "./ui/Workbench.svelte";
-  import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
 
   const plural = new Intl.PluralRules("ru-RU");
   const pluralLabel = (count: number, one: string, few: string, many: string) => {
@@ -21,17 +21,7 @@
 
   const dash = useDashboard();
   const resources = $derived(dash.resources);
-  const tab = createSettingsTab<TempchannelsDto, TempchannelsDto>({
-    initial: { presets: [] },
-    fromGet: data => ({ presets: data.presets }),
-    toBody: value => ({ presets: value.presets }),
-    afterSave: (_value, data) => ({ presets: (data as TempchannelsDto).presets }),
-    loadError: "Не удалось загрузить временные каналы.",
-    saveError: "Не удалось сохранить временные каналы.",
-    savedMessage: "Настройки временных каналов сохранены.",
-    settingsKey: "tempchannels",
-    sortArrays: true,
-  });
+  const tab = createSettingsTab("tempchannels");
   let editingId = $state<number | null>(null);
   let editingName = "";
   let editingIndex = -1;
@@ -78,13 +68,11 @@
 
 <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
   <section class="panel-stack">
-    <Workbench>
+    <Workbench listLabel={`Шаблоны · ${pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")}`}>
+      {#snippet listAction()}
+        <button type="button" class="btn secondary small" onclick={newPreset}>Новый</button>
+      {/snippet}
       {#snippet list()}
-        <WorkbenchSideHead label={`Шаблоны · ${pluralLabel(value.presets.length, "шаблон", "шаблона", "шаблонов")}`}>
-          {#snippet action()}
-            <button type="button" class="btn secondary small" onclick={newPreset}>Новый</button>
-          {/snippet}
-        </WorkbenchSideHead>
         {#if value.presets.length}
           {#each value.presets as preset (preset.id)}
             {const active = $derived(preset.id === editingId)}
@@ -109,7 +97,7 @@
             <div class="rule-config">
             <div class="settings-stack field-wide">
               <div class="settings-field-grid">
-                <label>Название шаблона<input value={editing.name} maxlength={100} oninput={e => update({ name: e.currentTarget.value })} /></label>
+                <TextField label="Название шаблона" value={editing.name} maxlength={100} onChange={name => update({ name })} />
                 <label>
                   Категория создания
                   <Select
@@ -119,7 +107,7 @@
                     options={[{ value: "", label: "Без категории" }, ...categories.map(c => ({ value: c.id, label: c.name }))]}
                   />
                 </label>
-                <label>Шаблон названия<input value={editing.config.nameTemplate} maxlength={100} oninput={e => update({ config: { ...editing.config, nameTemplate: e.currentTarget.value } })} /></label>
+                <TextField label="Шаблон названия" value={editing.config.nameTemplate} maxlength={100} onChange={nameTemplate => update({ config: { ...editing.config, nameTemplate } })} />
                 <NumberField label="Лимит участников" hint="(0 — без лимита)" min={0} max={99} value={editing.config.userLimit} onChange={userLimit => update({ config: { ...editing.config, userLimit: Math.trunc(userLimit) } })} />
               </div>
               <p class="hint">Переменные: <code>{"{username}"}</code>, <code>{"{displayName}"}</code>, <code>{"{user}"}</code>.</p>

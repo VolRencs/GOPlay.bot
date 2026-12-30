@@ -1,4 +1,4 @@
-import type { Bi, Locale } from "./i18n/core.ts";
+import type { Bi, Locale } from "./i18n.ts";
 
 type PunishmentKey = "none" | "warn" | "timeout" | "kick" | "ban" | "untimeout" | "automod";
 export const punishmentLabelsM: Record<PunishmentKey, Bi> = {

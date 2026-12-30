@@ -1,6 +1,7 @@
 import { clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS, MAX_MUSIC_LEAVE_SECONDS, MIN_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
 import { isSnowflake } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
+import { field, parseSchema } from "./fields.ts";
 
 export type MusicDomain = {
   command_channel_id: string | null;
@@ -51,43 +52,65 @@ export function normalize(dto: MusicDto): MusicDto {
   };
 }
 
-const isValidCommandChannel = (value: unknown): boolean =>
-  value === undefined || value === null || (typeof value === "string" && (value === "" || isSnowflake(value)));
+const parseMusicIds = (value: unknown, fallback: string[]): ParseResult<string[]> => {
+  const source = value === undefined || value === null ? fallback : value;
+  if (!Array.isArray(source)) return { ok: false, error: "Некорректный список каналов или ролей." };
+  if (!source.every(isSnowflake)) return { ok: false, error: "Некорректный ID канала или роли." };
+  if (source.length > 50) return { ok: false, error: "Слишком много каналов или ролей: максимум 50." };
+  return { ok: true, value: source as string[] };
+};
+
+function musicSchema(current: MusicDto) {
+  return {
+    voiceChannelIds: field.custom<string[]>(value => {
+      const parsed = parseMusicIds(value, current.voiceChannelIds);
+      if (!parsed.ok) return parsed;
+      if (new Set(parsed.value).size !== parsed.value.length) return { ok: false, error: "Голосовые каналы повторяются." };
+      return parsed;
+    }),
+    allowedRoleIds: field.custom<string[]>(value => {
+      const parsed = parseMusicIds(value, current.allowedRoleIds);
+      return parsed.ok ? { ok: true, value: [...new Set(parsed.value)] } : parsed;
+    }),
+    playlistRoleIds: field.custom<string[]>(value => {
+      const source = value === undefined || value === null ? current.playlistRoleIds : value;
+      if (!Array.isArray(source) || !source.every(isSnowflake)) return { ok: false, error: "Некорректный ID роли для плейлистов." };
+      if (source.length > 50) return { ok: false, error: "Слишком много ролей плейлистов: максимум 50." };
+      return { ok: true, value: [...new Set(source as string[])] };
+    }),
+    playlistsEnabled: field.custom<boolean>(value => {
+      const raw = value === undefined ? current.playlistsEnabled : value;
+      return typeof raw === "boolean" ? { ok: true, value: raw } : { ok: false, error: "Некорректная настройка плейлистов." };
+    }),
+    leaveAfterSeconds: field.custom<number>(value => {
+      const raw = value === undefined ? current.leaveAfterSeconds : value;
+      if (typeof raw !== "number" || !Number.isInteger(raw)
+        || (raw !== 0 && (raw < MIN_MUSIC_LEAVE_SECONDS || raw > MAX_MUSIC_LEAVE_SECONDS))) {
+        return { ok: false, error: "Некорректный таймаут." };
+      }
+      return { ok: true, value: raw };
+    }),
+    commandChannelId: field.custom<string | null>(value => {
+      const raw = value === undefined ? current.commandChannelId : value;
+      if (raw === undefined || raw === null || raw === "") return { ok: true, value: null };
+      return typeof raw === "string" && isSnowflake(raw) ? { ok: true, value: raw } : { ok: false, error: "Некорректный ID канала." };
+    }),
+  };
+}
 
 export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<MusicDto> {
-  const value = body as Partial<MusicDto> | null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Некорректное тело запроса." };
-
-  const ids = value.voiceChannelIds ?? current.voiceChannelIds;
-  const roles = value.allowedRoleIds ?? current.allowedRoleIds;
-  if (!Array.isArray(ids) || !Array.isArray(roles)) return { ok: false, error: "Некорректный список каналов или ролей." };
-  if (!ids.every(id => isSnowflake(id)) || !roles.every(role => isSnowflake(role))) return { ok: false, error: "Некорректный ID канала или роли." };
-  if (ids.length > 50 || roles.length > 50) return { ok: false, error: "Слишком много каналов или ролей: максимум 50." };
-  if (new Set(ids).size !== ids.length) return { ok: false, error: "Голосовые каналы повторяются." };
-  const playlistRoles = value.playlistRoleIds ?? current.playlistRoleIds;
-  if (!Array.isArray(playlistRoles) || !playlistRoles.every(role => isSnowflake(role))) return { ok: false, error: "Некорректный ID роли для плейлистов." };
-  if (playlistRoles.length > 50) return { ok: false, error: "Слишком много ролей плейлистов: максимум 50." };
-  const playlistsEnabled = value.playlistsEnabled === undefined ? current.playlistsEnabled : value.playlistsEnabled;
-  if (typeof playlistsEnabled !== "boolean") return { ok: false, error: "Некорректная настройка плейлистов." };
-
-  const secondsRaw = value.leaveAfterSeconds === undefined ? current.leaveAfterSeconds : value.leaveAfterSeconds;
-  if (typeof secondsRaw !== "number" || !Number.isInteger(secondsRaw)
-    || (secondsRaw !== 0 && (secondsRaw < MIN_MUSIC_LEAVE_SECONDS || secondsRaw > MAX_MUSIC_LEAVE_SECONDS))) {
-    return { ok: false, error: "Некорректный таймаут." };
-  }
-  const rawCommandChannel = value.commandChannelId === undefined ? current.commandChannelId : value.commandChannelId;
-  if (!isValidCommandChannel(rawCommandChannel ?? null)) return { ok: false, error: "Некорректный ID канала." };
-  const commandChannelId = rawCommandChannel ? rawCommandChannel : null;
-
+  const parsed = parseSchema(body, musicSchema(current), "Некорректное тело запроса.");
+  if (!parsed.ok) return parsed;
+  const value = parsed.value;
   return {
     ok: true,
     value: {
-      commandChannelId,
-      voiceChannelIds: ids,
-      allowedRoleIds: [...new Set(roles)],
-      leaveAfterSeconds: secondsRaw,
-      playlistsEnabled,
-      playlistRoleIds: [...new Set(playlistRoles)],
+      commandChannelId: value.commandChannelId,
+      voiceChannelIds: value.voiceChannelIds,
+      allowedRoleIds: value.allowedRoleIds,
+      leaveAfterSeconds: value.leaveAfterSeconds,
+      playlistsEnabled: value.playlistsEnabled,
+      playlistRoleIds: value.playlistRoleIds,
     },
   };
 }

@@ -1,57 +1,42 @@
 import { ApplicationCommandOptionType, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, type ApplicationCommandDataResolvable, type ChatInputCommandInteraction } from "discord.js";
-import { commandsTr, guildLang, guildTr } from "../lib/i18n/bot.ts";
+import { commandsTr, guildLang, guildTr, trModeration } from "../lib/i18n.ts";
 import { BRAND_COLOR } from "../lib/colors.ts";
 import { roleRef, userRef } from "../lib/format.ts";
-import { trModeration } from "../lib/i18n/bot/moderation.ts";
 import { moderate } from "./moderation/index.ts";
-import type { LogType } from "../lib/logging/registry.ts";
+import type { LogType } from "../contracts/logging.ts";
 import { MAX_TIMEOUT_SECONDS } from "../lib/constants.ts";
 
-type CommandOption = { name: string; description: string; description_localizations?: Record<string, string>; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
+type CommandOption = { name: string; description: string; descriptionEn: string; description_localizations?: Record<string, string>; type: ApplicationCommandOptionType; required?: boolean; min_value?: number; max_value?: number };
 type ChannelAction = "purge" | "slowmode" | "lock" | "unlock";
 type CommandSpec = { name: string; description: string; descriptionEn: string; admin?: boolean; logType?: LogType; channelAction?: ChannelAction; options?: CommandOption[] };
 
 const COMMAND_SPECS: CommandSpec[] = [
-  { name: "play", description: "Включить музыку с YouTube в голосовом канале", descriptionEn: "Play music from YouTube in a voice channel", options: [{ name: "link", description: "Ссылка YouTube (видео или плейлист)", type: ApplicationCommandOptionType.String, required: true }] },
+  { name: "play", description: "Включить музыку с YouTube в голосовом канале", descriptionEn: "Play music from YouTube in a voice channel", options: [{ name: "link", description: "Ссылка YouTube (видео или плейлист)", descriptionEn: "YouTube link (video or playlist)", type: ApplicationCommandOptionType.String, required: true }] },
   { name: "stop", description: "Остановить музыку, очистить очередь и выйти из канала", descriptionEn: "Stop music, clear the queue and leave the voice channel" },
   { name: "ping", description: "Показать задержку бота до Discord", descriptionEn: "Show bot latency" },
   { name: "help", description: "Показать список команд и их описание", descriptionEn: "Show command list" },
-  { name: "user", description: "Информация о пользователе", descriptionEn: "User info", options: [{ name: "user", description: "Кого посмотреть (по умолчанию — вы)", type: ApplicationCommandOptionType.User }] },
+  { name: "user", description: "Информация о пользователе", descriptionEn: "User info", options: [{ name: "user", description: "Кого посмотреть (по умолчанию — вы)", descriptionEn: "User to inspect (defaults to you)", type: ApplicationCommandOptionType.User }] },
   { name: "server", description: "Информация о сервере", descriptionEn: "Server info" },
-  { name: "avatar", description: "Показать аватар пользователя", descriptionEn: "Show user's avatar", options: [{ name: "user", description: "Чей аватар (по умолчанию — ваш)", type: ApplicationCommandOptionType.User }] },
-  { name: "lvl", description: "Показать уровень участника", descriptionEn: "Show a member's level", options: [{ name: "user", description: "Чей уровень (по умолчанию — вы)", type: ApplicationCommandOptionType.User }] },
+  { name: "avatar", description: "Показать аватар пользователя", descriptionEn: "Show user's avatar", options: [{ name: "user", description: "Чей аватар (по умолчанию — ваш)", descriptionEn: "Whose avatar (defaults to yours)", type: ApplicationCommandOptionType.User }] },
+  { name: "lvl", description: "Показать уровень участника", descriptionEn: "Show a member's level", options: [{ name: "user", description: "Чей уровень (по умолчанию — вы)", descriptionEn: "Whose level (defaults to yours)", type: ApplicationCommandOptionType.User }] },
   { name: "top", description: "Топ участников сервера по уровню", descriptionEn: "Show the XP leaderboard" },
-  { name: "ban", description: "Забанить пользователя", descriptionEn: "Ban a user", admin: true, logType: "member_ban", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "kick", description: "Исключить пользователя с сервера", descriptionEn: "Kick a user", admin: true, logType: "member_kick", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: Math.floor(MAX_TIMEOUT_SECONDS / 60) }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "untimeout", description: "Снять тайм-аут с пользователя", descriptionEn: "Remove timeout", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "warn", description: "Выдать предупреждение пользователю", descriptionEn: "Warn a user", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", type: ApplicationCommandOptionType.String }] },
-  { name: "warnings", description: "Показать предупреждения пользователя", descriptionEn: "Show warnings", admin: true, options: [{ name: "user", description: "Пользователь", type: ApplicationCommandOptionType.User, required: true }] },
-  { name: "clearwarn", description: "Снять предупреждения: у пользователя или все на сервере", descriptionEn: "Clear warnings", admin: true, options: [{ name: "user", description: "Пользователь, которому снять предупреждения", type: ApplicationCommandOptionType.User }, { name: "all", description: "Снять все предупреждения на сервере", type: ApplicationCommandOptionType.Boolean }] },
-  { name: "purge", description: "Удалить последние сообщения канала", descriptionEn: "Delete recent channel messages", admin: true, channelAction: "purge", options: [{ name: "amount", description: "Количество (1-100)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 1, max_value: 100 }] },
-  { name: "slowmode", description: "Установить медленный режим канала", descriptionEn: "Set channel slowmode", admin: true, channelAction: "slowmode", options: [{ name: "seconds", description: "Секунды между сообщениями (0 — выключить)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 0, max_value: 21600 }] },
+  { name: "ban", description: "Забанить пользователя", descriptionEn: "Ban a user", admin: true, logType: "member_ban", options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", descriptionEn: "Reason", type: ApplicationCommandOptionType.String }] },
+  { name: "kick", description: "Исключить пользователя с сервера", descriptionEn: "Kick a user", admin: true, logType: "member_kick", options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", descriptionEn: "Reason", type: ApplicationCommandOptionType.String }] },
+  { name: "timeout", description: "Выдать тайм-аут (заглушить) пользователю", descriptionEn: "Timeout a user", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }, { name: "minutes", description: "Минуты (по умолчанию 10)", descriptionEn: "Minutes (default 10)", type: ApplicationCommandOptionType.Integer, min_value: 1, max_value: Math.floor(MAX_TIMEOUT_SECONDS / 60) }, { name: "reason", description: "Причина", descriptionEn: "Reason", type: ApplicationCommandOptionType.String }] },
+  { name: "untimeout", description: "Снять тайм-аут с пользователя", descriptionEn: "Remove timeout", admin: true, logType: "member_timeout", options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", descriptionEn: "Reason", type: ApplicationCommandOptionType.String }] },
+  { name: "warn", description: "Выдать предупреждение пользователю", descriptionEn: "Warn a user", admin: true, options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }, { name: "reason", description: "Причина", descriptionEn: "Reason", type: ApplicationCommandOptionType.String }] },
+  { name: "warnings", description: "Показать предупреждения пользователя", descriptionEn: "Show warnings", admin: true, options: [{ name: "user", description: "Пользователь", descriptionEn: "User", type: ApplicationCommandOptionType.User, required: true }] },
+  { name: "clearwarn", description: "Снять предупреждения: у пользователя или все на сервере", descriptionEn: "Clear warnings", admin: true, options: [{ name: "user", description: "Пользователь, которому снять предупреждения", descriptionEn: "User whose warnings to clear", type: ApplicationCommandOptionType.User }, { name: "all", description: "Снять все предупреждения на сервере", descriptionEn: "Clear all warnings on the server", type: ApplicationCommandOptionType.Boolean }] },
+  { name: "purge", description: "Удалить последние сообщения канала", descriptionEn: "Delete recent channel messages", admin: true, channelAction: "purge", options: [{ name: "amount", description: "Количество (1-100)", descriptionEn: "Amount (1-100)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 1, max_value: 100 }] },
+  { name: "slowmode", description: "Установить медленный режим канала", descriptionEn: "Set channel slowmode", admin: true, channelAction: "slowmode", options: [{ name: "seconds", description: "Секунды между сообщениями (0 — выключить)", descriptionEn: "Seconds between messages (0 to disable)", type: ApplicationCommandOptionType.Integer, required: true, min_value: 0, max_value: 21600 }] },
   { name: "lock", description: "Закрыть канал для отправки сообщений", descriptionEn: "Lock channel", admin: true, channelAction: "lock" },
   { name: "unlock", description: "Открыть канал для отправки сообщений", descriptionEn: "Unlock channel", admin: true, channelAction: "unlock" },
 ];
 
 
-const OPTION_DESCRIPTION_EN: Record<string, string> = {
-  "Ссылка YouTube (видео или плейлист)": "YouTube link (video or playlist)",
-  "Кого посмотреть (по умолчанию — вы)": "User to inspect (defaults to you)",
-  "Чей аватар (по умолчанию — ваш)": "Whose avatar (defaults to yours)",
-  "Чей уровень (по умолчанию — вы)": "Whose level (defaults to yours)",
-  "Пользователь": "User",
-  "Причина": "Reason",
-  "Минуты (по умолчанию 10)": "Minutes (default 10)",
-  "Пользователь, которому снять предупреждения": "User whose warnings to clear",
-  "Снять все предупреждения на сервере": "Clear all warnings on the server",
-  "Количество (1-100)": "Amount (1-100)",
-  "Секунды между сообщениями (0 — выключить)": "Seconds between messages (0 to disable)",
-};
-
-const localizeOption = (option: CommandOption): CommandOption => {
-  const english = OPTION_DESCRIPTION_EN[option.description];
-  return english ? { ...option, description_localizations: { "en-US": english, "en-GB": english } } : option;
+const localizeOption = (option: CommandOption): Omit<CommandOption, "descriptionEn"> => {
+  const { descriptionEn, ...rest } = option;
+  return { ...rest, description_localizations: { "en-US": descriptionEn, "en-GB": descriptionEn } };
 };
 
 export const commands: ApplicationCommandDataResolvable[] = COMMAND_SPECS.map(({ admin, descriptionEn, logType: _logType, channelAction: _channelAction, options, ...command }) => ({

@@ -2,8 +2,8 @@ import { stmt } from "../../db/statements.ts";
 import { count } from "../../lib/perf.ts";
 import { logger } from "../../lib/logger.ts";
 import { isMissingDiscordResource } from "../../lib/errors.ts";
-import { guildLang } from "../../lib/i18n/bot.ts";
-import { getSessionTextChannelId, playbackStateOf } from "../../lib/player/index.ts";
+import { guildLang } from "../../lib/i18n.ts";
+import { getSessionTextChannelId, playbackStateOf } from "../../lib/player/session.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { renderMusicPanel } from "./panel.ts";
 

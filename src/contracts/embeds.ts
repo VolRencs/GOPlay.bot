@@ -1,4 +1,5 @@
-import { safeJson } from "../lib/json.ts";
+import { safeJson, asString } from "../lib/json.ts";
+import { BRAND_ACCENT, colorNumberToHex, hexToColorNumber } from "../lib/colors.ts";
 
 // Shared embed model for message and event composers; Discord limits live here.
 export type EmbedField = { name: string; value: string; inline?: boolean };
@@ -168,4 +169,118 @@ export function toDto(row: EmbedSource): EmbedDto {
 
 export function sendingToDto(row: EmbedSendingSource): EmbedSendingDto {
   return { id: row.id, embedId: row.embed_id, channelId: row.channel_id, messageId: row.message_id, sentAt: row.sent_at };
+}
+
+export type EmbedFieldsValue = { title: string; description: string; footer: string; fields: EmbedField[] };
+
+export type EmbedForm = {
+  id?: number;
+  published: boolean;
+  name: string;
+  mode: "embed" | "text";
+  title: string;
+  description: string;
+  footer: string;
+  author: string;
+  authorUrl: string;
+  authorIcon: string;
+  color: string;
+  fields: EmbedField[];
+  image: string;
+  thumbnail: string;
+};
+
+export const emptyEmbedForm = (): EmbedForm => ({
+  published: false,
+  name: "",
+  mode: "embed",
+  title: "",
+  description: "",
+  footer: "",
+  author: "",
+  authorUrl: "",
+  authorIcon: "",
+  color: BRAND_ACCENT,
+  fields: [],
+  image: "",
+  thumbnail: "",
+});
+
+export function asEmbedFields(value: unknown): EmbedField[] {
+  return Array.isArray(value)
+    ? value.map(field => {
+      const item = (field ?? {}) as { name?: unknown; value?: unknown; inline?: unknown };
+      return { name: asString(item.name), value: asString(item.value), inline: Boolean(item.inline) };
+    })
+    : [];
+}
+
+export function embedFormFromItem(item: EmbedDto): EmbedForm {
+  const payload = item.payload;
+  return {
+    id: item.id,
+    published: Boolean(item.messageId),
+    name: item.name,
+    mode: item.mode,
+    title: payload.title ?? "",
+    description: payload.description ?? "",
+    footer: payload.footer?.text ?? "",
+    author: payload.author?.name ?? "",
+    authorUrl: payload.author?.url ?? "",
+    authorIcon: payload.author?.iconUrl ?? "",
+    color: colorNumberToHex(payload.color),
+    fields: (payload.fields ?? []).map(field => ({ ...field, inline: Boolean(field.inline) })),
+    image: payload.image?.url ?? "",
+    thumbnail: payload.thumbnail?.url ?? "",
+  };
+}
+
+export function embedFormPayload(form: EmbedForm): EmbedPayload {
+  return {
+    title: form.title,
+    description: form.description,
+    color: hexToColorNumber(form.color),
+    footer: { text: form.footer },
+    ...(form.author.trim() ? {
+      author: {
+        name: form.author,
+        ...(form.authorUrl.trim() ? { url: form.authorUrl.trim() } : {}),
+        ...(form.authorIcon ? { iconUrl: form.authorIcon } : {}),
+      },
+    } : {}),
+    fields: form.fields,
+    image: { url: form.image },
+    thumbnail: { url: form.thumbnail },
+  };
+}
+
+export function embedPayloadAssets(payload: EmbedPayload | undefined) {
+  return {
+    image: payload?.image?.url ?? "",
+    thumbnail: payload?.thumbnail?.url ?? "",
+    authorIcon: payload?.author?.iconUrl ?? "",
+  };
+}
+
+export function embedFormFromDraft(saved: Record<string, unknown>): { form: EmbedForm; pendingId?: number } | null {
+  const savedId = typeof saved.id === "number" && Number.isInteger(saved.id) && saved.id > 0 ? saved.id : undefined;
+  if (savedId === undefined && !Object.keys(saved).length) return null;
+  const savedColor = asString(saved.color, BRAND_ACCENT);
+  const form: EmbedForm = {
+    ...(savedId !== undefined ? { id: savedId } : {}),
+    published: savedId !== undefined && saved.published === true,
+    name: asString(saved.name),
+    mode: saved.mode === "text" ? "text" : "embed",
+    title: asString(saved.title),
+    description: asString(saved.description),
+    footer: asString(saved.footer),
+    author: asString(saved.author),
+    authorUrl: asString(saved.authorUrl),
+    authorIcon: asString(saved.authorIcon),
+    color: /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : BRAND_ACCENT,
+    fields: asEmbedFields(saved.fields),
+    image: asString(saved.image),
+    thumbnail: asString(saved.thumbnail),
+  };
+  return savedId !== undefined ? { form, pendingId: savedId } : { form };
 }

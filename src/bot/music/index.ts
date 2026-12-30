@@ -2,16 +2,15 @@ import { Events, type Client } from "discord.js";
 import { logger } from "../../lib/logger.ts";
 import { stmt } from "../../db/statements.ts";
 import { resolveChannel } from "../logging/index.ts";
-import { musicSettingsFor } from "../../lib/settings-views.ts";
+import { musicSettingsFor } from "../../settings/index.ts";
 import { canConnectAndSpeak } from "./shared.ts";
-import { on, onInteraction, onOnce } from "../events.ts";
-import { runtime } from "../runtime/registry.ts";
+import { on, onInteraction, onOnce, runtime } from "../runtime/registry.ts";
 import { panels, refreshPanel, stopPanelManager } from "./panel-manager.ts";
 import { handleMusicSelect, handlePanelButton, startMusicInteractionTimers } from "./interactions.ts";
+import { pickFollowTarget } from "../../lib/player/types.ts";
 import {
-  getSessionTextChannelId, moveToVoice, pickFollowTarget, playbackStateOf,
-  refreshSessionActivity, setOnMusicChange, setOnTrackStart, setPlayerEnvironment,
-} from "../../lib/player/index.ts";
+  configurePlayerHooks, getSessionTextChannelId, moveToVoice, playbackStateOf, refreshSessionActivity,
+} from "../../lib/player/session.ts";
 
 export { handleMusicCommand, handleStopCommand } from "./command.ts";
 export function stopMusic(): void {
@@ -23,34 +22,34 @@ let registered = false;
 export function registerMusic(client: Client): void {
   if (registered) return;
   registered = true;
-  setOnMusicChange(refreshPanel);
   runtime.timer("music:progress", PANEL_PROGRESS_MS, "MUSIC:PROGRESS", () => {
     for (const guildId of panels.keys()) {
       if (playbackStateOf(guildId)) refreshPanel(guildId);
     }
   });
   startMusicInteractionTimers();
-  setPlayerEnvironment({
+  configurePlayerHooks({
+    onMusicChange: refreshPanel,
     humansInBotChannel: guildId => {
       const guild = client.guilds.cache.get(guildId);
       const channelId = guild?.members.me?.voice.channelId;
       const channel = channelId ? guild!.channels.cache.get(channelId) : null;
       return channel?.isVoiceBased() ? channel.members.filter(m => !m.user.bot).size : 0;
     },
-  });
-  setOnTrackStart((guildId, requestedBy) => {
-    const guild = client.guilds.cache.get(guildId);
-    if (!guild) return;
-    const requesterVc = guild.members.cache.get(requestedBy)?.voice.channelId ?? null;
-    const target = pickFollowTarget(guild.members.me?.voice.channelId ?? null, requesterVc, musicSettingsFor(guildId).voice_channel_ids);
-    if (!target) return;
-    const channel = guild.channels.cache.get(target);
-    const perms = channel?.isVoiceBased() ? canConnectAndSpeak(channel, guild.members.me) : null;
-    if (!perms?.connect || !perms?.speak) {
-      logger.info("[MUSIC] Не переехал к автору: канал недоступен или нет прав", guildId, target);
-      return;
-    }
-    moveToVoice(guildId, target);
+    onTrackStart: (guildId, requestedBy) => {
+      const guild = client.guilds.cache.get(guildId);
+      if (!guild) return;
+      const requesterVc = guild.members.cache.get(requestedBy)?.voice.channelId ?? null;
+      const target = pickFollowTarget(guild.members.me?.voice.channelId ?? null, requesterVc, musicSettingsFor(guildId).voice_channel_ids);
+      if (!target) return;
+      const channel = guild.channels.cache.get(target);
+      const perms = channel?.isVoiceBased() ? canConnectAndSpeak(channel, guild.members.me) : null;
+      if (!perms?.connect || !perms?.speak) {
+        logger.info("[MUSIC] Не переехал к автору: канал недоступен или нет прав", guildId, target);
+        return;
+      }
+      moveToVoice(guildId, target);
+    },
   });
   on(client, Events.VoiceStateUpdate, "MUSIC_VOICE", (oldState, newState) => {
     if (oldState.id === client.user!.id) {

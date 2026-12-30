@@ -1,13 +1,13 @@
 <script lang="ts">
   import { mountThemeEffects } from "../lib/theme-effects.ts";
-  import { isThemeId, type ThemeId } from "../lib/themes.ts";
+  import { DEFAULT_THEME, isThemeId, type ThemeId } from "../lib/themes.ts";
 
   let back: HTMLCanvasElement | undefined = $state();
   let front: HTMLCanvasElement | undefined = $state();
 
   function readDocumentTheme(): ThemeId {
     const value = document.documentElement.dataset.theme ?? "";
-    return isThemeId(value) ? value : "base";
+    return isThemeId(value) ? value : DEFAULT_THEME;
   }
 
   $effect(() => {

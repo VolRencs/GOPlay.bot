@@ -6,6 +6,7 @@ import { time } from "../lib/perf.ts";
 import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
 import { isoDay, isoDayOf } from "../lib/format.ts";
 import { DAY_MS } from "../lib/constants.ts";
+import { runtime } from "./runtime/registry.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
 type CounterMetric = Exclude<MetricKey, "messages">;
@@ -18,8 +19,7 @@ const userCounts = new Map<string, Map<string, number>>();
 type HourlyCounts = { messages: number; joins: number; leaves: number };
 const hourlyCounts = new Map<string, Map<number, HourlyCounts>>();
 
-let timer: ReturnType<typeof setInterval> | null = null;
-let cleanupTimer: ReturnType<typeof setInterval> | null = null;
+let flushStarted = false;
 let stopped = false;
 const FLUSH_INTERVAL = 5_000;
 const RETENTION_DAYS = 31;
@@ -39,7 +39,9 @@ function countsFor(guildId: string, day: string): Counts {
 }
 
 function ensureTimer() {
-  if (!stopped && !timer) { timer = setInterval(flushMetrics, FLUSH_INTERVAL).unref(); }
+  if (stopped || flushStarted) return;
+  flushStarted = true;
+  runtime.timer("metrics:flush", FLUSH_INTERVAL, "METRICS:FLUSH", flushMetrics);
 }
 
 export function addMetric(guildId: string, metric: CounterMetric) {
@@ -134,7 +136,7 @@ function evictDeadGuildKeys(): Set<string> {
   return alive;
 }
 
-cleanupTimer = setInterval(() => {
+runtime.timer("metrics:cleanup", CLEANUP_INTERVAL, "METRICS:CLEANUP", () => {
   try {
     const cutoff = isoDay(Date.now() - RETENTION_DAYS * DAY_MS);
     withTransaction(() => {
@@ -146,10 +148,11 @@ cleanupTimer = setInterval(() => {
   } catch (error) {
     logger.warn("Очистка статистики не удалась", error);
   }
-}, CLEANUP_INTERVAL).unref();
+});
 
 export function stopMetrics(): void {
   stopped = true;
-  if (timer) { clearInterval(timer); timer = null; }
-  if (cleanupTimer) { clearInterval(cleanupTimer); cleanupTimer = null; }
+  flushStarted = false;
+  runtime.clearTimer("metrics:flush");
+  runtime.clearTimer("metrics:cleanup");
 }

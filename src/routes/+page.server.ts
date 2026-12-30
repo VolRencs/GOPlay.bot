@@ -1,5 +1,5 @@
 import type { PageServerLoad } from "./$types";
-import { accountAccess } from "#lib/access.ts";
+import { accountAccess } from "#lib/guild-access.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
 
 export const load: PageServerLoad = async ({ locals }) => {

@@ -3,11 +3,12 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { logger } from "../lib/logger.ts";
 import { projectPath, writeFileAtomic } from "../lib/uploads.ts";
+import { runtime } from "./runtime/registry.ts";
 
 const FILE = projectPath("data", "heartbeat");
 const startedAt = Date.now();
 let failures = 0;
-let timer: ReturnType<typeof setInterval> | null = null;
+let started = false;
 let stopped = false;
 let inFlight: Promise<void> | null = null;
 
@@ -28,15 +29,17 @@ function scheduleWrite(): void {
 }
 
 export function startHeartbeat() {
-  if (timer) return;
+  if (started) return;
+  started = true;
   stopped = false;
   scheduleWrite();
-  timer = setInterval(scheduleWrite, 60_000).unref();
+  runtime.timer("heartbeat", 60_000, "HEARTBEAT", scheduleWrite);
 }
 
 export async function stopHeartbeat(): Promise<void> {
   stopped = true;
-  if (timer) { clearInterval(timer); timer = null; }
+  started = false;
+  runtime.clearTimer("heartbeat");
   await inFlight;
   try { rmSync(FILE, { force: true }); } catch (error) { logger.warn("[HEARTBEAT] Не удалось удалить файл", error); }
 }

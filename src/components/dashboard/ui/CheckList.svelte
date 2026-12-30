@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Check, Volume2 } from "@lucide/svelte";
-  import type { ChannelKind } from "../types.ts";
+  import type { ChannelKind } from "#contracts/dashboard.ts";
 
   let { items, selected, onChange, channel = false, label }: {
     items: { id: string; name: string; kind?: ChannelKind }[];

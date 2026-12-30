@@ -19,6 +19,17 @@ export function json<T>(data: T, init?: ResponseInit): Response {
 export const jsonError = (message: string, status = 400, code = DEFAULT_ERROR_CODES[status] ?? "error", headers: Record<string, string> = {}): Response =>
   Response.json({ error: message, code }, { status, headers: { "cache-control": "no-store", ...headers } });
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export function safeJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -48,3 +59,7 @@ export function stableJson(value: unknown, sortArrays = false): string {
   const entries = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v, sortArrays)}`).join(",")}}`;
 }
+
+export const asString = (value: unknown, fallback = ""): string => typeof value === "string" ? value : fallback;
+export const asNumber = (value: unknown, fallback: number): number => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+export const asBoolean = (value: unknown, fallback: boolean): boolean => typeof value === "boolean" ? value : fallback;

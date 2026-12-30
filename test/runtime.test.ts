@@ -48,6 +48,17 @@ test("runtime stop отключает обработчики событий и �
   assert.equal(calls.length, 1);
 });
 
+test("runtime игнорирует GuildCreate недоступной гильдии", () => {
+  const emitter = new EventEmitter();
+  const bot = new BotRuntime();
+  const calls: string[] = [];
+  bot.on("guildCreate", "GUILD", guild => calls.push(`create:${String((guild as { available?: boolean }).available)}`));
+  bot.attach(emitter as unknown as Client);
+  emitter.emit("guildCreate", { available: false });
+  emitter.emit("guildCreate", { available: true });
+  assert.deepEqual(calls, ["create:true"]);
+});
+
 test("runtime timers запускаются, заменяются и останавливаются", async () => {
   const bot = new BotRuntime();
   let oldRuns = 0;

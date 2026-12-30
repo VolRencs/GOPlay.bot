@@ -1,19 +1,17 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
-import { automodTr } from "../../lib/i18n/bot/automod.ts";
-import { guildLang, trFor } from "../../lib/i18n/bot.ts";
+import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { RULES, evaluateEmoji, evaluateFlood, ruleTitle, strongest, type AutomodGet, type Punishment, type Rule, type RuleKind, type WindowEntry } from "../../lib/automod/rules.ts";
-import { extractFeatures } from "../../lib/automod/text.ts";
+import { extractFeatures } from "../../lib/automod/evaluate.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../db/automod.ts";
-import { clearBotAction, markBotAction } from "../logging/index.ts";
-import { purgeUserMessages, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
-import { on } from "../events.ts";
+import { markBotAction } from "../logging/index.ts";
+import { punish, purgeUserMessages } from "../moderation/index.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { logger } from "../../lib/logger.ts";
-import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "./state.ts";
+import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "../../lib/automod/evaluate.ts";
 import { deleteMessages, enforcePunishment, isExemptChannel, isExemptMember, reportIncident } from "./execute.ts";
 import { registerAutomodNative } from "./sync.ts";
-import { runtime } from "../runtime/registry.ts";
+import { on, runtime } from "../runtime/registry.ts";
 
 const locks = createKeyedLock();
 let registered = false;
@@ -22,7 +20,6 @@ const snapshotFor = createGuildSettingsCache<AutomodGet>(guildId => ({
   settings: getAutomodSettings(guildId),
   rules: getEnabledBotRules(guildId),
 }));
-export const invalidateAutomodSnapshot = snapshotFor.deleteGuild;
 
 type FeatureNeedsCache = { kinds: Set<RuleKind>; needsLinks: boolean; needsMedia: boolean };
 const featureNeedsCache = new WeakMap<readonly Rule[], FeatureNeedsCache>();
@@ -61,26 +58,24 @@ async function handleTrap(client: Client, message: Message<true>, member: GuildM
   markBotAction(guild.id, "message_delete", message.id);
   await message.delete().catch(() => null);
   void purgeUserMessages(guild, message.author.id, 24).catch(error => logger.warn("[AUTOMOD] Не удалось очистить историю trap-канала", guild.id, message.author.id, error));
-  let banned = false;
-  if (member.bannable && guild.members.me?.permissions.has(PermissionFlagsBits.BanMembers)) {
-    markBotAction(guild.id, "member_ban", member.id);
-    banned = await member.ban({ reason }).then(() => true, () => false);
-    if (!banned) clearBotAction(guild.id, "member_ban", member.id);
-  }
-  if (banned) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: member.id, type: "ban", reason });
+  const banned = member.bannable
+    && Boolean(guild.members.me?.permissions.has(PermissionFlagsBits.BanMembers))
+    && await punish(client, guild, member.id, "ban", reason, { member, dedupe: true });
   reportIncident({ guildId: guild.id, engine: "bot", kind: "trap", userId: member.id, channelId: message.channelId, messageId: message.id, action: banned ? "ban" : "none", ruleTitle: t("trapTitle"), source: "bot", content: message.content, failed: !banned, countMetric: !banned });
 }
 
 async function handleMessage(client: Client, message: Message<true>, edited: boolean): Promise<void> {
   const guild = message.guild;
-  if (!message.author || message.author.bot || message.webhookId || message.system) return;
   const { settings, rules } = snapshotFor.get(guild.id);
   const trap = settings.trapChannelId === message.channelId;
   if (!rules.length && !trap) return;
   const member = message.member ?? await guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
   if (isExemptChannel(message.channelId, settings) || isExemptMember(member, settings)) return;
-  if (trap) return handleTrap(client, message, member);
+  if (trap) {
+    if (edited || !claimEnforcement(`${guild.id}:${message.id}:trap`)) return;
+    return handleTrap(client, message, member);
+  }
   if (!edited && !claimEnforcement(`${guild.id}:${message.id}:create`)) return;
   const features = messageFeatures(message, rules);
   const lang = guildLang(guild.id);
@@ -152,7 +147,7 @@ export function registerAutomod(client: Client): void {
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, false)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки сообщения", message.guild?.id, message.id, error));
   });
   on(client, Events.MessageUpdate, "AUTOMOD:EDIT", (oldMessage, message) => {
-    if (!message.inGuild() || !message.author || message.author.bot) return;
+    if (!message.inGuild() || !message.author || message.author.bot || message.webhookId || message.system) return;
     if (!oldMessage.partial && oldMessage.content === message.content) return;
     if (!active(message.guild.id, message.channelId)) return;
     void locks(`${message.guild.id}:${message.author.id}`, () => handleMessage(client, message, true)).catch(error => logger.warn("[AUTOMOD] Ошибка обработки изменения", message.guild?.id, message.id, error));

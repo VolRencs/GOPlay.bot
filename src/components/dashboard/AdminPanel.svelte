@@ -1,14 +1,14 @@
 <script lang="ts">
   import { LogOut } from "@lucide/svelte";
   import { apiGet, apiJson } from "./api.ts";
-  import { createApiResource } from "./hooks.svelte.ts";
+  import { createApiResource } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import ModalShell from "./ui/ModalShell.svelte";
-  import SettingsSkeleton from "./ui/SettingsSkeleton.svelte";
+  import SettingsGate from "./ui/SettingsGate.svelte";
   import StatCard from "./ui/StatCard.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
-  import { createAsyncAction } from "./actions.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
+  import { createAsyncAction } from "./state.svelte.ts";
   import { formatNumber } from "../../lib/format.ts";
   import type { AdminDataDto, AdminGuildDto } from "#contracts/dashboard.ts";
 
@@ -59,7 +59,7 @@
 {#if notice}<p class="notice" role="status">✓ {notice}</p>{/if}
 <section class="panel-stack">
   {#if data === null}
-    {#if !loadError}<SettingsSkeleton />{/if}
+    {#if !loadError}<SettingsGate error={null} loaded={false} onRetry={resource.reload} />{/if}
   {:else}
     <article class="card settings-card">
       <CardHeader muted={data.uptimeMs !== null ? `Uptime: ${uptime(data.uptimeMs)}.` : "Uptime недоступен."}>

@@ -1,12 +1,12 @@
 import { type Guild } from "discord.js";
-import { AudioPlayerStatus, NoSubscriberBehavior, VoiceConnectionStatus, createAudioPlayer, entersState, joinVoiceChannel, type VoiceConnection } from "@discordjs/voice";
+import { spawn, type ChildProcess } from "node:child_process";
+import { AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionStatus, createAudioPlayer, createAudioResource, entersState, joinVoiceChannel, type AudioPlayer, type VoiceConnection } from "@discordjs/voice";
 import { setTimeout as delay } from "node:timers/promises";
 import { logger } from "../logger.ts";
-import { count } from "../perf.ts";
-import { ACTIVE_STREAM_LIMIT, activeStreamCount, startAudioStream, type StreamHandle } from "./streamer.ts";
-import { hydrateTrackMeta, isAllowedMediaUrl, redactMediaUrl, setHydrateHooks } from "./resolver.ts";
-import { moveWithinList, MAX_QUEUE, MAX_DURATION_SECONDS, isNaturalEnd, isRetryableFailure, nextLoopMode, partitionByIndices, shuffleWithin, type LoopMode, type StreamOutcome, type Track } from "./types.ts";
-import { musicSettingsFor } from "../settings-views.ts";
+import { count, time } from "../perf.ts";
+import { FFMPEG, MEDIA_RESOLVE_TIMEOUT_MS, ensureFreshMediaUrl, hydrateTrackMeta, isAllowedMediaUrl, isAllowedStreamUrl, redactMediaUrl, setHydrateHooks } from "./resolver.ts";
+import { moveWithinList, MAX_QUEUE, MAX_DURATION_SECONDS, isNaturalEnd, isRetryableFailure, nextLoopMode, nextRecoveryAction, partitionByIndices, shuffleWithin, type LoopMode, type RecoveryStage, type StreamOutcome, type Track } from "./types.ts";
+import { musicSettingsFor } from "../../settings/index.ts";
 
 type Session = {
   guildId: string;
@@ -23,7 +23,7 @@ type Session = {
   handle: StreamHandle | null;
   failedStarts: number;
   lastResumeSec: number;
-  recovery: "none" | "resumed" | "restarted";
+  recovery: RecoveryStage;
   streamWaitSince: number | null;
 };
 
@@ -31,15 +31,17 @@ const sessions = new Map<string, Session>();
 
 const PANEL_PREVIEW_SIZE = 5;
 
-let onMusicChange: ((guildId: string) => void) | null = null;
-export function setOnMusicChange(fn: (guildId: string) => void): void { onMusicChange = fn; }
-function notify(guildId: string): void { try { onMusicChange?.(guildId); } catch {  } }
+type PlayerHooks = {
+  onMusicChange?: (guildId: string) => void;
+  onTrackStart?: (guildId: string, requestedBy: string) => void;
+  humansInBotChannel?: (guildId: string) => number;
+};
+let playerHooks: PlayerHooks = {};
 
-let onTrackStart: ((guildId: string, requestedBy: string) => void) | null = null;
-export function setOnTrackStart(fn: (guildId: string, requestedBy: string) => void): void { onTrackStart = fn; }
+/** Registers bot-side integrations (panel refresh, follow-to-requester, listener count). */
+export function configurePlayerHooks(hooks: PlayerHooks): void { playerHooks = hooks; }
 
-let playerEnvironment: { humansInBotChannel: (guildId: string) => number } | null = null;
-export function setPlayerEnvironment(env: { humansInBotChannel: (guildId: string) => number }): void { playerEnvironment = env; }
+function notify(guildId: string): void { try { playerHooks.onMusicChange?.(guildId); } catch {  } }
 
 function dropHydratedTrack(guildId: string, track: Track): void {
   const session = sessions.get(guildId);
@@ -97,7 +99,7 @@ function refreshActivityTimer(s: Session): boolean {
   const seconds = musicSettingsFor(s.guildId).leave_after_seconds;
   const ms = seconds > 0 ? seconds * 1000 : 0;
   if (!ms) { s.idleSince = null; return true; }
-  const humans = playerEnvironment?.humansInBotChannel(s.guildId) ?? 1;
+  const humans = playerHooks.humansInBotChannel?.(s.guildId) ?? 1;
   const paused = s.player.state.status === AudioPlayerStatus.Paused;
   const drained = s.current === null && s.queue.length === 0;
   if (humans > 0 && !paused && !drained) { s.idleSince = null; return true; }
@@ -306,7 +308,7 @@ function launch(s: Session, track: Track, offsetSec: number, forceRefresh = fals
     return;
   }
   if (s.skipFlag) { s.skipFlag = false; advance(s, track, false); return; }
-  if (announce) { try { onTrackStart?.(s.guildId, track.requestedBy); } catch {  } }
+  if (announce) { try { playerHooks.onTrackStart?.(s.guildId, track.requestedBy); } catch {  } }
   if (/^https?:\/\//i.test(track.query) && !isAllowedMediaUrl(track.query)) {
     logger.warn("[MUSIC] Отклонена ссылка на недопустимый хост", s.guildId);
     failForward(s, "unsupported-url");
@@ -382,7 +384,8 @@ function tryResumeOrForward(s: Session, track: Track, playedSec: number, outcome
     failForward(s, outcome.kind === "source-error" ? outcome.detail || "источник недоступен" : outcome.kind);
     return;
   }
-  if (s.recovery === "none") {
+  const action = nextRecoveryAction(s.recovery);
+  if (action === "resume") {
     s.recovery = "resumed";
     s.lastResumeSec = Math.max(s.lastResumeSec, playedSec);
     count("music.resume");
@@ -390,7 +393,7 @@ function tryResumeOrForward(s: Session, track: Track, playedSec: number, outcome
     scheduleLaunch(s, track, playedSec, true, RETRY_DELAYS_MS[0]);
     return;
   }
-  if (s.recovery !== "restarted") {
+  if (action === "restart") {
     s.recovery = "restarted";
     s.lastResumeSec = 0;
     scheduleLaunch(s, track, 0, true, RETRY_DELAYS_MS[1]);
@@ -436,4 +439,157 @@ export function moveToVoice(guildId: string, channelId: string): void {
   } catch (error) {
     logger.warn("[MUSIC] Не удалось переехать в канал автора", guildId, channelId, error);
   }
+}
+
+export const ACTIVE_STREAM_LIMIT = 8;
+let activeStreams = 0;
+export const activeStreamCount = (): number => activeStreams;
+
+const STALL_MS = 30_000;
+const RESOLVE_TIMEOUT_MS = MEDIA_RESOLVE_TIMEOUT_MS + 5_000;
+
+export type StreamHandle = {
+  outcome: Promise<StreamOutcome>;
+  cancel: () => void;
+};
+
+export function ffmpegArgs(mediaUrl: string, offsetSec: number, headers?: Record<string, string>): string[] {
+  const userAgent = headers?.["User-Agent"] ?? headers?.["user-agent"];
+  const headerLines = Object.entries(headers ?? {})
+    .filter(([key]) => key.toLowerCase() !== "user-agent")
+    .map(([key, value]) => `${key}: ${value}\r\n`)
+    .join("");
+  return [
+    "-hide_banner", "-loglevel", "error", "-nostdin",
+    "-fflags", "nobuffer", "-analyzeduration", "0", "-probesize", "512k",
+    ...(offsetSec > 0 ? ["-ss", String(offsetSec)] : []),
+    ...(userAgent ? ["-user_agent", userAgent] : []),
+    ...(headerLines ? ["-headers", headerLines] : []),
+    "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
+    // A fresh googlevideo URL may hit a cold CDN edge that answers 403 for a
+    // few seconds. Reconnect re-requests the original URL instead of failing.
+    "-reconnect_on_http_error", "403,408,410,425,429,500,502,503,504",
+    "-i", mediaUrl,
+    "-map", "0:a:0", "-vn", "-threads", "1",
+    "-ac", "2", "-ar", "48000",
+    "-c:a", "libopus", "-b:a", "96k", "-application", "audio",
+    "-f", "ogg", "pipe:1",
+  ];
+}
+
+type StartOptions = {
+  track: Track;
+  player: AudioPlayer;
+  offsetSec?: number;
+  forceRefresh?: boolean;
+  onMetadata?: () => void;
+};
+
+export function startAudioStream(opts: StartOptions): StreamHandle {
+  const { track, player } = opts;
+  const offset = opts.offsetSec && opts.offsetSec > 0 ? Math.floor(opts.offsetSec) : 0;
+  let finished = false;
+  let ffmpeg: ChildProcess | null = null;
+  let stallTimer: NodeJS.Timeout | null = null;
+  const { promise, resolve: settle } = Promise.withResolvers<StreamOutcome>();
+
+  activeStreams++;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    activeStreams--;
+    if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
+    try { ffmpeg?.kill("SIGKILL"); } catch {  }
+  };
+  const fail = (detail: string, code?: string) => {
+    settle({ kind: "source-error", detail, ...(code ? { code } : {}) });
+    finish();
+  };
+  const failFfmpegSpawn = (error: unknown) => {
+    logger.warn("[MUSIC] ffmpeg не удалось запустить", String(error).slice(0, 200));
+    fail("ffmpeg spawn failed", "FFMPEG");
+  };
+
+  void (async () => {
+    let guard: NodeJS.Timeout | null = null;
+    const timeout = new Promise<null>(resolve => {
+      guard = setTimeout(() => resolve(null), RESOLVE_TIMEOUT_MS);
+      guard.unref();
+    });
+    const resolved = await Promise.race([ensureFreshMediaUrl(track, opts.forceRefresh === true), timeout]).catch(() => null);
+    if (guard) clearTimeout(guard);
+    if (finished) return;
+    if (!resolved) {
+      fail(`резолв медиа-URL не уложился в ${Math.round(RESOLVE_TIMEOUT_MS / 1000)} c`, "RESOLVE_TIMEOUT");
+      return;
+    }
+    if (!resolved.ok) {
+      fail(resolved.detail.slice(0, 300), resolved.code);
+      return;
+    }
+    const source = resolved.source;
+    if (!isAllowedStreamUrl(source.url)) {
+      fail("resolved URL is not an allowed media host", "UNSAFE_URL");
+      return;
+    }
+    try { opts.onMetadata?.(); } catch {  }
+
+    let proc: ChildProcess;
+    try {
+      proc = spawn(FFMPEG, ffmpegArgs(source.url, offset, source.headers),
+        { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      failFfmpegSpawn(error);
+      return;
+    }
+    ffmpeg = proc;
+    count("music.stream_direct");
+
+    let ffmpegErrTail = "";
+    proc.stderr?.on("data", (chunk: Buffer) => { ffmpegErrTail = `${ffmpegErrTail}${chunk}`.slice(-400); });
+
+    let gotFirstPacket = false;
+    let lastOutputAt = performance.now();
+    const spawnAt = performance.now();
+    const stdout = proc.stdout!;
+    stdout.on("data", () => {
+      lastOutputAt = performance.now();
+      if (gotFirstPacket) return;
+      gotFirstPacket = true;
+      time("music.stream_ttfb", performance.now() - spawnAt);
+    });
+    stallTimer = setInterval(() => {
+      if (!gotFirstPacket) {
+        if (performance.now() - spawnAt >= STALL_MS) { settle({ kind: "stall", phase: "start" }); finish(); }
+        return;
+      }
+      const status = player.state.status;
+      if (status === AudioPlayerStatus.Paused || status === AudioPlayerStatus.Idle) { lastOutputAt = performance.now(); return; }
+      if (performance.now() - lastOutputAt >= STALL_MS) { settle({ kind: "stall", phase: "middle" }); finish(); }
+    }, 5_000);
+    stallTimer.unref();
+
+    proc.once("error", failFfmpegSpawn);
+    proc.once("close", code => {
+      if (finished) return;
+      if (code !== null && code !== 0) {
+        const detail = redactMediaUrl(ffmpegErrTail.trim() || `код ${code}`);
+        logger.warn("[MUSIC] ffmpeg завершился аварийно", detail, `код ${code}`);
+        settle({ kind: "source-error", detail: detail.slice(-300), code: "FFMPEG" });
+      } else {
+        settle({ kind: "eof" });
+      }
+      finish();
+    });
+    try {
+      player.play(createAudioResource(stdout, { inputType: StreamType.OggOpus }));
+    } catch (error) {
+      fail(redactMediaUrl(String(error)).slice(0, 200), "FFMPEG");
+    }
+  })().catch((error: unknown) => {
+    logger.warn("[MUSIC] Ошибка запуска стрима", redactMediaUrl(String(error)).slice(0, 200));
+    fail("stream setup failed", "IO");
+  });
+
+  return { outcome: promise, cancel: () => { settle({ kind: "external" }); finish(); } };
 }

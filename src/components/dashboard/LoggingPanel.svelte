@@ -1,27 +1,18 @@
 <script lang="ts">
-  import { LOG_DEFS, LOG_GROUPS, logGroupEvents, type LogGroupKey, type LogType } from "#lib/logging/registry.ts";
-  import { loggingDefaults, fromDto, type LoggingDto } from "#contracts/logging.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
+  import { LOG_DEFS, LOG_GROUPS, logGroupEvents, type LogGroupKey, type LogType } from "#contracts/logging.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleList from "./ui/ToggleList.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { channelOptions } from "./types.ts";
+  import { channelOptions } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
   const resources = $derived(dash.resources);
-  const tab = createSettingsTab<LoggingDto, LoggingDto>({
-    initial: loggingDefaults,
-    fromGet: fromDto,
-    toBody: dto => ({ channelId: dto.channelId, categories: { ...dto.categories } }),
-    loadError: "Не удалось загрузить настройки логов.",
-    saveError: "Не удалось сохранить настройки логов.",
-    savedMessage: "Настройки логов сохранены.",
-    settingsKey: "logging",
-  });
+  const tab = createSettingsTab("logging");
   let selectedGroup = $state<LogGroupKey>("members");
   const value = $derived(tab.value);
   const saved = $derived(tab.saved);

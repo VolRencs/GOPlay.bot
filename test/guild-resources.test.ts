@@ -100,3 +100,29 @@ test("исключения уровней принимают text, voice и stag
   assert.equal(category.ok, false);
   if (!category.ok) assert.match(category.error, /неподходящего типа/i);
 });
+
+test("getGuildResourcesView: собирает DTO ресурсов, проверяет токен и мапит ошибки в ApiError", async (t) => {
+  const { getGuildResourcesView } = await import("../src/lib/guild-resources.ts");
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("/guilds/g-res/emojis")) return json([{ id: "e1", name: "smile", animated: false }, { id: null, name: "skip", animated: true }]);
+    if (url.includes("/guilds/g-res?with_counts=true")) return json({ name: "Server", icon: "icon", approximate_member_count: 42, approximate_presence_count: 7 });
+    if (url.includes("/guilds/g-res/channels")) return json(channels);
+    if (url.includes("/guilds/g-res/roles")) return json(roles);
+    if (url.includes("/guilds/g-res/members/bot-user")) return json({ roles: ["r-bot"] });
+    if (url.includes("/guilds/g-bad/")) return new Response(null, { status: 500 });
+    return new Response(null, { status: 404 });
+  });
+  const view = await getGuildResourcesView("g-res");
+  assert.deepEqual(view.channels.map(channel => channel.id), ["c-text"]);
+  assert.deepEqual(view.voiceChannels.map(channel => channel.id), ["c-voice"]);
+  assert.deepEqual(view.categories.map(channel => channel.id), ["c-category"]);
+  assert.deepEqual(view.roles.map(role => role.id), ["r-low"]);
+  assert.deepEqual(view.emojis, [{ id: "e1", name: "smile", animated: false, value: "<:smile:e1>" }]);
+  assert.deepEqual(view.server, { name: "Server", icon: "icon" });
+  assert.deepEqual(view.stats, { members: 42, online: 7 });
+  await assert.rejects(getGuildResourcesView("g-bad"), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 502);
+  await withToken("", async () => {
+    await assert.rejects(getGuildResourcesView("g-res"), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 503);
+  });
+});

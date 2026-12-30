@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { Smile } from "@lucide/svelte";
   import { stripVariationSelectors } from "goemoji/discord";
-  import type { ServerEmoji } from "../types.ts";
+  import type { ServerEmoji } from "#contracts/dashboard.ts";
 
   let { value, onChange, serverEmojis }: {
     value: string;

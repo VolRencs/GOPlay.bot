@@ -138,16 +138,16 @@ pnpm test    # node --test test/*.test.ts
 src/routes/           SvelteKit: лендинг, /login, /dashboard (центр управления),
                       API (/api/guilds, /api/admin, /api/auth) и раздача загрузок
                       (/uploads/...) в +server.ts
-src/styles/           CSS-токены, общие стили и стили страниц
-src/bot/              Точка входа бота (index.ts), runtime/ (регистрация событий
-                      и таймеров) и модули: commands, moderation, automod, appeals,
-                      logging, tempchannels, music, events, levels, welcome, self-roles,
-                      interactions, config-cache, metrics, heartbeat, shutdown
+src/styles/           base.css, dashboard.css, pages.css, landing.css
+src/bot/              Точка входа бота (index.ts), runtime/registry.ts (события/интеракции/таймеры)
+                      и модули: commands, moderation, automod, appeals, logging,
+                      tempchannels, music, events, levels, welcome, self-roles,
+                      interactions, metrics, heartbeat, lifecycle
 src/db/               database.ts (node:sqlite, WAL), statements.ts + migrations/001_init.sql
-src/settings/         Реестр настроек: одно определение на секцию + адаптеры роутов
-src/lib/              Общая логика: auth, guild-access, settings-route/views, automod, welcome,
+src/settings/         Единый реестр настроек: секции, состояния, view и кэши
+src/lib/              Общая логика: auth, guild-access, settings-route/cache, automod, welcome,
                       colors/format, appeals, levels, events, uploads,
-                      player/* (ytrust/ffmpeg стек), i18n
+                      player/* (ytrust/ffmpeg стек), i18n.ts
 src/components/       Svelte: общие компоненты, dashboard/* (оболочка и панели), dashboard/ui/* (примитивы)
 scripts/              migrate-auth.ts, run-both.ts (запуск бота и веба)
 docs/                 architecture.md, design-system.md

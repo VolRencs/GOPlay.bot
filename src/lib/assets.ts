@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { cleanupUnusedUploads, deleteUploadFiles, embedUploadPrefix, embedUploadsDir, eventUploadPrefix, eventUploadsDir, extractFilenames, filenameFromUrl, IMAGE_TYPE_BY_MIME, sniffImageType, UPLOAD_CONTENT_TYPES, writeFileAtomic } from "./uploads.ts";
 import { MAX_UPLOAD_BYTES } from "./constants.ts";
 import { safeJson } from "./json.ts";
-import { parseEventEmbed } from "./events/embed.ts";
-import type { EventEmbed } from "./events/types.ts";
+import { parseEventEmbed } from "./events/store.ts";
+import type { EventEmbed } from "../contracts/events.ts";
 import { embedsQueries, stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
 

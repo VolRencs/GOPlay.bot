@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, defaultLogCategories, logGroupEvents, type LogEvent } from "../src/lib/logging/registry.ts";
-import { renderLogEvent } from "../src/lib/logging/render.ts";
+import { LOG_DEFS, LOG_GROUPS, LOG_TYPES, defaultLogCategories, logGroupEvents, type LogEvent } from "../src/contracts/logging.ts";
+import { isEmbedLimitError, renderLogEvent, takeLogBatch } from "../src/lib/logging.ts";
 import { fromDto } from "../src/contracts/logging.ts";
 
 const context = { lang: "ru" as const, guildName: "Test Guild", guildIcon: "https://cdn.test/icon.png" };
@@ -71,4 +71,30 @@ test("logging DTO fills missing categories from defaults", () => {
   assert.equal(dto.categories.automod, true);
   assert.equal(Object.keys(dto.categories).length, 15);
   assert.equal(fromDto({ categories: { member_join: false } as Partial<Record<(typeof LOG_TYPES)[number], boolean>> }).categories.member_join, false);
+});
+
+test("takeLogBatch укладывает embed'ы в лимит символов", () => {
+  const queue = [{ length: 1000 }, { length: 2000 }, { length: 3000 }, { length: 4000 }];
+  const batch = takeLogBatch(queue, 10, 4000);
+  assert.deepEqual(batch.map(value => value.length), [1000, 2000]);
+  assert.deepEqual(queue.map(value => value.length), [3000, 4000]);
+});
+
+test("takeLogBatch не превышает 10 embed'ов и продвигает очередь", () => {
+  const queue = Array.from({ length: 15 }, () => ({ length: 1 }));
+  assert.equal(takeLogBatch(queue, 10, 100).length, 10);
+  assert.equal(queue.length, 5);
+});
+
+test("takeLogBatch отправляет одиночный слишком большой embed отдельно", () => {
+  const queue = [{ length: 7000 }, { length: 10 }];
+  assert.deepEqual(takeLogBatch(queue, 10, 5900).map(value => value.length), [7000]);
+  assert.equal(queue.length, 1);
+});
+
+test("isEmbedLimitError распознаёт 50035", () => {
+  assert.equal(isEmbedLimitError({ status: 400, code: 50035 }), true);
+  assert.equal(isEmbedLimitError({ status: 400, code: 50013 }), false);
+  assert.equal(isEmbedLimitError(new Error("400")), false);
+  assert.equal(isEmbedLimitError(null), false);
 });

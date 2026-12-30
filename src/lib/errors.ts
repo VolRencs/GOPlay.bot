@@ -34,6 +34,17 @@ function replyInteractionError(i: RepliableInteraction, content: string): void {
   void (i.deferred ? i.editReply(content) : i.reply({ content, flags: EPHEMERAL_FLAG })).catch(() => null);
 }
 
+/** Ephemeral reply that ignores expired interactions and Discord errors. */
+export async function replyEphemeral(i: RepliableInteraction, content: string): Promise<void> {
+  await i.reply({ content, flags: EPHEMERAL_FLAG }).catch(() => null);
+}
+
+/** Parses a colon-separated customId with a fixed prefix (including its colon). */
+export function parseCustomId(customId: string, prefix: string): string[] | null {
+  return customId.startsWith(prefix) ? customId.slice(prefix.length).split(":") : null;
+}
+
+
 export function failInteraction(message: string, i: Interaction, error: unknown, content: string, ...context: unknown[]): void {
   logger.warn(message, ...context, error);
   if (i.isRepliable()) replyInteractionError(i, content);

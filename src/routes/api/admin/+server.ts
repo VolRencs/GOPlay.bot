@@ -1,5 +1,5 @@
 import { adminRoute } from "#lib/guild-access.ts";
-import { adminCache } from "#lib/admin-cache.ts";
+import { adminCache } from "#lib/admin.ts";
 import type { AdminDataDto } from "#contracts/dashboard.ts";
 import { json } from "#lib/json.ts";
 

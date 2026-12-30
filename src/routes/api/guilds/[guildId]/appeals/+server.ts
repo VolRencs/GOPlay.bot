@@ -1,13 +1,5 @@
-import { guildMemberNamesFor, guildRoute } from "#lib/guild-access.ts";
-import { json, jsonError } from "#lib/json.ts";
-import { listAppeals } from "#lib/appeals.ts";
-import { parseAppealListQuery, toDto as toAppealDto, type AppealsListDto } from "#contracts/appeals.ts";
+import { guildRoute } from "#lib/guild-access.ts";
+import { json } from "#lib/json.ts";
+import { listGuildAppeals } from "#lib/appeals.ts";
 
-export const GET = guildRoute(async (request, { guildId }) => {
-  const parsed = parseAppealListQuery(new URL(request.url), guildId);
-  if (!parsed.ok) return jsonError(parsed.error);
-  const appeals = listAppeals(parsed.value);
-  const ids = appeals.flatMap(appeal => appeal.reviewed_by ? [appeal.user_id, appeal.reviewed_by] : [appeal.user_id]);
-  const names = await guildMemberNamesFor(guildId, ids);
-  return json<AppealsListDto>({ appeals: appeals.map(appeal => toAppealDto(appeal, names)) });
-});
+export const GET = guildRoute(async (request, { guildId }) => json(await listGuildAppeals(guildId, new URL(request.url))));

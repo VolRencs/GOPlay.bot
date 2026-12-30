@@ -1,3 +1,5 @@
+import { ApiError } from "./json.ts";
+
 export const MAX_JSON_BYTES = 1024 * 1024;
 export const MAX_FORM_BYTES = 32 * 1024 * 1024;
 
@@ -53,4 +55,22 @@ export async function readFormDataJson<T>(request: Request): Promise<{ form: For
   } catch {
     return null;
   }
+}
+
+export async function readJsonOrThrow<T>(request: Request, message = "Некорректный запрос."): Promise<T> {
+  const data = await readJson<T>(request);
+  if (data === null) throw new ApiError(400, message);
+  return data;
+}
+
+export async function readJsonRecordOrThrow(request: Request, message = "Некорректный запрос."): Promise<Record<string, unknown>> {
+  const data = await readJsonRecord(request);
+  if (!data) throw new ApiError(400, message);
+  return data;
+}
+
+export async function readFormDataJsonOrThrow<T>(request: Request, message = "Некорректный запрос."): Promise<{ form: FormData | null; data: T }> {
+  const parsed = await readFormDataJson<T>(request);
+  if (!parsed) throw new ApiError(400, message);
+  return parsed;
 }

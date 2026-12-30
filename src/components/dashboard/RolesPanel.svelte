@@ -1,46 +1,35 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
-  import { buttonColorOptionsList, type EmbedDto, type EmbedSendingDto, type EmbedsGetDto, type PanelOptionInput, type RolePanelRowDto, type SavedRolePanel } from "./types.ts";
+  import { buttonColorOptionsList } from "#contracts/dashboard.ts";
+  import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
+  import { defaultPanelOption, emptyRolePanelForm, groupRolePanels, rolePanelFormFromDraft, rolePanelFormFromSaved, type PanelOptionInput, type RolePanelForm, type RolePanelRowDto, type SavedRolePanel } from "#contracts/roles.ts";
   import { roleStyleLabels } from "../../lib/labels.ts";
-  import { DEFAULT_NOTIFY_TEMPLATE, REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
+  import { REACTION_OPTION_LIMIT, SELECT_OPTION_LIMIT } from "../../lib/constants.ts";
   import { stripVariationSelectors, toDiscordReaction } from "goemoji/discord";
-  import { ROLE_MODES, type AutoroleDto, type RoleMode } from "../../contracts/roles.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import RangeField from "./ui/RangeField.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
   import Select from "./ui/Select.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
+  import TextField from "./ui/TextField.svelte";
   import EmojiPicker from "./ui/EmojiPicker.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
-  import WorkbenchSideHead from "./ui/WorkbenchSideHead.svelte";
-  import { confirmAction, confirmDiscard } from "./ui/confirm.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson, apiSend } from "./api.ts";
-  import { createApiResource, createConfigDraft, createPanelAction } from "./hooks.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
-  import { useDashboard, useRegisterChanges } from "./DashboardContext.svelte.ts";
+  import { createApiResource, createConfigDraft, createDraftEditor, createPanelAction } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
+  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
-
-  type PanelDraft = { panelId: number | undefined; sendingId: string; options: PanelOptionInput[]; style: "buttons" | "select" | "reaction"; limit: number; mode: string; notify: boolean; template: string };
-  const defaultPanelOption = { roleId: "", label: "", emoji: "", buttonColor: "primary" };
-  const emptyPanelDraft = (): PanelDraft => ({ panelId: undefined, sendingId: "", options: [defaultPanelOption], style: "buttons", limit: 0, mode: "toggle", notify: true, template: DEFAULT_NOTIFY_TEMPLATE });
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
   const resources = $derived(dash.resources);
   const roles = $derived(resources?.roles ?? []);
-  const autoroleTab = createSettingsTab<AutoroleDto, AutoroleDto>({
-    initial: { enabled: false, roleId: null },
-    fromGet: data => data,
-    toBody: value => value,
-    loadError: "Не удалось загрузить автороль.",
-    saveError: "Не удалось сохранить автороль.",
-    savedMessage: "Автороль при входе сохранена.",
-    settingsKey: "autorole",
-  });
+  const autoroleTab = createSettingsTab("autorole");
   const autoroleValue = $derived(autoroleTab.value);
   const autoroleSaved = $derived(autoroleTab.saved);
   const autoroleError = $derived(autoroleTab.loadError);
@@ -55,16 +44,7 @@
       ]);
       if (!embedResult.ok) return { ok: false as const, error: embedResult.error };
       if (!rowsResult.ok) return { ok: false as const, error: rowsResult.error };
-      const map = new Map<number, SavedRolePanel>();
-      for (const row of rowsResult.data) {
-        const panel = map.get(row.id) ?? (() => {
-          const created: SavedRolePanel = { id: row.id, channelId: row.channelId ?? "", messageId: row.messageId ?? "", title: row.title ?? "", style: row.style === "reaction" || row.style === "select" ? row.style : "buttons", roleLimit: row.roleLimit, roleMode: ROLE_MODES.includes(row.roleMode as RoleMode) ? row.roleMode as RoleMode : "toggle", notifyEnabled: row.notifyEnabled, notifyTemplate: row.notifyTemplate ?? "", options: [] };
-          map.set(row.id, created);
-          return created;
-        })();
-        if (row.roleId) panel.options.push({ roleId: row.roleId, label: row.label ?? null, emoji: row.emoji ?? null, buttonColor: row.buttonColor ?? "primary" });
-      }
-      return { ok: true as const, data: { embeds: embedResult.data.embeds, sendings: embedResult.data.sendings, panels: [...map.values()] } };
+      return { ok: true as const, data: { embeds: embedResult.data.embeds, sendings: embedResult.data.sendings, panels: groupRolePanels(rowsResult.data) } };
     },
     () => [guildId],
     { embeds: [] as EmbedDto[], sendings: [] as EmbedSendingDto[], panels: [] as SavedRolePanel[] },
@@ -81,7 +61,7 @@
   }))]);
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
   const busy = $derived(panelAction.busy);
-  const draft = createConfigDraft<PanelDraft>(emptyPanelDraft, true);
+  const draft = createConfigDraft<RolePanelForm>(emptyRolePanelForm, true);
   const form = $derived(draft.value);
   const dirty = $derived(draft.dirty);
   const panelId = $derived(form.panelId);
@@ -94,25 +74,31 @@
   const template = $derived(form.template);
   const optionLimit = $derived(style === "reaction" ? REACTION_OPTION_LIMIT : SELECT_OPTION_LIMIT);
 
-  const set = (patch: Partial<PanelDraft>) => draft.setValue(current => ({ ...current, ...patch }));
+  const set = (patch: Partial<RolePanelForm>) => draft.setValue(current => ({ ...current, ...patch }));
   const updateOption = (index: number, change: Partial<PanelOptionInput>) => set({ options: options.with(index, { ...options[index]!, ...change }) });
 
-  async function edit(panel: SavedRolePanel) {
-    if (!(await confirmDiscard(dirty))) return;
-    const matched = sendings.find(s => s.channelId === panel.channelId && s.messageId === panel.messageId);
-    const nextOptions = panel.options.length ? panel.options.map(o => ({ roleId: o.roleId, label: o.label ?? "", emoji: o.emoji ?? "", buttonColor: o.buttonColor })) : [defaultPanelOption];
-    const nextSending = matched ? String(matched.id) : "";
-    draft.commit({ panelId: panel.id, sendingId: nextSending, options: nextOptions, style: panel.style, limit: panel.roleLimit, mode: panel.roleMode, notify: panel.notifyEnabled, template: panel.notifyTemplate });
-  }
-
-  async function reset(force = false) {
-    if (!force && !(await confirmDiscard(dirty))) return;
-    draft.commit(emptyPanelDraft());
-  }
-
-  function restoreSaved() {
-    draft.reset();
-  }
+  const editor = createDraftEditor<RolePanelForm, SavedRolePanel>({
+    draft,
+    key: `goplay-draft-roles-${dash.guildId}`,
+    enabled: () => Boolean(guildId),
+    dirty: () => dirty,
+    deps: () => [form],
+    value: () => form,
+    empty: emptyRolePanelForm,
+    fromItem: panel => rolePanelFormFromSaved(panel, sendings),
+    items: () => panels,
+    idOf: state => state.panelId,
+    restore: saved => {
+      const restored = rolePanelFormFromDraft(saved);
+      return restored
+        ? { value: restored, ...(restored.panelId !== undefined ? { pendingId: restored.panelId } : {}) }
+        : null;
+    },
+    ready: () => !resource.loading && !resource.error,
+  });
+  const edit = (panel: SavedRolePanel) => editor.edit(panel);
+  const reset = (force = false) => editor.reset(force);
+  const restoreSaved = () => editor.restoreSaved();
 
   async function remove(panel: SavedRolePanel) {
     if (!(await confirmAction(`Удалить панель «${panel.title}»? Бот постарается снять кнопки и реакции с сообщения в Discord.`, "Удалить", "danger"))) return;
@@ -188,9 +174,8 @@
   </SettingsGate>
   <SettingsGate error={error} loaded={!loading || panels.length > 0} onRetry={resource.reload} loading="Загрузка панелей">
     <section class="panel-stack">
-    <Workbench>
+    <Workbench listLabel={`Панели · ${panels.length}`}>
       {#snippet list()}
-        <WorkbenchSideHead label={`Панели · ${panels.length}`} />
         {#if panels.length}
           {#each panels as panel (panel.id)}
             <WorkbenchItem active={panelId === panel.id} onClick={() => void edit(panel)}>
@@ -225,7 +210,7 @@
           <label>Тип<Select
             value={style}
             onChange={value => {
-              const nextStyle = value as PanelDraft["style"];
+              const nextStyle = value as RolePanelForm["style"];
               const maxLimit = nextStyle === "reaction" ? REACTION_OPTION_LIMIT : SELECT_OPTION_LIMIT;
               set({ style: nextStyle, limit: Math.min(limit, maxLimit) });
             }}
@@ -248,10 +233,13 @@
                     />
                   </label>
                   {#if style !== "reaction"}
-                    <label>
-                      Подпись
-                      <input value={option.label} maxlength={80} oninput={e => updateOption(index, { label: e.currentTarget.value })} placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"} />
-                    </label>
+                    <TextField
+                      label="Подпись"
+                      value={option.label}
+                      maxlength={80}
+                      placeholder={style === "buttons" ? "Надпись на кнопке" : "Название пункта"}
+                      onChange={label => updateOption(index, { label })}
+                    />
                   {/if}
                   <EmojiPicker value={option.emoji} onChange={emoji => updateOption(index, { emoji })} serverEmojis={emojis} />
                   {#if style === "buttons"}
@@ -264,7 +252,7 @@
                 </div>
               {/each}
             </div>
-            <button type="button" class="btn secondary" disabled={options.length >= optionLimit} onclick={() => set({ options: [...options, defaultPanelOption] })}>Добавить роль</button>
+            <button type="button" class="btn secondary" disabled={options.length >= optionLimit} onclick={() => set({ options: [...options, defaultPanelOption()] })}>Добавить роль</button>
           </div>
           <RangeField
             className="field-wide"
@@ -280,12 +268,12 @@
           />
           <label>Режим<Select
             value={mode}
-            onChange={mode => set({ mode })}
+            onChange={mode => set({ mode: mode as RolePanelForm["mode"] })}
             ariaLabel="Режим выдачи"
             options={[{ value: "toggle", label: "Переключить" }, { value: "add", label: "Выдать" }, { value: "remove", label: "Забрать" }]}
           /></label>
           <ToggleRow label="Уведомлять пользователя" checked={notify} onChange={notify => set({ notify })} />
-          {#if notify}<label>Текст уведомления<input value={template} maxlength={500} oninput={e => set({ template: e.currentTarget.value })} /></label>{/if}
+          {#if notify}<TextField label="Текст уведомления" value={template} maxlength={500} onChange={template => set({ template })} />{/if}
           </div>
         </div>
       </article>

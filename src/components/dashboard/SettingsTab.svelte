@@ -4,23 +4,15 @@
   import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { createPanelAction } from "./hooks.svelte.ts";
-  import { confirmAction } from "./ui/confirm.svelte.ts";
-  import { useDashboard } from "./DashboardContext.svelte.ts";
-  import { createSettingsTab } from "./settingsTab.svelte.ts";
-  import { guildEndpoint, type LangCode, type LangDto } from "#contracts/dashboard.ts";
+  import { createPanelAction } from "./state.svelte.ts";
+  import { confirmAction } from "./state.svelte.ts";
+  import { useDashboard } from "./state.svelte.ts";
+  import { createSettingsTab } from "./state.svelte.ts";
+  import { guildEndpoint } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
-  const tab = createSettingsTab<LangDto, LangCode>({
-    initial: "ru",
-    fromGet: data => data.lang,
-    toBody: lang => ({ lang }),
-    loadError: "Не удалось загрузить язык бота.",
-    saveError: "Не удалось сохранить язык бота.",
-    savedMessage: "Язык сообщений бота сохранён.",
-    settingsKey: "lang",
-  });
+  const tab = createSettingsTab("lang");
   const value = $derived(tab.value);
   const saved = $derived(tab.saved);
   const loadError = $derived(tab.loadError);

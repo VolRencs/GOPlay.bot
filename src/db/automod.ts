@@ -54,7 +54,7 @@ ON CONFLICT(guild_id,engine,kind) DO UPDATE SET
   escalation=excluded.escalation,
   sync_state=excluded.sync_state,
   sync_error=NULL,
-  updated_at=excluded.updated_at
+  updated_at=MAX(updated_at + 1, excluded.updated_at)
 `);
 const ruleSynced = write("UPDATE automod_rules SET external_id=?,sync_state='synced',sync_error=NULL,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");
 const ruleSyncError = write("UPDATE automod_rules SET sync_state='error',sync_error=?,updated_at=updated_at WHERE guild_id=? AND engine='discord' AND kind=? AND updated_at=?");

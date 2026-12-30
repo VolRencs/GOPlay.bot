@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { embedCharacterCount, EMBED_LIMITS, fitEmbed, normalizeEmbedContent, toDiscordEmbed } from "../src/contracts/embeds.ts";
+import { asEmbedFields, EMBED_LIMITS, embedCharacterCount, embedFormFromDraft, embedFormFromItem, embedFormPayload, embedPayloadAssets, fitEmbed, normalizeEmbedContent, toDiscordEmbed } from "../src/contracts/embeds.ts";
 
 test("normalizeEmbedContent normalizes object media and drops empty values", () => {
   const { content, halfFilled } = normalizeEmbedContent({
@@ -78,4 +78,28 @@ test("normalizeEmbedContent rejects colors outside the Discord range", () => {
   assert.equal(normalizeEmbedContent({ color: -1 }).content.color, undefined);
   assert.equal(normalizeEmbedContent({ color: 0x1000000 }).content.color, undefined);
   assert.equal(normalizeEmbedContent({ color: 0xffffff }).content.color, 0xffffff);
+});
+
+test("embed form model: item → payload → draft roundtrip", () => {
+  const form = embedFormFromItem({
+    id: 5,
+    name: "Template",
+    mode: "embed",
+    channelId: "123456789012345",
+    messageId: "123456789012346",
+    payload: { title: "T", description: "D", color: 123, footer: { text: "F" }, author: { name: "A", url: "https://example.com", iconUrl: "/a.png" }, fields: [{ name: "N", value: "V", inline: true }], image: { url: "/i.png" }, thumbnail: { url: "/t.png" } },
+  });
+  assert.equal(form.id, 5);
+  assert.equal(form.published, true);
+  assert.equal(form.title, "T");
+  assert.equal(form.color, "#00007b");
+  const payload = embedFormPayload(form);
+  assert.deepEqual(payload.author, { name: "A", url: "https://example.com", iconUrl: "/a.png" });
+  assert.deepEqual(embedPayloadAssets(payload), { image: "/i.png", thumbnail: "/t.png", authorIcon: "/a.png" });
+  const restored = embedFormFromDraft({ id: 5, published: true, name: "Template", title: "T", fields: [{ name: "N", value: "V" }] });
+  assert.equal(restored?.pendingId, 5);
+  assert.equal(restored?.form.title, "T");
+  assert.deepEqual(restored?.form.fields, [{ name: "N", value: "V", inline: false }]);
+  assert.equal(embedFormFromDraft({}), null);
+  assert.deepEqual(asEmbedFields("bad"), []);
 });

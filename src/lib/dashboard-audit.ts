@@ -1,7 +1,10 @@
 import { withTransaction } from "../db/database.ts";
-import { discordAccountOf, stmt } from "../db/statements.ts";
+import { auditQueries, discordAccountOf, stmt } from "../db/statements.ts";
+import { parsePagination } from "./format.ts";
+import { toAuditDto, type AuditListDto } from "../contracts/dashboard.ts";
 import { logger } from "./logger.ts";
 import { stableJson } from "./json.ts";
+import { bumpSettingsVersion } from "./settings-cache.ts";
 
 type AuditActor = { name: string; id?: string };
 
@@ -67,4 +70,23 @@ export function recordDashboardDiff(
 ): void {
   const changes = describeChanges(before, after, opaque);
   if (changes) recordDashboardChange(guildId, actor, section, `${prefix}${changes}`, strict);
+}
+
+/** Atomic guild settings write: mutation, version bump and optional audit hook in one transaction. */
+export function commitGuildChange<T>(guildId: string, write: () => T, afterWrite?: (result: T) => void): T {
+  return withTransaction(() => {
+    const result = write();
+    bumpSettingsVersion(guildId);
+    afterWrite?.(result);
+    return result;
+  });
+}
+
+/** Lists guild audit entries with pagination and optional section filter. */
+export function listGuildAudit(guildId: string, searchParams: URLSearchParams): AuditListDto {
+  const { limit, offset } = parsePagination(searchParams);
+  const section = searchParams.get("section")?.trim().slice(0, 50) || null;
+  const rows = section ? auditQueries.bySection.all(guildId, section, limit, offset) : auditQueries.list.all(guildId, limit, offset);
+  const total = (section ? auditQueries.countBySection.get(guildId, section) : auditQueries.count.get(guildId))?.total ?? 0;
+  return { entries: rows.map(toAuditDto), total };
 }

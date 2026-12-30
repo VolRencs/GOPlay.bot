@@ -1,6 +1,5 @@
-import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
+import type { RequestHandler } from "@sveltejs/kit";
 import { hash } from "node:crypto";
-import { auth } from "./auth.ts";
 import { read } from "../db/database.ts";
 import { discordAccountOf } from "../db/statements.ts";
 import { logger } from "./logger.ts";
@@ -8,8 +7,8 @@ import { createLimiter, ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR } from "./constants.ts";
 import { isSnowflake } from "./ids.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
-import { jsonError } from "./json.ts";
-import { MAX_JSON_BYTES, parseContentLength } from "./http.ts";
+import { routeHandler, guardMutation, takeRateLimit } from "./api-route.ts";
+import { ApiError, jsonError } from "./json.ts";
 
 type DiscordGuild = { id:string; permissions:string; owner:boolean; name:string; icon:string|null };
 const manage=0x20n, admin=0x8n;
@@ -48,13 +47,18 @@ async function requestGuilds(accessToken: string, retry = true): Promise<Discord
     () => requestGuilds(accessToken, false),
   );
 }
+async function authApi() {
+  const { auth } = await import("./auth.ts");
+  return auth.api;
+}
 async function discordAccountId(headers: Headers) {
-  const session = await auth.api.getSession({ headers });
+  const api = await authApi();
+  const session = await api.getSession({ headers });
   const account = session?.user ? discordAccountOf(session.user.id) : undefined;
   if (!account) throw new Error("Discord account not linked");
   return account.id;
 }
-type AccessToken = Awaited<ReturnType<typeof auth.api.getAccessToken>>;
+type AccessToken = { accessToken?: string | null | undefined; accessTokenExpiresAt?: Date | null | undefined };
 const TOKEN_CACHE_MS = 30_000;
 const tokenCache = new Map<string, { promise: Promise<AccessToken>; expiresAt: number }>();
 async function discordAccessToken(requestHeaders: Headers, accountId?: string): Promise<AccessToken> {
@@ -62,7 +66,8 @@ async function discordAccessToken(requestHeaders: Headers, accountId?: string): 
   const now = Date.now();
   const cached = tokenCache.get(id);
   if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = auth.api.getAccessToken({ body: { accountId: id }, headers: requestHeaders });
+  const api = await authApi();
+  const promise = api.getAccessToken({ body: { accountId: id }, headers: requestHeaders });
   const entry = { promise, expiresAt: now + TOKEN_CACHE_MS };
   tokenCache.set(id, entry);
   if (tokenCache.size > 500) for (const [key, value] of tokenCache) if (value.expiresAt <= now) tokenCache.delete(key);
@@ -78,8 +83,9 @@ async function discordAccessToken(requestHeaders: Headers, accountId?: string): 
 }
 async function discordGuilds(requestHeaders: Headers, accountId?: string) {
   const token = await discordAccessToken(requestHeaders, accountId);
-  if (!token.accessToken) throw new DiscordAuthError("Discord access token missing");
-  const key = cacheKey(token.accessToken), now = Date.now();
+  const accessToken = token.accessToken;
+  if (!accessToken) throw new DiscordAuthError("Discord access token missing");
+  const key = cacheKey(accessToken), now = Date.now();
   if (guildCache.size > 100) for (const [k, e] of guildCache) if (k !== key && !e.pending && e.expiresAt < now) guildCache.delete(k);
   const existing = guildCache.get(key);
   if (existing?.guilds && existing.expiresAt > now) return existing.guilds;
@@ -88,7 +94,7 @@ async function discordGuilds(requestHeaders: Headers, accountId?: string) {
   const entry: GuildCache = existing ?? { expiresAt: 0, pending: undefined };
   const load = async () => {
     try {
-      const guilds = await requestGuilds(token.accessToken);
+      const guilds = await requestGuilds(accessToken);
       entry.guilds = guilds; entry.expiresAt = Date.now() + 60_000;
       delete entry.lastError; delete entry.errorExpiresAt;
       return guilds;
@@ -117,6 +123,10 @@ const botGuildsCache = ttlCacheAsync<string, Set<string>>(async () => {
   return new Set(rows.flatMap(row => typeof row.id === "string" ? [row.id] : []));
 }, 60_000);
 
+export function invalidateBotGuildsCache(): void {
+  botGuildsCache.delete("bot");
+}
+
 export async function configuredGuilds(requestHeaders: Headers, accountId?: string): Promise<DashboardGuild[]> {
   const allowed = (await discordGuilds(requestHeaders, accountId)).filter(canManageGuild);
   if (!allowed.length) return [];
@@ -130,71 +140,6 @@ export async function configuredGuilds(requestHeaders: Headers, accountId?: stri
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSession>>>["user"];
 
-const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
-
-function sameOriginUrl(value: string, request: Request): boolean {
-  const actual = URL.parse(value)?.origin;
-  const canonical = URL.parse(process.env.BETTER_AUTH_URL ?? request.url)?.origin;
-  return Boolean(actual && canonical && actual === canonical);
-}
-
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (origin) return sameOriginUrl(origin, request);
-  if (request.headers.get("sec-fetch-site") === "same-origin") return true;
-  const referer = request.headers.get("referer");
-  return referer !== null && sameOriginUrl(referer, request);
-}
-
-function mutationGate(request: Request): Response | null {
-  if (!MUTATION_METHODS.has(request.method)) return null;
-  if (!sameOrigin(request)) return jsonError("Запрос с другого источника отклонён.", 403);
-  const declared = parseContentLength(request);
-  if (declared.state === "invalid") return jsonError("Некорректный размер запроса.", 400);
-  const hasBody = (declared.state === "valid" && declared.value > 0) || request.headers.has("transfer-encoding");
-  if (BODY_METHODS.has(request.method) && hasBody) {
-    const type = (request.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
-    if (type !== "application/json" && type !== "multipart/form-data") {
-      return jsonError("Неподдерживаемый тип содержимого.", 415);
-    }
-    if (type === "application/json" && declared.state === "valid" && declared.value > MAX_JSON_BYTES) {
-      return jsonError("Слишком большое тело запроса.", 413);
-    }
-  }
-  return null;
-}
-
-const rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
-const RATE_LIMIT = 120;
-const RATE_WINDOW_MS = 60_000;
-function rateLimit(key: string): Response | null {
-  const now = Date.now();
-  const bucket = rateBuckets.get(key) ?? { tokens: RATE_LIMIT, updatedAt: now };
-  bucket.tokens = Math.min(RATE_LIMIT, bucket.tokens + ((now - bucket.updatedAt) / RATE_WINDOW_MS) * RATE_LIMIT);
-  bucket.updatedAt = now;
-  if (bucket.tokens < 1) {
-    rateBuckets.set(key, bucket);
-    return jsonError("Слишком много запросов. Подождите минуту.", 429, "rate_limited", { "retry-after": "60" });
-  }
-  bucket.tokens -= 1;
-  rateBuckets.set(key, bucket);
-  if (rateBuckets.size > 10_000) {
-    for (const [id, entry] of rateBuckets) if (now - entry.updatedAt > 10 * 60_000) rateBuckets.delete(id);
-    while (rateBuckets.size > 10_000) {
-      const oldest = rateBuckets.keys().next().value;
-      if (oldest === undefined) break;
-      rateBuckets.delete(oldest);
-    }
-  }
-  return null;
-}
-
-function noStore(response: Response): Response {
-  if (!response.headers.has("cache-control")) response.headers.set("cache-control", "no-store");
-  return response;
-}
-
 function accessErrorResponse(access: { error: string; status: number; retryAfter?: number }): Response {
   return jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
 }
@@ -204,48 +149,54 @@ export async function authorizeUpload(guildId: string, requestHeaders: Headers):
   return access.ok ? null : accessErrorResponse(access);
 }
 
+type GuildRouteDeps = { authorize?: (guildId: string, requestHeaders: Headers) => Promise<AuthorizeResult> };
+
 export function guildRoute<P extends { guildId: string } = { guildId: string }>(
   handler: (request: Request, ctx: { guildId: string; user: SessionUser; discordAccount: DiscordAccount; params: Omit<P, "guildId"> }) => Response | Promise<Response>,
+  deps: GuildRouteDeps = {},
 ): RequestHandler {
-  return async (event: RequestEvent) => {
-    const request = event.request;
-    try {
+  const authorizeImpl = deps.authorize ?? authorize;
+  return routeHandler<{ guildId: string; user: SessionUser; discordAccount: DiscordAccount; params: Omit<P, "guildId"> }>({
+    resolve: async event => {
       const { guildId, ...rest } = event.params as unknown as P;
-      const gate = mutationGate(request);
-      if (gate) return noStore(gate);
-      const access = await authorize(guildId, request.headers);
-      if (!access.ok) return noStore(accessErrorResponse(access));
-      return noStore(await handler(request, { guildId, user: access.user, discordAccount: access.discordAccount, params: rest }));
-    } catch (error) {
-      logger.error("[API] Необработанная ошибка guild-маршрута", error);
-      return noStore(jsonError("Внутренняя ошибка сервера.", 500, "internal"));
-    }
-  };
+      const gate = guardMutation(event.request);
+      if (gate) return gate;
+      const access = await authorizeImpl(guildId, event.request.headers);
+      if (!access.ok) return accessErrorResponse(access);
+      return { guildId, user: access.user, discordAccount: access.discordAccount, params: rest };
+    },
+    handler,
+    errorLog: "[API] Необработанная ошибка guild-маршрута",
+  });
 }
+
+type AdminRouteDeps = { requireAdmin?: (requestHeaders: Headers) => Promise<Response | null> };
 
 export function adminRoute<P extends Record<string, string> = Record<string, never>>(
   handler: (request: Request, params: P) => Response | Promise<Response>,
+  deps: AdminRouteDeps = {},
 ): RequestHandler {
-  return async (event: RequestEvent) => {
-    const request = event.request;
-    try {
-      const gate = await requireAdmin(request.headers);
-      if (gate) return noStore(gate);
-      const mutation = mutationGate(request);
-      if (mutation) return noStore(mutation);
+  const adminCheck = deps.requireAdmin ?? requireAdmin;
+  return routeHandler<{ params: P }>({
+    resolve: async event => {
+      const request = event.request;
+      const gate = await adminCheck(request.headers);
+      if (gate) return gate;
+      const mutation = guardMutation(request);
+      if (mutation) return mutation;
       const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-      const limited = rateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
-      if (limited) return noStore(limited);
-      return noStore(await handler(request, event.params as unknown as P));
-    } catch (error) {
-      logger.error("[API] Необработанная ошибка admin-маршрута", error);
-      return noStore(jsonError("Внутренняя ошибка сервера.", 500, "internal"));
-    }
-  };
+      const limited = takeRateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
+      if (limited) return limited;
+      return { params: event.params as unknown as P };
+    },
+    handler: (request, ctx) => handler(request, ctx.params),
+    errorLog: "[API] Необработанная ошибка admin-маршрута",
+  });
 }
 
 export async function resolveSession(requestHeaders: Headers) {
-  const session = await auth.api.getSession({ headers: requestHeaders });
+  const api = await authApi();
+  const session = await api.getSession({ headers: requestHeaders });
   if (!session?.user) return null;
   return { requestHeaders, user: session.user, discordAccount: discordAccountOf(session.user.id) };
 }
@@ -281,7 +232,7 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   if (!gate.ok) return gate;
   if (!isSnowflake(guildId)) return { ok: false as const, error: "Некорректный сервер.", status: 404 };
   const key = `${gate.user.id}:${guildId}`;
-  const limited = rateLimit(key);
+  const limited = takeRateLimit(key);
   if (limited) return { ok: false as const, error: "Слишком много запросов. Подождите минуту.", status: 429, retryAfter: 60 };
   const running = authorizePending.get(key);
   if (running) return running;
@@ -311,8 +262,10 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   return request;
 }
 
-export function requireBotToken(): Response | null {
-  return process.env.DISCORD_TOKEN ? null : jsonError(BOT_TOKEN_ERROR, 503);
+export const hasBotToken = (): boolean => Boolean(process.env.DISCORD_TOKEN);
+
+export function assertBotToken(): void {
+  if (!hasBotToken()) throw new ApiError(503, BOT_TOKEN_ERROR);
 }
 
 const memberDirectoryCache = ttlCacheAsync<string, Map<string, string>>(async guildId => {
@@ -367,4 +320,37 @@ export async function guildMemberNamesFor(guildId: string, ids: readonly string[
     return [id, name] as const;
   })));
   return new Map(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null));
+}
+
+export type AccountAccess =
+  | { authenticated: false; allowed: false; isAdmin: false }
+  | { authenticated: true; discordId: string; image: string | null; allowed: boolean; isAdmin: boolean };
+
+const avatarCache = ttlCacheAsync<string, string | null>(async discordId => {
+  try {
+    const response = await discordFetch(`/users/${discordId}`, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const { avatar } = await response.json() as { avatar?: string | null };
+    if (avatar) return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.${avatar.startsWith("a_") ? "gif" : "png"}?size=128`;
+    return `https://cdn.discordapp.com/embed/avatars/${(BigInt(discordId) >> 22n) % 6n}.png`;
+  } catch {
+    return null;
+  }
+}, 5 * 60_000);
+
+export async function accessFrom(resolved: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
+  if (!resolved) return { authenticated: false, allowed: false, isAdmin: false };
+  const { discordAccount } = resolved;
+  const allowed = isAllowedAccount(discordAccount);
+  const isAdmin = Boolean(discordAccount && allowedAdminIds().includes(discordAccount.accountId));
+  const freshImage = discordAccount ? await avatarCache.get(discordAccount.accountId) : null;
+  return { authenticated: true, discordId: discordAccount?.accountId ?? "", image: freshImage, allowed, isAdmin };
+}
+
+export async function accountAccess(resolved: Awaited<ReturnType<typeof resolveSession>>): Promise<AccountAccess> {
+  try { return await accessFrom(resolved); }
+  catch (error) {
+    logger.warn("[ACCESS] Не удалось определить доступ к панели", error);
+    return { authenticated: false, allowed: false, isAdmin: false };
+  }
 }

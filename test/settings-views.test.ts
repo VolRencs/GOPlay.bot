@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedGuilds, useTempDb } from "./helpers.ts";
 import { fromDto, welcomeDefaults } from "../src/contracts/welcome.ts";
+import { SETTINGS_KEYS } from "../src/contracts/dashboard.ts";
+import { levelDefaultsDto } from "../src/contracts/levels.ts";
+import { musicDefaults } from "../src/contracts/music.ts";
+import { loggingDefaults } from "../src/contracts/logging.ts";
 
 useTempDb("goplay-settings-views-");
 await seedGuilds(["g1"]);
@@ -9,9 +13,10 @@ const { db } = await import("../src/db/database.ts");
 const { stmt, welcomeQueries } = await import("../src/db/statements.ts");
 const { describeChanges } = await import("../src/lib/dashboard-audit.ts");
 const {
-  autoroleState, autoroleView, levelsState, levelsView, loggingState, loggingView,
-  musicState, musicView, tempchannelsState, tempchannelsView, welcomeState, welcomeView,
-} = await import("../src/lib/settings-views.ts");
+  SETTINGS_SECTIONS, autoroleState, autoroleView, levelsState, levelsView, loggingState, loggingView,
+  musicState, musicView, musicSettingsFor, tempchannelsState, tempchannelsView, welcomeState, welcomeView,
+} = await import("../src/settings/index.ts");
+const { describeChanges: auditDescribe } = await import("../src/lib/dashboard-audit.ts");
 
 test("welcome state defaults and diff", () => {
   const { state, exists } = welcomeState("g1");
@@ -99,4 +104,99 @@ test("tempchannels view tracks every template field", () => {
   assert.notDeepEqual(before, tempchannelsView({ presets: [{ ...base, config: { ...base.config, canRename: false } }] }));
   assert.notDeepEqual(before, tempchannelsView({ presets: [{ ...base, triggerChannelIds: ["3", "1"] }] }));
   assert.deepEqual(tempchannelsView({ presets: [{ ...base, triggerChannelIds: ["1", "2"] }] }), before);
+});
+
+test("реестр настроек покрывает все endpoint-ключи и совпадает по ключам", () => {
+  assert.deepEqual(Object.keys(SETTINGS_SECTIONS).sort(), [...SETTINGS_KEYS].sort());
+  for (const [key, section] of Object.entries(SETTINGS_SECTIONS)) assert.equal(section.key, key);
+});
+
+test("music settings: playlists по умолчанию включены и роли пусты", () => {
+  const settings = musicSettingsFor("g-default");
+  assert.equal(settings.playlists_enabled, true);
+  assert.deepEqual(settings.playlist_role_ids, []);
+});
+
+test("music settings: ограничения плейлистов читаются из строки", () => {
+  db.prepare("INSERT INTO music_settings(guild_id, playlists_enabled, playlist_role_ids_json) VALUES(?,?,?)")
+    .run("g-restricted", 0, '["123456789012345678","987654321098765432"]');
+  const settings = musicSettingsFor("g-restricted");
+  assert.equal(settings.playlists_enabled, false);
+  assert.deepEqual(settings.playlist_role_ids, ["123456789012345678", "987654321098765432"]);
+});
+
+test("describeChanges: только изменённые скаляры в формате было → стало", () => {
+  assert.equal(
+    auditDescribe({ "Канал": null, "XP": 10, "Режим": true }, { "Канал": "<#1>", "XP": 10, "Режим": false }),
+    "Канал: — → <#1> · Режим: вкл → выкл",
+  );
+});
+
+test("describeChanges: массивы — добавлено и убрано", () => {
+  assert.equal(
+    auditDescribe({ "Роли": ["<@&1>", "<@&2>"] }, { "Роли": ["<@&2>", "<@&3>"] }),
+    "Роли: добавлено <@&3>; убрано <@&1>",
+  );
+});
+
+test("describeChanges: без изменений — пустая строка", () => {
+  assert.equal(auditDescribe({ "A": 1, "B": ["x"] }, { "A": 1, "B": ["x"] }), "");
+});
+
+test("describeChanges: opaque-поля и обрезка длинных значений", () => {
+  assert.equal(auditDescribe({ "Конфиг": "a" }, { "Конфиг": "b" }, { "Конфиг": "изменён" }), "Конфиг: изменён");
+  assert.equal(auditDescribe({ "Текст": "коротко" }, { "Текст": "я".repeat(200) }), `Текст: коротко → ${"я".repeat(77)}…`);
+});
+
+test("describeChanges: итог ограничен 480 символами", () => {
+  const before: Record<string, unknown> = {}, after: Record<string, unknown> = {};
+  for (let index = 0; index < 60; index++) { before[`Поле ${index}`] = "a"; after[`Поле ${index}`] = "b"; }
+  const summary = auditDescribe(before, after);
+  assert.ok(summary.length <= 480);
+  assert.ok(summary.endsWith("…"));
+});
+
+test("settings sections validate, save and read back without Discord resources", async () => {
+  await SETTINGS_SECTIONS.autorole.validate!("g1", { enabled: false, roleId: null });
+  await assert.rejects(async () => { await SETTINGS_SECTIONS.autorole.validate!("g1", { enabled: true, roleId: null }); }, /Выберите роль/);
+  SETTINGS_SECTIONS.autorole.save("g1", { enabled: true, roleId: "123456789012345678" });
+  assert.deepEqual(autoroleState("g1").state, { enabled: true, roleId: "123456789012345678" });
+
+  const levels = { settings: { ...levelDefaultsDto, ignoredChannelIds: [], ignoredRoleIds: [] }, rewards: [] };
+  await SETTINGS_SECTIONS.levels.validate!("g1", levels);
+  SETTINGS_SECTIONS.levels.save("g1", levels);
+  assert.equal(levelsState("g1").exists, true);
+
+  await SETTINGS_SECTIONS.logging.validate!("g1", loggingDefaults);
+  SETTINGS_SECTIONS.logging.save("g1", loggingDefaults);
+  assert.equal(loggingState("g1").exists, true);
+
+  await SETTINGS_SECTIONS.music.validate!("g1", musicDefaults);
+  SETTINGS_SECTIONS.music.save("g1", musicDefaults);
+  assert.equal(musicSettingsFor("g1").leave_after_seconds, 300);
+
+  const emptyTemp = { presets: [] };
+  await SETTINGS_SECTIONS.tempchannels.validate!("g1", emptyTemp);
+  SETTINGS_SECTIONS.tempchannels.save("g1", {
+    presets: [{ name: "Room", triggerChannelIds: ["123456789012345678"], config: { categoryId: null, nameTemplate: "Room", userLimit: 5, canRename: true, canManageAccess: true, canClose: true } }],
+  });
+  assert.equal(tempchannelsState("g1").state.presets.length, 1);
+  assert.deepEqual(SETTINGS_SECTIONS.tempchannels.respond!("g1", emptyTemp), { presets: [{ id: 1, name: "Room", triggerChannelIds: ["123456789012345678"], config: { categoryId: null, nameTemplate: "Room", userLimit: 5, canRename: true, canManageAccess: true, canClose: true } }] });
+
+  const welcome = { ...welcomeDefaults, imageConfig: { ...welcomeDefaults.imageConfig } };
+  await SETTINGS_SECTIONS.welcome.validate!("g1", welcome);
+  SETTINGS_SECTIONS.welcome.save("g1", welcome);
+  assert.equal(welcomeState("g1").exists, true);
+
+  SETTINGS_SECTIONS.lang.save("g1", "en");
+  assert.deepEqual(SETTINGS_SECTIONS.lang.get!("g1"), { lang: "en" });
+});
+
+test("ApiError exposes status, message and optional code", async () => {
+  const { ApiError } = await import("../src/lib/json.ts");
+  const error = new ApiError(503, "Недоступно", "unavailable");
+  assert.equal(error.status, 503);
+  assert.equal(error.message, "Недоступно");
+  assert.equal(error.code, "unavailable");
+  assert.equal(error.name, "ApiError");
 });

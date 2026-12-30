@@ -28,23 +28,25 @@
 
 - Slash-команды бота: `src/bot/commands.ts` (RU-описание +
   `description_localizations` для EN, включая описания опций).
-- Тексты бота RU/EN: `src/lib/i18n/` (`core.ts`, `bot.ts`, `bot/*.ts`).
+- Тексты бота RU/EN: `src/lib/i18n.ts`.
   Новую строку добавляйте сразу в оба языка.
 - Схема БД: в проекте одна база (`data/bot.sqlite`).
   `src/db/migrations/001_init.sql` — единственный baseline и всегда должен
   совпадать с живой схемой. Изменения применяйте напрямую к базе и в том же
   изменении переносите в `001_init.sql`. Новые файлы миграций не создаются.
   Таблицы better-auth трогать нельзя — ими управляет `scripts/migrate-auth.ts`.
-- Настройки: сохраняйте через `settingsPutRoute` либо вызывайте
-  `bumpSettingsVersion(guildId)` в той же транзакции. Чтение в боте — только
+- Настройки: сохраняйте через `settingsPutRoute` / `handleSettingsPut` либо
+  `commitGuildChange` (`src/lib/dashboard-audit.ts`), чтобы запись, bump версии и
+  аудит были в одной транзакции. Чтение в боте — только
   через `createGuildSettingsCache` из `src/lib/settings-cache.ts`; не добавляйте
   новый TTL/`data_version`-кеш. Подробности — `docs/architecture.md`.
 - API дашборда: `src/routes/api/guilds/[guildId]/*/+server.ts`. Любая новая точка обязана
-  идти через публичные обёртки из `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`)
+  идти через публичные обёртки из `src/lib/guild-access.ts` (`guildRoute`/`adminRoute`
+  поверх `src/lib/api-route.ts`)
   и проверять все channel/role/message ID из запроса через
   `src/lib/guild-resources.ts` до сохранения или отправки.
   Писать в журнал через `src/lib/dashboard-audit.ts`, где это уместно.
-- Панели дашборда: `src/components/dashboard/*.svelte` + типы в `types.ts`.
+- Панели дашборда: `src/components/dashboard/*.svelte`; общие типы и опции — в `src/contracts/*`, состояние — в `state.svelte.ts`.
 - Поля и лимиты embed: `src/contracts/embeds.ts`; композеры сообщений и событий используют общую модель.
 - Музыка (`src/lib/player/`): резолвер не выходит за allowlist YouTube-доменов;
   новые источники — только с аналогичными ограничениями (см. SSRF-комментарии).

@@ -1,5 +1,6 @@
 import { isSnowflake } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
+import { field, parseSchema } from "./fields.ts";
 import { parseImageConfig, type WelcomeImageConfig } from "../lib/welcome.ts";
 
 export type WelcomeDomain = {
@@ -54,26 +55,39 @@ export function toDto(domain: WelcomeDomain): WelcomeDto {
   };
 }
 
+const welcomeChannelField = field.custom<string | null>(value => {
+  if (value === undefined || value === null || value === "") return { ok: true, value: null };
+  return typeof value === "string" && isSnowflake(value) ? { ok: true, value } : { ok: false, error: "Некорректный канал." };
+});
+
+const welcomeSchema = {
+  message: field.string(2000, "Текст сообщения не должен превышать 2000 символов."),
+  goodbyeMessage: field.string(2000, "Текст сообщения не должен превышать 2000 символов."),
+  enabled: field.boolean("Некорректный запрос."),
+  goodbyeEnabled: field.boolean("Некорректный запрос."),
+  imageEnabled: field.boolean("Некорректный запрос."),
+  channelId: welcomeChannelField,
+  goodbyeChannelId: welcomeChannelField,
+  imageConfig: field.custom<WelcomeImageConfig>(value => ({ ok: true, value: parseImageConfig(value) })),
+};
+
 export function parseWelcomeInput(body: unknown): ParseResult<WelcomeDto> {
-  const value = body as Partial<WelcomeDto> | null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Некорректный запрос." };
-  if (typeof value.message !== "string" || typeof value.goodbyeMessage !== "string" || value.message.length > 2000 || value.goodbyeMessage.length > 2000) return { ok: false, error: "Текст сообщения не должен превышать 2000 символов." };
-  if (typeof value.enabled !== "boolean" || typeof value.goodbyeEnabled !== "boolean" || typeof value.imageEnabled !== "boolean") return { ok: false, error: "Некорректный запрос." };
-  if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) return { ok: false, error: "Для включённого события выберите канал." };
-  if ((value.channelId && (typeof value.channelId !== "string" || !isSnowflake(value.channelId))) || (value.goodbyeChannelId && (typeof value.goodbyeChannelId !== "string" || !isSnowflake(value.goodbyeChannelId)))) {
-    return { ok: false, error: "Некорректный канал." };
+  const parsed = parseSchema(body, welcomeSchema, "Некорректный запрос.");
+  if (!parsed.ok) return parsed;
+  const value = parsed.value;
+  if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) {
+    return { ok: false, error: "Для включённого события выберите канал." };
   }
-  const channelId = value.channelId || null, goodbyeChannelId = value.goodbyeChannelId || null;
   return {
     ok: true,
     value: {
       enabled: value.enabled,
-      channelId,
+      channelId: value.channelId,
       message: value.message,
       imageEnabled: value.imageEnabled,
-      imageConfig: parseImageConfig(value.imageConfig),
+      imageConfig: value.imageConfig,
       goodbyeEnabled: value.goodbyeEnabled,
-      goodbyeChannelId,
+      goodbyeChannelId: value.goodbyeChannelId,
       goodbyeMessage: value.goodbyeMessage,
       backgroundPath: null,
     },

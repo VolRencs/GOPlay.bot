@@ -4,20 +4,19 @@ import { createKeyedLock } from "../../lib/cache.ts";
 import { stmt } from "../../db/statements.ts";
 import { withTransaction } from "../../db/database.ts";
 import { detachEventMessage } from "../../lib/events/store.ts";
+import { bumpSettingsVersion } from "../../lib/settings-cache.ts";
 import { forgetMessage, messageContent, rememberMessage } from "../../db/message-cache.ts";
 import { guard } from "../../lib/errors.ts";
 import { logger } from "../../lib/logger.ts";
 import { recordPunishmentAndOffer, recordPunishmentOnceAndOffer } from "../moderation/index.ts";
-import { cancelEditLog, emitLog, hasBotAction, invalidateLogChannel, isBotAction, loggingCategoryEnabled, queueEditLog } from "./index.ts";
+import { cancelEditLog, emitLog, hasBotAction, invalidateLogChannel, isBotAction, loggingCategoryEnabled, queueEditLog, trackLogTask } from "./index.ts";
 import { count } from "../../lib/perf.ts";
 import { addMetric } from "../metrics.ts";
 import { sendMemberEvent } from "../welcome.ts";
 import { cachedMemberRoles, memberRoleDiff, memberRoleIds, roleDiffFromAudit } from "../utils/members.ts";
 import { normalizeReason } from "../../lib/format.ts";
-import { invalidateReactionPanels } from "../config-cache.ts";
-import { on } from "../events.ts";
-import { runtime } from "../runtime/registry.ts";
-import type { RoleSnapshot } from "../../lib/logging/registry.ts";
+import { on, runtime } from "../runtime/registry.ts";
+import type { RoleSnapshot } from "../../contracts/logging.ts";
 
 type Entry = GuildAuditLogsEntry<number>;
 const CACHE_TTL = 30_000;
@@ -48,13 +47,13 @@ function registerAuditCache(client: Client): void {
 
 type AuditAcceptor = (entry: Entry) => boolean;
 
-async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1, accept?: AuditAcceptor): Promise<Entry | undefined> {
+async function findAuditEntry(guild: Guild, type: number, targetId: string, retries = 1, accept?: AuditAcceptor, useCache = true): Promise<Entry | undefined> {
   const cacheKey = key(guild.id, type, targetId);
   const cached = cache.get(cacheKey);
-  if (cached && Date.now() - cached.at <= CACHE_TTL && (!accept || accept(cached.entry))) return cached.entry;
+  if (useCache && cached && Date.now() - cached.at <= CACHE_TTL && (!accept || accept(cached.entry))) return cached.entry;
   return locks(`audit:${guild.id}`, async () => {
     const fresh = cache.get(cacheKey);
-    if (fresh && Date.now() - fresh.at <= CACHE_TTL && (!accept || accept(fresh.entry))) return fresh.entry;
+    if (useCache && fresh && Date.now() - fresh.at <= CACHE_TTL && (!accept || accept(fresh.entry))) return fresh.entry;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         const logs = await guild.fetchAuditLogs({ type: type as AuditLogEvent, limit: 5 });
@@ -125,21 +124,22 @@ function auditActor(entry: { executorId?: string | null } | undefined): string |
   return entry?.executorId ?? null;
 }
 
-function cleanupDeletedMessage(guildId: string, channelId: string, messageId: string): { content: string | null; panels: number } {
+function cleanupDeletedMessage(guildId: string, channelId: string, messageId: string): string | null {
   const panels = Number(stmt.panelDelete.run(guildId, channelId, messageId).changes);
-  stmt.embedDetach.run(Date.now(), guildId, channelId, messageId);
-  stmt.sendingDeleteByMessage.run(guildId, channelId, messageId);
+  const embeds = Number(stmt.embedDetach.run(Date.now(), guildId, channelId, messageId).changes);
+  const sendings = Number(stmt.sendingDeleteByMessage.run(guildId, channelId, messageId).changes);
   detachEventMessage(messageId);
-  return { content: forgetMessage(messageId), panels };
+  if (panels || embeds || sendings) bumpSettingsVersion(guildId);
+  return forgetMessage(messageId);
 }
 
-function cleanupDeletedChannel(guildId: string, channelId: string): number {
-  return withTransaction(() => {
+function cleanupDeletedChannel(guildId: string, channelId: string): void {
+  withTransaction(() => {
     const panels = Number(stmt.panelDeleteByChannel.run(guildId, channelId).changes);
-    stmt.embedDetachByChannel.run(Date.now(), guildId, channelId);
-    stmt.sendingDeleteByChannel.run(guildId, channelId);
-    stmt.eventCancelByChannel.run(Date.now(), Date.now(), guildId, channelId);
-    return panels;
+    const embeds = Number(stmt.embedDetachByChannel.run(Date.now(), guildId, channelId).changes);
+    const sendings = Number(stmt.sendingDeleteByChannel.run(guildId, channelId).changes);
+    const events = Number(stmt.eventCancelByChannel.run(Date.now(), Date.now(), guildId, channelId).changes);
+    if (panels || embeds || sendings || events) bumpSettingsVersion(guildId);
   });
 }
 
@@ -168,16 +168,19 @@ export function registerLoggingEvents(client: Client): void {
     }
     if (kickedByBot) return;
     if (recentBans.delete(banKey)) return;
-    setTimeout(() => {
-      void findAuditEntry(guild, AuditLogEvent.MemberKick, userId, 1, freshAudit(observedAt, 20_000)).then(entry => {
-        if (entry) {
-          emitLog({ type: "member_kick", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), actorId: auditActor(entry), reason: entry.reason ?? null, at: Date.now() });
-          return;
-        }
-        if (recentBans.has(banKey) || hasBotAction(guild.id, "member_ban", userId)) return;
-        emitLog({ type: "member_leave", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), joinedAt: member.joinedTimestamp, roles: memberRoles(member), at: Date.now() });
-      }).catch(error => logger.warn("[LOG] Не удалось обработать уход участника", guild.id, userId, error));
-    }, 1_200).unref();
+    trackLogTask(new Promise<void>(resolve => {
+      const timer = setTimeout(() => {
+        void findAuditEntry(guild, AuditLogEvent.MemberKick, userId, 1, freshAudit(observedAt, 20_000)).then(entry => {
+          if (entry) {
+            emitLog({ type: "member_kick", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), actorId: auditActor(entry), reason: entry.reason ?? null, at: Date.now() });
+            return;
+          }
+          if (recentBans.has(banKey) || hasBotAction(guild.id, "member_ban", userId)) return;
+          emitLog({ type: "member_leave", guildId: guild.id, targetId: userId, targetName: member.user.username, targetAvatar: avatarOf(member.user), joinedAt: member.joinedTimestamp, roles: memberRoles(member), at: Date.now() });
+        }).catch(error => logger.warn("[LOG] Не удалось обработать уход участника", guild.id, userId, error)).finally(resolve);
+      }, 1_200);
+      timer.unref();
+    }));
   });
 
   on(client, Events.GuildMemberUpdate, "MEMBER_UPDATE", async (oldMember, newMember) => {
@@ -201,7 +204,7 @@ export function registerLoggingEvents(client: Client): void {
         }
       } else {
         // Участника не было в кэше: старое состояние ролей неизвестно, берём точный diff из журнала аудита.
-        void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 2, freshRoleEntry(observedAt)).then(entry => {
+        void findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, fullNew.id, 2, freshRoleEntry(observedAt), false).then(entry => {
           if (!entry) return;
           const { added, removed } = roleDiffFromAudit(entry.changes, guild.id);
           if (added.length || removed.length) logRoles(added, removed, entry);
@@ -255,8 +258,7 @@ export function registerLoggingEvents(client: Client): void {
     const guild = message.guild;
     const observedAt = Date.now();
     cancelEditLog(guild.id, message.channelId, message.id);
-    const { content: cachedContent, panels } = withTransaction(() => cleanupDeletedMessage(guild.id, message.channelId, message.id));
-    if (panels > 0) invalidateReactionPanels(guild.id);
+    const cachedContent = withTransaction(() => cleanupDeletedMessage(guild.id, message.channelId, message.id));
     if (isBotAction(guild.id, "message_delete", message.id)) return;
     if (!loggingCategoryEnabled(guild.id, "message_delete")) return;
     if (message.author?.bot) return;
@@ -281,15 +283,12 @@ export function registerLoggingEvents(client: Client): void {
     count("events.message_bulk_delete");
     const guild = channel.guild;
     const observedAt = Date.now();
-    const panels = withTransaction(() => {
-      let changed = 0;
+    withTransaction(() => {
       for (const message of messages.values()) {
         cancelEditLog(guild.id, message.channelId, message.id);
-        changed += cleanupDeletedMessage(guild.id, message.channelId, message.id).panels;
+        cleanupDeletedMessage(guild.id, message.channelId, message.id);
       }
-      return changed;
     });
-    if (panels > 0) invalidateReactionPanels(guild.id);
     if (!loggingCategoryEnabled(guild.id, "message_purge")) return;
     const deleted = [...messages.values()].filter(message => !message.author?.bot).length;
     if (!deleted) return;
@@ -340,7 +339,7 @@ export function registerLoggingEvents(client: Client): void {
   on(client, Events.ChannelDelete, "CHANNEL_DELETE_LOG", async channel => {
     if (!("guild" in channel)) return;
     invalidateLogChannel(channel.id);
-    if (cleanupDeletedChannel(channel.guild.id, channel.id) > 0) invalidateReactionPanels(channel.guild.id);
+    cleanupDeletedChannel(channel.guild.id, channel.id);
     await logChannelEvent(channel, AuditLogEvent.ChannelDelete, "channel_delete");
   });
 

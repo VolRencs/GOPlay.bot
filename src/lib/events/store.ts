@@ -1,19 +1,21 @@
 import { withTransaction } from "../../db/database.ts";
-import { discordFetch, sendDiscordDM } from "../discord-api.ts";
+import { deliverDiscordDM, discordFetch, type DiscordDmResult } from "../discord-api.ts";
 import { dmAllowed, stmt } from "../../db/statements.ts";
-import type { EventGuildParticipantRow } from "../../db/rows.ts";
+import type { EventGuildParticipantRow } from "../../db/statements.ts";
 import { logger } from "../logger.ts";
-import { eventsTr, guildLang } from "../i18n/bot.ts";
-import { DAY_MS, clampNumber } from "../constants.ts";
+import { eventsTr, guildLang, trFor, type Locale } from "../i18n.ts";
+import { DAY_MS, buttonStyleId, clampNumber } from "../constants.ts";
 import { isSnowflake } from "../ids.ts";
 import { parseFlag, safeJson } from "../json.ts";
-import { cleanButtons, cleanEmbed, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, sanitizeReminders } from "./embed.ts";
 import {
-  MAX_PARTICIPANTS_LIMIT, eventStatuses,
-  type EventCounts, type EventEmbed, type EventRecurrence, type EventRow, type EventStatus,
-  type JoinResult, type LeaveResult, type ParticipantRow,
-} from "./types.ts";
+  DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, MAX_REMINDER_MINUTES,
+  eventButtonStyles, eventStatuses, recurrenceFrequencies,
+  type EventButton, type EventCounts, type EventEmbed, type EventEmbedPayload, type EventRecurrence, type EventRow,
+  type EventStatus, type JoinResult, type LeaveResult, type ParticipantRow, type RenderableEvent, type RenderedEventButton,
+} from "../../contracts/events.ts";
 import type { EventInputDto, EventViewDto } from "../../contracts/events.ts";
+import { fitEmbed, normalizeEmbedContent, toDiscordEmbed } from "../../contracts/embeds.ts";
+import { eventStatusMeta } from "../labels.ts";
 
 export function clampEventInput(input: Record<string, unknown>): EventInputDto | { error: string } {
   if (!input || typeof input !== "object") return { error: "Некорректные данные события." };
@@ -84,20 +86,48 @@ function recomputeReminders(event: EventRow): void {
   }
 }
 
+function nextOccurrenceAt(event: EventRow, recurrence: EventRecurrence, now: number): number {
+  const step = intervalDays(recurrence) * DAY_MS;
+  const steps = Math.max(1, Math.floor((now - event.scheduled_at) / step) + 1);
+  return event.scheduled_at + steps * step;
+}
+
 function ensureNextOccurrence(event: EventRow, now: number): EventRow | null {
   const recurrence = parseEventRecurrence(event.recurrence_json);
   if (recurrence.freq === "none") return null;
   const seriesId = event.series_id ?? event.id;
-  if (stmt.eventNextInSeries.get(seriesId)) return null;
-  const step = intervalDays(recurrence) * DAY_MS;
-  const steps = Math.max(1, Math.floor((now - event.scheduled_at) / step) + 1);
-  const nextScheduledAt = event.scheduled_at + steps * step;
+  if (stmt.eventNextInSeries.get(seriesId, event.id)) return null;
   const id = crypto.randomUUID();
   const at = Date.now();
-  stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextScheduledAt, event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);
+  stmt.eventInsert.run(id, event.guild_id, event.channel_id, null, seriesId, event.embed_json, event.buttons_json, nextOccurrenceAt(event, recurrence, now), event.max_participants, event.registration_enabled, event.waitlist_enabled, "scheduled", event.event_role_id, event.reminders_json, event.recurrence_json, at, at, null, null, null, null);
   const follower = stmt.eventGet.get(id)!;
   recomputeReminders(follower);
   return follower;
+}
+
+function syncNextOccurrence(event: EventRow, now: number): void {
+  const recurrence = parseEventRecurrence(event.recurrence_json);
+  const seriesId = event.series_id ?? event.id;
+  if (recurrence.freq === "none") {
+    stmt.eventDeleteScheduledSeries.run(seriesId, event.id);
+    return;
+  }
+  const existing = stmt.eventNextInSeries.get(seriesId, event.id);
+  if (!existing) {
+    if (event.status === "live") ensureNextOccurrence(event, now);
+    return;
+  }
+  stmt.eventUpdateFollower.run(
+    event.channel_id, event.embed_json, event.buttons_json, nextOccurrenceAt(event, recurrence, now),
+    event.max_participants, event.registration_enabled, event.waitlist_enabled, event.event_role_id,
+    event.reminders_json, event.recurrence_json, now, existing.id, event.guild_id,
+  );
+  recomputeReminders(stmt.eventGet.get(existing.id)!);
+}
+
+export function nextScheduledEvent(guildId: string, seriesId: string, excludeId = ""): EventRow | undefined {
+  const row = stmt.eventNextInSeries.get(seriesId, excludeId);
+  return row?.guild_id === guildId ? row : undefined;
 }
 
 export function transitionDueEvents(now: number, guildAllowed?: (guildId: string) => boolean): { changed: EventRow[]; created: EventRow[] } {
@@ -286,7 +316,7 @@ export function updateEvent(guildId: string, id: string, input: EventInputDto): 
     stmt.eventUpdate.run(input.channelId, input.messageId, JSON.stringify(input.embed), JSON.stringify(input.buttons), input.scheduledAt, input.maxParticipants, input.registrationEnabled ? 1 : 0, input.waitlistEnabled ? 1 : 0, input.status, input.eventRoleId, JSON.stringify(input.reminders), JSON.stringify(input.recurrence), now, startedAt, completedAt, cancelledAt, statsJson, id, guildId);
     const row = stmt.eventGet.get(id)!;
     recomputeReminders(row);
-    if (row.status === "live") ensureNextOccurrence(row, now);
+    syncNextOccurrence(row, now);
     return row;
   });
 }
@@ -346,7 +376,133 @@ export function reminderContent(event: EventRow, guildName?: string | null): str
 🕒 <t:${at}:F> (<t:${at}:R>)`;
 }
 
-export async function sendReminderDm(userId: string, event: EventRow, guildName?: string | null, content?: string): Promise<boolean> {
-  if (!dmAllowed(userId, "dm_events")) return false;
-  return sendDiscordDM(userId, content ?? reminderContent(event, guildName));
+export async function sendReminderDm(userId: string, event: EventRow, guildName?: string | null, content?: string): Promise<DiscordDmResult | "skipped"> {
+  if (!dmAllowed(userId, "dm_events")) return "skipped";
+  return deliverDiscordDM(userId, content ?? reminderContent(event, guildName));
+}
+
+function eventEmoji(value: string) {
+  const custom = value.match(/^<(a?):(\w+):(\d+)>$/);
+  if (custom) return { animated: custom[1] === "a", name: custom[2], id: custom[3] };
+  return value ? { name: value } : undefined;
+}
+
+export function eventButtonPayloads(eventId: string, buttons: readonly RenderedEventButton[]) {
+  return buttons.map(button => {
+    const emoji = eventEmoji(button.emoji);
+    return {
+      type: 2 as const,
+      style: buttonStyleId(button.style),
+      label: button.label,
+      custom_id: `event:${button.key}:${eventId}`,
+      disabled: Boolean(button.disabled),
+      ...(emoji ? { emoji } : {}),
+    };
+  });
+}
+
+export function parseEventEmbed(raw: string | null | undefined): EventEmbed {
+  return cleanEmbed(safeJson<unknown>(raw, {}));
+}
+export function parseEventButtons(raw: string | null | undefined): EventButton[] {
+  const parsed = safeJson<unknown>(raw, []);
+  if (!Array.isArray(parsed)) return [];
+  const result: EventButton[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") continue;
+    const value = entry as Record<string, unknown>;
+    if (value.key !== "join" && value.key !== "leave") continue;
+    const key = value.key;
+    const fallback = key === "join" ? DEFAULT_EVENT_BUTTONS[0] : DEFAULT_EVENT_BUTTONS[1];
+    const style = eventButtonStyles.find(candidate => candidate === value.style) ?? fallback.style;
+    const order = typeof value.order === "number" && Number.isInteger(value.order) ? Math.max(1, Math.min(2, value.order)) : fallback.order;
+    result.push({
+      key,
+      label: typeof value.label === "string" ? value.label.slice(0, 80) : fallback.label,
+      emoji: typeof value.emoji === "string" ? value.emoji.slice(0, 64) : "",
+      style,
+      enabled: value.enabled !== false,
+      order,
+    });
+  }
+  return result;
+}
+export function sanitizeReminders(value: unknown): number[] {
+  return Array.isArray(value) ? [...new Set(value.filter((v): v is number => Number.isInteger(v) && v > 0 && v <= MAX_REMINDER_MINUTES))].slice(0, 10) : [];
+}
+export function parseEventReminders(raw: string | null | undefined): number[] {
+  return sanitizeReminders(safeJson<unknown>(raw, []));
+}
+export function parseEventRecurrence(raw: unknown): EventRecurrence {
+  const source = typeof raw === "string" ? safeJson<unknown>(raw, {}) : raw;
+  const parsed = source && typeof source === "object" && !Array.isArray(source)
+    ? source as { freq?: unknown; interval?: unknown }
+    : {};
+  const freq = recurrenceFrequencies.find(value => value === parsed.freq) ?? "none";
+  const interval = Number.isInteger(parsed.interval) ? Math.max(1, Math.min(MAX_RECURRENCE_INTERVAL_DAYS, parsed.interval as number)) : 1;
+  return { freq, interval };
+}
+
+export function renderableOf(row: EventRow): RenderableEvent {
+  return { status: row.status, scheduledAt: row.scheduled_at, maxParticipants: row.max_participants, registrationEnabled: Boolean(row.registration_enabled), waitlistEnabled: Boolean(row.waitlist_enabled) };
+}
+
+export function renderEventEmbed(lang: Locale, event: RenderableEvent, embed: EventEmbed, counts: EventCounts): EventEmbedPayload {
+  const tr = trFor(eventsTr, lang);
+  const userFields: { name: string; value: string; inline: boolean }[] = (embed.fields ?? []).map(f => ({ name: f.name, value: f.value, inline: Boolean(f.inline) }));
+  const added: typeof userFields = [];
+  // Event date is rendered as a normal field; Discord's native timestamp is not used.
+  if (embed.timestamp) {
+    const unix = Math.floor(event.scheduledAt / 1000);
+    added.push({ name: tr("fldDate"), value: `<t:${unix}:d> (<t:${unix}:R>)`, inline: true });
+  }
+  if (event.status !== "scheduled") added.push({ name: tr("fldStatus"), value: eventStatusMeta[event.status]?.label[lang] ?? event.status, inline: true });
+  if (event.registrationEnabled || counts.joined > 0) added.push({ name: tr("fldParticipants"), value: event.maxParticipants > 0 ? tr("joinedOf", { a: String(counts.joined), b: String(event.maxParticipants) }) : String(counts.joined), inline: true });
+  if (counts.waitlist > 0) added.push({ name: tr("fldWaitlist"), value: String(counts.waitlist), inline: true });
+  const fields = [...userFields.slice(0, Math.max(0, 25 - added.length)), ...added];
+  const content = {
+    ...(embed.title ? { title: embed.title } : {}),
+    ...(embed.description ? { description: embed.description } : {}),
+    ...(Number.isInteger(embed.color) ? { color: embed.color } : {}),
+    ...(embed.footer?.text ? { footer: { text: embed.footer.text } } : {}),
+    ...(embed.author?.name ? { author: embed.author } : {}),
+    ...(embed.thumbnail?.url ? { thumbnail: { url: embed.thumbnail.url } } : {}),
+    ...(embed.image?.url ? { image: { url: embed.image.url } } : {}),
+    ...(fields.length ? { fields } : {}),
+  };
+  // Generated fields win; user fields are trimmed first to stay under 6000.
+  return toDiscordEmbed(fitEmbed(content, added.length));
+}
+
+export function renderEventButtons(event: RenderableEvent, buttons: EventButton[], counts: EventCounts): RenderedEventButton[] {
+  const closed = event.status !== "scheduled" && event.status !== "live";
+  const limitReached = event.maxParticipants > 0 && counts.joined >= event.maxParticipants;
+  return buttons
+    .toSorted((a, b) => a.order - b.order)
+    .map(b => ({ ...b, disabled: !b.enabled || (b.key === "join" ? event.status !== "scheduled" || !event.registrationEnabled || (limitReached && !event.waitlistEnabled) : closed) }));
+}
+
+export function cleanEmbed(value: unknown): EventEmbed {
+  const v = (value && typeof value === "object" && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  return { ...normalizeEmbedContent(v).content, timestamp: v.timestamp === true };
+}
+
+export function cleanButtons(value: unknown): EventButton[] {
+  const raw = Array.isArray(value) ? value : [];
+  const defaults: Record<"join" | "leave", EventButton> = {
+    join: { ...DEFAULT_EVENT_BUTTONS[0] },
+    leave: { ...DEFAULT_EVENT_BUTTONS[1] },
+  };
+  const result = new Map<string, EventButton>();
+  for (const entry of raw.slice(0, 10)) {
+    const v = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+    const key = v.key === "join" || v.key === "leave" ? v.key : null;
+    if (!key) continue;
+    const fallback = defaults[key];
+    const label = (typeof v.label === "string" ? v.label.trim() : "") || fallback.label;
+    const style: EventButton["style"] = eventButtonStyles.find(value => value === v.style) ?? fallback.style;
+    const order = Number.isInteger(v.order) ? Math.max(1, Math.min(2, Number(v.order))) : fallback.order;
+    result.set(key, { key, label: label.slice(0, 80), emoji: (typeof v.emoji === "string" ? v.emoji.trim() : "").slice(0, 64), style, enabled: v.enabled !== false, order });
+  }
+  return [result.get("join") ?? defaults.join, result.get("leave") ?? defaults.leave];
 }
