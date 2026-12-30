@@ -9,7 +9,7 @@ import { isRankCardId } from "../../contracts/achievements.ts";
 import { achievementsSettingsFor } from "../../settings/index.ts";
 import { isBaseRankCard, rankCardIdsInOrder } from "../rank/designs.ts";
 import {
-  ACHIEVEMENT_SERIES, achievementSeries, maxTierOf,
+  ACHIEVEMENT_SERIES, maxTierOf,
   type AchievementMetric, type AchievementSeriesDefinition,
 } from "./catalog.ts";
 
@@ -30,10 +30,8 @@ export function achievementMetrics(guildId: string, userId: string): Achievement
   };
 }
 
-export function achievementMetricActive(guildId: string, metric: AchievementMetric): boolean {
-  const config = achievementsSettingsFor(guildId);
-  if (!config.enabled) return false;
-  return config.series.some(entry => entry.enabled && achievementSeries(entry.key).metric === metric);
+export function achievementsEnabled(guildId: string): boolean {
+  return achievementsSettingsFor(guildId).enabled;
 }
 
 function unlockedBySeries(guildId: string, userId: string): Map<string, Map<number, number>> {
@@ -54,16 +52,13 @@ function ensureMaxCard(userId: string, series: AchievementSeriesDefinition, tier
 }
 
 export function evaluateAchievements(guildId: string, userId: string): AchievementUnlock[] {
-  const config = achievementsSettingsFor(guildId);
-  if (!config.enabled) return [];
-  const enabledSeries = new Map(config.series.map(entry => [entry.key, entry.enabled]));
+  if (!achievementsEnabled(guildId)) return [];
   const metrics = achievementMetrics(guildId, userId);
   const existing = unlockedBySeries(guildId, userId);
   const now = Date.now();
   const unlocks: AchievementUnlock[] = [];
 
   for (const series of ACHIEVEMENT_SERIES) {
-    if (enabledSeries.get(series.key) === false) continue;
     let tiers = existing.get(series.key);
     if (!tiers) { tiers = new Map<number, number>(); existing.set(series.key, tiers); }
     const progress = metrics[series.metric];
@@ -86,7 +81,7 @@ export function evaluateAchievements(guildId: string, userId: string): Achieveme
 }
 
 export function evaluateActivityAchievements(guildId: string, userIds: readonly string[]): void {
-  if (!achievementMetricActive(guildId, "messages") && !achievementMetricActive(guildId, "voice_seconds") && !achievementMetricActive(guildId, "level")) return;
+  if (!achievementsEnabled(guildId)) return;
   for (const userId of new Set(userIds)) evaluateAchievements(guildId, userId);
 }
 

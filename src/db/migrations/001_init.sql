@@ -367,13 +367,6 @@ CREATE TABLE IF NOT EXISTS achievement_settings (
   notify_channel_id TEXT
 );
 
-CREATE TABLE IF NOT EXISTS guild_achievement_overrides (
-  guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
-  series_key TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  PRIMARY KEY (guild_id, series_key)
-);
-
 CREATE TABLE IF NOT EXISTS member_achievement_counters (
   guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,

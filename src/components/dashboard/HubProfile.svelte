@@ -5,13 +5,19 @@
   import { formatNumber, formatTime } from "../../lib/format.ts";
   import { appealStatusMeta, eventStatusMeta, punishmentLabel } from "../../lib/labels.ts";
   import type { ProfileData } from "#contracts/dashboard.ts";
-  import type { AchievementSeriesProgressDto, RankCardId } from "#contracts/achievements.ts";
-  import { achievementSeries } from "#lib/achievements/catalog.ts";
-  import { RANK_CARD_DESIGNS } from "#lib/rank/designs.ts";
-  import { page } from "$app/state";
+  import type { AchievementSeriesKey, AchievementSeriesProgressDto, RankCardId } from "#contracts/achievements.ts";
+  import { ACHIEVEMENT_SERIES, achievementSeries } from "#lib/achievements/catalog.ts";
+  import { RANK_CARD_DESIGNS, type RankCardDesign } from "#lib/rank/designs.ts";
+  import RankCardPreview from "./ui/RankCardPreview.svelte";
+  import { apiJson } from "./api.ts";
+  import { untrack } from "svelte";
 
   let { profile }: { profile: ProfileData } = $props();
-  const formState = $derived(page.form as { saved?: string; error?: string } | null);
+  let selectedCard = $state<RankCardId>(untrack(() => profile.rankCard));
+  let savedCard = $state<RankCardId>(untrack(() => profile.rankCard));
+  let applyError = $state("");
+  let savingCard = $state(false);
+  let applyRequest = 0;
 
   function formatProgress(key: AchievementSeriesProgressDto["key"], progress: number): string {
     const series = achievementSeries(key);
@@ -35,7 +41,79 @@
     ...guild,
     series: guild.series.map(entry => ({ ...entry, definition: achievementSeries(entry.key) })),
   })));
-  const cardOptions = $derived(RANK_CARD_DESIGNS.map(design => ({ design, unlocked: unlockedSet.has(design.id) })));
+  const achievementGuilds = $derived(achievements.map(guild => ({
+    ...guild,
+    unlockedCount: guild.series.reduce((sum, entry) => sum + entry.tiers.filter(tier => tier.unlockedAt !== null).length, 0),
+    totalCount: guild.series.reduce((sum, entry) => sum + entry.tiers.length, 0),
+    maxedCount: guild.series.filter(entry => entry.tier >= entry.maxTier).length,
+  })));
+  const seriesBest = $derived.by(() => {
+    const best = new Map<AchievementSeriesKey, (typeof achievements)[number]["series"][number]>();
+    for (const guild of achievements) {
+      for (const entry of guild.series) {
+        const current = best.get(entry.key);
+        if (!current || entry.tier > current.tier || (entry.tier === current.tier && progressPercent(entry) > progressPercent(current))) {
+          best.set(entry.key, entry);
+        }
+      }
+    }
+    return best;
+  });
+  function cardUnlockProgress(design: RankCardDesign): number | null {
+    if (design.requiresAllSeries) {
+      if (!achievements.length) return 0;
+      const best = Math.max(...achievementGuilds.map(guild => guild.maxedCount));
+      return Math.round(best / ACHIEVEMENT_SERIES.length * 100);
+    }
+    if (!design.requiredSeries) return null;
+    const entry = seriesBest.get(design.requiredSeries);
+    return entry ? progressPercent(entry) : 0;
+  }
+  function cardUnlockCaption(design: RankCardDesign): string {
+    if (design.requiresAllSeries) {
+      const best = achievementGuilds.length ? Math.max(...achievementGuilds.map(guild => guild.maxedCount)) : 0;
+      return `${best}/${ACHIEVEMENT_SERIES.length} серий`;
+    }
+    if (!design.requiredSeries) return "";
+    const entry = seriesBest.get(design.requiredSeries);
+    const maxTier = achievementSeries(design.requiredSeries).tiers.at(-1)?.tier ?? 0;
+    return entry ? `Серия ${entry.tier}/${entry.maxTier}` : `Серия 0/${maxTier}`;
+  }
+  const cardOptions = $derived(RANK_CARD_DESIGNS.map(design => {
+    const unlocked = unlockedSet.has(design.id);
+    return {
+      design,
+      unlocked,
+      progress: unlocked ? null : cardUnlockProgress(design),
+      progressLabel: unlocked ? "" : cardUnlockCaption(design),
+    };
+  }));
+  const cardGroups = $derived([
+    { title: "Базовые", items: cardOptions.filter(option => option.design.kind === "base") },
+    { title: "За достижения", items: cardOptions.filter(option => option.design.kind === "achievement") },
+    { title: "Легендарная", items: cardOptions.filter(option => option.design.kind === "legend") },
+  ].filter(group => group.items.length > 0));
+
+  async function selectCard(card: RankCardId): Promise<void> {
+    if (!unlockedSet.has(card) || card === selectedCard) return;
+    const requestId = ++applyRequest;
+    selectedCard = card;
+    applyError = "";
+    savingCard = true;
+    const sent = await apiJson<{ card: RankCardId }>("/api/profile/rank-card", "POST", { card }, "Не удалось сохранить стиль карточки.");
+    if (sent.ok) {
+      savedCard = sent.data.card;
+      if (requestId === applyRequest) {
+        selectedCard = sent.data.card;
+        savingCard = false;
+      }
+      return;
+    }
+    if (requestId !== applyRequest) return;
+    savingCard = false;
+    selectedCard = savedCard;
+    applyError = sent.error;
+  }
 
   const totalXp = $derived(profile.levels.reduce((sum, row) => sum + row.xp, 0));
   const totalMessages = $derived(profile.levels.reduce((sum, row) => sum + row.messages, 0));
@@ -149,32 +227,43 @@
   </article>
 
   <article class="card settings-card">
-    <CardHeader title="Достижения" muted="Прогресс достижений по серверам. Карточки открываются навсегда за максимальный уровень серии." />
-    {#if profile.achievements.length}
-      <div class="profile-list">
-        {#each achievements as guild (guild.guildId)}
-          <div class="achievement-guild">
-            <h3>{guild.guildName}</h3>
-            {#each guild.series as entry (entry.key)}
-              <div class="achievement-row">
-                <div class="achievement-row-main">
-                  <strong>{entry.definition.emoji} {entry.definition.title.ru}</strong>
-                  <small>{formatProgress(entry.key, entry.progress)} · {entry.definition.description.ru}</small>
-                  <div class="achievement-progress" aria-label={`Прогресс ${entry.definition.title.ru}`}>
-                    <i style={`width: ${progressPercent(entry)}%`}></i>
-                  </div>
-                  <div class="achievement-tier-badges">
-                    {#each entry.tiers as tier (tier.tier)}
-                      <span class={tier.unlockedAt !== null ? "is-unlocked" : ""}>
-                        {tier.unlockedAt !== null ? "✓" : "•"} {formatProgress(entry.key, tier.target)}
-                      </span>
-                    {/each}
-                  </div>
+    <CardHeader title="Достижения" muted="Компактный прогресс по серверам: серия, уровень и текущий прогресс." />
+    {#if achievementGuilds.length}
+      <div class="achievement-compact-list">
+        {#each achievementGuilds as guild (guild.guildId)}
+          <section class="achievement-guild-card">
+            <header class="achievement-guild-head">
+              <h3>{guild.guildName}</h3>
+              <span>{guild.unlockedCount}/{guild.totalCount} · макс. {guild.maxedCount}/{guild.series.length}</span>
+            </header>
+            <div class="achievement-chip-grid">
+              {#each guild.series as entry (entry.key)}
+                <div
+                  class={["achievement-chip", { "is-complete": entry.tier >= entry.maxTier }]}
+                  title={`${entry.definition.title.ru}: ${entry.definition.description.ru}`}
+                >
+                  <span class="achievement-chip-emoji" aria-hidden="true">{entry.definition.emoji}</span>
+                  <span class="achievement-chip-copy">
+                    <span class="achievement-chip-top">
+                      <strong>{entry.definition.title.ru}</strong>
+                      <small>{entry.tier}/{entry.maxTier}</small>
+                    </span>
+                    <span
+                      class="achievement-progress"
+                      role="progressbar"
+                      aria-label={`Прогресс ${entry.definition.title.ru}`}
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow={progressPercent(entry)}
+                    >
+                      <i style={`width: ${progressPercent(entry)}%`}></i>
+                    </span>
+                    <small class="achievement-chip-value">{formatProgress(entry.key, entry.progress)}{entry.tier >= entry.maxTier ? " · максимум" : ""}</small>
+                  </span>
                 </div>
-                <div class="achievement-row-side">Ур. {entry.tier}/{entry.maxTier}</div>
-              </div>
-            {/each}
-          </div>
+              {/each}
+            </div>
+          </section>
         {/each}
       </div>
     {:else}
@@ -183,30 +272,39 @@
   </article>
 
   <article class="card settings-card">
-    <CardHeader title="Стиль карточки /rank" muted="Открытые дизайны можно выбрать для команды /rank." />
-    {#if formState?.saved}<p class="notice" role="status">✓ {formState.saved}</p>{/if}
-    {#if formState?.error}<p class="error-note" role="alert">⚠ {formState.error}</p>{/if}
-    <form method="post" action="?/setRankCard" class="rank-card-form">
-      <div class="rank-card-grid">
-        {#each cardOptions as option (option.design.id)}
-          <label class={`rank-card-option${!option.unlocked ? " is-locked" : ""}`}>
-            <input type="radio" name="card" value={option.design.id} checked={profile.rankCard === option.design.id} disabled={!option.unlocked} />
-            <span
-              class="rank-card-preview"
-              style={`background: linear-gradient(135deg, ${option.design.palette.bgTop}, ${option.design.palette.bgBottom}); color: ${option.design.palette.text}; border-color: ${option.design.palette.accent}`}
-            >
-              <i style={`background: ${option.design.palette.accent}`}></i>
-              <b>{option.design.title.ru}</b>
-              {#if !option.unlocked}<em>🔒</em>{/if}
-            </span>
-            <span class="rank-card-copy">
-              <strong>{option.design.title.ru}</strong>
-              <small>{option.unlocked ? option.design.description.ru : option.design.requirement.ru}</small>
-            </span>
-          </label>
-        {/each}
-      </div>
-      <button type="submit" class="btn">Сохранить стиль карточки</button>
-    </form>
+    <CardHeader title="Стиль карточки /rank" muted="Выберите стиль — он применится сразу." />
+    {#if applyError}<p class="error-note" role="alert">⚠ {applyError}</p>{/if}
+    <div class="rank-card-form" aria-busy={savingCard}>
+      {#each cardGroups as group (group.title)}
+        <fieldset class="rank-card-group">
+          <legend>{group.title}</legend>
+          <div class="rank-card-grid">
+            {#each group.items as option (option.design.id)}
+              <label class={["rank-card-option", { "is-locked": !option.unlocked, "is-selected": selectedCard === option.design.id }]}>
+                <input
+                  type="radio"
+                  name="rank-card"
+                  value={option.design.id}
+                  checked={selectedCard === option.design.id}
+                  disabled={!option.unlocked}
+                  onchange={() => void selectCard(option.design.id)}
+                />
+                <RankCardPreview design={option.design} locked={!option.unlocked} selected={selectedCard === option.design.id} />
+                <span class="rank-card-copy">
+                  <strong>{option.design.title.ru}</strong>
+                  <small>{option.unlocked ? option.design.description.ru : option.design.requirement.ru}</small>
+                  {#if !option.unlocked && option.progress !== null}
+                    <span class="rank-card-unlock">
+                      <span class="rank-card-unlock-track"><i style={`width: ${option.progress}%`}></i></span>
+                      <em>{option.progressLabel}</em>
+                    </span>
+                  {/if}
+                </span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+      {/each}
+    </div>
   </article>
 </section>

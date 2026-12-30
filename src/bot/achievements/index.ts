@@ -27,8 +27,7 @@ async function processRow(row: PendingRow): Promise<void> {
     return;
   }
   const config = achievementsSettingsFor(row.guild_id);
-  const seriesEnabled = config.series.find(entry => entry.key === seriesKey)?.enabled !== false;
-  if (!config.enabled || !config.notifyEnabled || !config.notifyChannelId || !seriesEnabled) {
+  if (!config.enabled || !config.notifyEnabled || !config.notifyChannelId) {
     markAchievementAnnounced(row.guild_id, row.user_id, seriesKey, row.tier, at);
     return;
   }

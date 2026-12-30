@@ -5,10 +5,11 @@
   import StatusPill from "./ui/StatusPill.svelte";
   import ToggleRow from "./ui/ToggleRow.svelte";
   import { channelOptions } from "#contracts/dashboard.ts";
-  import type { AchievementSeriesKey, AchievementsSettingsDto } from "#contracts/achievements.ts";
+  import type { AchievementsSettingsDto } from "#contracts/achievements.ts";
   import { ACHIEVEMENT_SERIES, type AchievementSeriesDefinition } from "#lib/achievements/catalog.ts";
   import { rankCardDesign } from "#lib/rank/designs.ts";
   import { formatNumber } from "../../lib/format.ts";
+  import RankCardPreview from "./ui/RankCardPreview.svelte";
   import { createSettingsTab, useDashboard } from "./state.svelte.ts";
 
   const dash = useDashboard();
@@ -19,17 +20,11 @@
   const channels = $derived(dash.resources?.channels ?? []);
   const channelChoices = $derived(channelOptions(channels, "Выберите канал"));
   const set = (patch: Partial<AchievementsSettingsDto>) => tab.setValue({ ...value, ...patch });
-  const seriesEnabled = (key: AchievementSeriesKey): boolean => value.series.find(entry => entry.key === key)?.enabled !== false;
-  const setSeries = (key: AchievementSeriesKey, enabled: boolean) => tab.setValue({
-    ...value,
-    series: value.series.map(entry => entry.key === key ? { ...entry, enabled } : entry),
-  });
-  const activeSeries = $derived(value.series.filter(entry => entry.enabled).length);
-  const seriesRows = $derived(ACHIEVEMENT_SERIES.map(series => ({
+  const totalTiers = ACHIEVEMENT_SERIES.reduce((sum, series) => sum + series.tiers.length, 0);
+  const seriesRows = ACHIEVEMENT_SERIES.map(series => ({
     series,
-    enabled: seriesEnabled(series.key),
     design: rankCardDesign(series.cardId),
-  })));
+  }));
 
   function formatTarget(series: AchievementSeriesDefinition, target: number): string {
     if (series.unit === "seconds") {
@@ -54,7 +49,7 @@
       </CardHeader>
       <div class="level-metrics">
         <div class="level-metric"><span>Серий</span><strong>{ACHIEVEMENT_SERIES.length}</strong></div>
-        <div class="level-metric"><span>Активно серий</span><strong>{activeSeries}</strong></div>
+        <div class="level-metric"><span>Уровней</span><strong>{totalTiers}</strong></div>
         <div class="level-metric"><span>Уведомления</span><strong>{value.notifyEnabled ? "вкл" : "выкл"}</strong></div>
       </div>
       {#if !value.enabled}<p class="level-note">Прогресс и уведомления не обновляются, пока система достижений выключена. Настройки можно подготовить заранее.</p>{/if}
@@ -81,8 +76,8 @@
       <CardHeader title="Серии достижений" muted="Уровни открываются по мере накопления прогресса. Максимальный уровень серии навсегда открывает стиль карточки /rank." />
       <div class="cleanup-list">
         {#each seriesRows as row (row.series.key)}
-          <div class={`cleanup-item achievement-series${!row.enabled ? " is-off" : ""}`}>
-            <div>
+          <div class="cleanup-item achievement-series">
+            <div class="achievement-series-copy">
               <strong>{row.series.emoji} {row.series.title.ru}</strong>
               <p class="muted">{row.series.description.ru}</p>
               <div class="achievement-tier-list">
@@ -92,7 +87,11 @@
               </div>
               <p class="muted">Максимальный уровень открывает карточку «{row.design?.title.ru ?? row.series.cardId}».</p>
             </div>
-            <ToggleRow label={`Включить серию «${row.series.title.ru}»`} checked={row.enabled} onChange={next => setSeries(row.series.key, next)} />
+            {#if row.design}
+              <div class="achievement-series-preview">
+                <RankCardPreview design={row.design} />
+              </div>
+            {/if}
           </div>
         {/each}
       </div>

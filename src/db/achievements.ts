@@ -7,7 +7,6 @@ export type AchievementSettingsRow = {
   notify_channel_id: string | null;
 };
 
-type AchievementOverrideRow = { series_key: string; enabled: number };
 type MemberAchievementRow = { series_key: string; tier: number; unlocked_at: number; announced_at: number | null };
 type PendingAchievementRow = { guild_id: string; user_id: string; series_key: string; tier: number; unlocked_at: number };
 type CounterRow = { metric: string; value: number };
@@ -24,9 +23,6 @@ ON CONFLICT(guild_id) DO UPDATE SET
   notify_enabled=excluded.notify_enabled,
   notify_channel_id=excluded.notify_channel_id
 `);
-const overridesAll = read<AchievementOverrideRow>("SELECT series_key,enabled FROM guild_achievement_overrides WHERE guild_id=?");
-const overridesDelete = write("DELETE FROM guild_achievement_overrides WHERE guild_id=?");
-const overridesInsert = write("INSERT INTO guild_achievement_overrides(guild_id,series_key,enabled) VALUES(?,?,?)");
 const memberInsert = write("INSERT OR IGNORE INTO member_achievements(guild_id,user_id,series_key,tier,unlocked_at) VALUES(?,?,?,?,?)");
 const memberAll = read<MemberAchievementRow>("SELECT series_key,tier,unlocked_at,announced_at FROM member_achievements WHERE guild_id=? AND user_id=? ORDER BY series_key,tier");
 const pendingList = read<PendingAchievementRow>("SELECT guild_id,user_id,series_key,tier,unlocked_at FROM member_achievements WHERE announced_at IS NULL ORDER BY unlocked_at LIMIT ?");
@@ -61,15 +57,6 @@ export function getAchievementSettingsRow(guildId: string): AchievementSettingsR
 
 export function saveAchievementSettingsRow(guildId: string, enabled: boolean, notifyEnabled: boolean, notifyChannelId: string | null): void {
   settingsUpsert.run(guildId, enabled ? 1 : 0, notifyEnabled ? 1 : 0, notifyChannelId);
-}
-
-export function achievementOverrideRows(guildId: string): AchievementOverrideRow[] {
-  return overridesAll.all(guildId);
-}
-
-export function replaceAchievementOverrides(guildId: string, rows: readonly { series_key: string; enabled: boolean }[]): void {
-  overridesDelete.run(guildId);
-  for (const row of rows) overridesInsert.run(guildId, row.series_key, row.enabled ? 1 : 0);
 }
 
 export function insertMemberAchievement(guildId: string, userId: string, seriesKey: string, tier: number, unlockedAt: number): boolean {

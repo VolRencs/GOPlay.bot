@@ -13,7 +13,7 @@ import { resolveChannel } from "../logging/index.ts";
 import { fetchMember, fetchMemberFresh } from "../utils/members.ts";
 import { createCleanupGate } from "../../lib/server-cleanup.ts";
 import { on, onOnce, runtime } from "../runtime/registry.ts";
-import { achievementMetricActive, evaluateActivityAchievements } from "../../lib/achievements/service.ts";
+import { achievementsEnabled, evaluateActivityAchievements } from "../../lib/achievements/service.ts";
 
 type PendingXp = { guildId: string; userId: string; xp: number; messages: number; voiceSeconds: number };
 type LevelUp = { guildId: string; userId: string; level: number };
@@ -103,7 +103,7 @@ function handleMessage(message: Message): void {
   if (!message.guild || message.author.bot || message.system) return;
   const settings = levelSettingsFor(message.guild.id);
   const xpEnabled = settings.enabled && settings.xp_per_message > 0;
-  const trackAchievements = achievementMetricActive(message.guild.id, "messages");
+  const trackAchievements = achievementsEnabled(message.guild.id);
   if (!xpEnabled && !trackAchievements) return;
   if (settings.ignored_channel_ids.includes(message.channelId)) return;
   if (settings.ignored_role_ids.length && message.member?.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) return;
@@ -159,7 +159,7 @@ function tickVoice(client: Client): void {
     if (humans < 2) continue;
     const settings = settingsFor(guild.id);
     const xpEnabled = settings.enabled && settings.xp_per_voice_minute > 0;
-    const trackAchievements = achievementMetricActive(guild.id, "voice_seconds");
+    const trackAchievements = achievementsEnabled(guild.id);
     if (!xpEnabled && !trackAchievements) continue;
     if (settings.ignored_channel_ids.includes(channel.id)) continue;
     if (settings.ignored_role_ids.length && member.roles.cache.some(role => settings.ignored_role_ids.includes(role.id))) continue;

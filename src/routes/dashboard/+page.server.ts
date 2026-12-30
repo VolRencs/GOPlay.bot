@@ -4,7 +4,7 @@ import { accessFrom } from "#lib/guild-access.ts";
 import { configuredGuilds, isAllowedAccount, type DashboardGuild } from "#lib/guild-access.ts";
 import { DiscordRateLimitError } from "#lib/discord-api.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
-import { loadProfile, readPreferences, setNotificationPreferences, setRankCardPreference, setThemePreference } from "#lib/user-preferences.ts";
+import { loadProfile, readPreferences, setNotificationPreferences, setThemePreference } from "#lib/user-preferences.ts";
 
 const SECTIONS = ["servers", "profile", "admin", "settings"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -77,12 +77,5 @@ export const actions = {
       dmAppeals: form.get("dmAppeals") === "on",
     });
     return { saved: "Настройки уведомлений сохранены." };
-  },
-  setRankCard: async ({ request, locals }) => {
-    const { allowed, discordId } = await resolveActionAccount(locals);
-    if (!allowed || !discordId) return fail(403, { error: "У этого аккаунта нет доступа к панели." });
-    const card = String((await request.formData()).get("card") ?? "");
-    if (!setRankCardPreference(discordId, card)) return fail(400, { error: "Этот стиль карточки ещё не открыт." });
-    return { saved: "Стиль карточки сохранён." };
   },
 } satisfies Actions;

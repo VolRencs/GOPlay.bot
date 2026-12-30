@@ -132,9 +132,10 @@ test("import boundaries: слои не нарушают правила", () => {
 
 test("schema: создаёт прикладные таблицы и не содержит устаревших колонок", () => {
   const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(row => row.name));
-  for (const name of ["guilds", "welcome_settings", "automod_rules", "automod_events", "guild_security_settings", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals", "guild_settings_version", "achievement_settings", "guild_achievement_overrides", "member_achievement_counters", "member_achievements", "user_unlocked_cards"]) {
+  for (const name of ["guilds", "welcome_settings", "automod_rules", "automod_events", "guild_security_settings", "embeds", "message_cache", "music_sessions", "level_settings", "member_levels", "level_rewards", "events", "appeals", "guild_settings_version", "achievement_settings", "member_achievement_counters", "member_achievements", "user_unlocked_cards"]) {
     assert.ok(tables.has(name), name);
   }
+  assert.equal(tables.has("guild_achievement_overrides"), false);
   const columns = (table: string) => (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(row => row.name);
   assert.ok(columns("dashboard_audit").includes("actor_account_id"));
   assert.ok(columns("user_preferences").includes("rank_card"));

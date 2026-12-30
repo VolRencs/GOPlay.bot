@@ -1,7 +1,8 @@
 import type { Bi } from "../../contracts/locales.ts";
 import { RANK_CARD_IDS, type AchievementSeriesKey, type RankCardId } from "../../contracts/achievements.ts";
 
-export type RankCardPattern = "minimal" | "grid" | "waves" | "bars" | "crown" | "confetti" | "seal" | "vinyl" | "legend";
+export type RankCardPattern = "minimal" | "waves" | "bars" | "crown" | "confetti" | "seal" | "vinyl" | "legend";
+export type RankCardKind = "base" | "achievement" | "legend";
 
 export type RankCardPalette = {
   bgTop: string;
@@ -18,11 +19,13 @@ export type RankCardDesign = {
   id: RankCardId;
   title: Bi;
   description: Bi;
+  kind: RankCardKind;
   requiredSeries: AchievementSeriesKey | null;
   requiresAllSeries: boolean;
   requirement: Bi;
   pattern: RankCardPattern;
   palette: RankCardPalette;
+  spectrum?: readonly string[];
 };
 
 const BASE_REQUIREMENT: Bi = { ru: "Доступно всем", en: "Available to everyone" };
@@ -31,7 +34,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "classic",
     title: { ru: "Классика", en: "Classic" },
-    description: { ru: "Тёмный графит с фиолетово-синим градиентом.", en: "Dark graphite with a violet-blue gradient." },
+    description: { ru: "Тёмный графит с мягким фиолетово-синим свечением.", en: "Dark graphite with a soft violet-blue glow." },
+    kind: "base",
     requiredSeries: null,
     requiresAllSeries: false,
     requirement: BASE_REQUIREMENT,
@@ -41,7 +45,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "light",
     title: { ru: "Светлая", en: "Light" },
-    description: { ru: "Светлый минимализм с мягкими линиями.", en: "Bright minimalism with soft lines." },
+    description: { ru: "Светлый минимализм с пастельными линиями и дугами.", en: "Bright minimalism with pastel lines and arcs." },
+    kind: "base",
     requiredSeries: null,
     requiresAllSeries: false,
     requirement: BASE_REQUIREMENT,
@@ -51,7 +56,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "chat",
     title: { ru: "Поток", en: "Stream" },
-    description: { ru: "Сине-голубые волны и пузыри сообщений.", en: "Blue waves and chat bubbles." },
+    description: { ru: "Сине-голубые волны и парящие пузыри сообщений.", en: "Blue waves and floating chat bubbles." },
+    kind: "achievement",
     requiredSeries: "messages",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Активность в чате»", en: "Max level of the Chat activity series" },
@@ -61,7 +67,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "voice",
     title: { ru: "Волна", en: "Wave" },
-    description: { ru: "Тёмная бирюза с эквалайзером и звуковой волной.", en: "Deep teal with an equalizer and sound wave." },
+    description: { ru: "Тёмная бирюза с эквалайзером и звуковыми кольцами.", en: "Deep teal with an equalizer and sound rings." },
+    kind: "achievement",
     requiredSeries: "voice",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Голосовая активность»", en: "Max level of the Voice activity series" },
@@ -71,7 +78,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "crown",
     title: { ru: "Корона", en: "Crown" },
-    description: { ru: "Чёрно-золотой премиальный стиль.", en: "Black and gold premium style." },
+    description: { ru: "Чёрно-золотое ар-деко с короной и лучами.", en: "Black and gold art deco with a crown and rays." },
+    kind: "achievement",
     requiredSeries: "levels",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Опыт и уровни»", en: "Max level of the XP and levels series" },
@@ -81,7 +89,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "event",
     title: { ru: "Праздник", en: "Festival" },
-    description: { ru: "Тёплый закатный градиент с конфетти.", en: "Warm sunset gradient with confetti." },
+    description: { ru: "Закатный градиент с гирляндами и конфетти.", en: "Sunset gradient with bunting and confetti." },
+    kind: "achievement",
     requiredSeries: "events",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Участник событий»", en: "Max level of the Event participant series" },
@@ -91,7 +100,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "justice",
     title: { ru: "Справедливость", en: "Justice" },
-    description: { ru: "Изумрудно-золотой строгий стиль с печатью.", en: "Strict emerald-gold style with a seal." },
+    description: { ru: "Изумрудно-золотая печать с весами правосудия.", en: "Emerald-gold seal with scales of justice." },
+    kind: "achievement",
     requiredSeries: "appeals",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Справедливость»", en: "Max level of the Justice series" },
@@ -101,7 +111,8 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "neon",
     title: { ru: "Неон", en: "Neon" },
-    description: { ru: "Неоновый фиолетово-розовый эквалайзер.", en: "Neon violet-pink equalizer." },
+    description: { ru: "Неоновая пластинка, сетка и фиолетово-розовое свечение.", en: "Neon vinyl, grid and violet-pink glow." },
+    kind: "achievement",
     requiredSeries: "music",
     requiresAllSeries: false,
     requirement: { ru: "Максимальный уровень серии «Музыка»", en: "Max level of the Music series" },
@@ -111,12 +122,14 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   {
     id: "legend",
     title: { ru: "Легенда", en: "Legend" },
-    description: { ru: "Голографический стиль за все серии на максимуме.", en: "Holographic style for maxing every series." },
+    description: { ru: "Голографические грани, звёзды и призматическая рамка.", en: "Holographic shards, stars and prismatic frame." },
+    kind: "legend",
     requiredSeries: null,
     requiresAllSeries: true,
     requirement: { ru: "Все 6 серий достижений на максимальном уровне на одном сервере", en: "All 6 achievement series at max level on one server" },
     pattern: "legend",
     palette: { bgTop: "#07111f", bgBottom: "#0d2b3a", accent: "#22d3ee", accent2: "#fbbf24", text: "#f8fafc", muted: "#a5f3fc", panel: "#0e2435", track: "#17425a" },
+    spectrum: ["#22d3ee", "#818cf8", "#f472b6", "#fbbf24", "#34d399"],
   },
 ];
 

@@ -13,9 +13,8 @@ import { toDto as toTempPresetDto, parseTempchannelsInput, type TempPutBody } fr
 import { toAutoroleDto, fromAutoroleDto, parseAutoroleInput, type AutoroleDto } from "../contracts/roles.ts";
 import type { LevelSettingsRow, MusicSettingsRow } from "../db/statements.ts";
 import { parseLangInput } from "../contracts/dashboard.ts";
-import { ACHIEVEMENT_SERIES_KEYS, defaultAchievementsSettings, normalizeAchievementsSettings, parseAchievementsInput, type AchievementsSettingsDto } from "../contracts/achievements.ts";
-import { achievementOverrideRows, getAchievementSettingsRow, replaceAchievementOverrides, saveAchievementSettingsRow } from "../db/achievements.ts";
-import { achievementSeries } from "../lib/achievements/catalog.ts";
+import { defaultAchievementsSettings, normalizeAchievementsSettings, parseAchievementsInput, type AchievementsSettingsDto } from "../contracts/achievements.ts";
+import { getAchievementSettingsRow, saveAchievementSettingsRow } from "../db/achievements.ts";
 import { AUDIT_SECTION } from "../lib/labels.ts";
 import { CHANNEL_TYPES, ensureResources } from "../lib/guild-resources.ts";
 import type { SettingsSection } from "../lib/settings-route.ts";
@@ -177,12 +176,10 @@ export const welcomeView = (state: WelcomeDto) => ({
 function loadAchievementsSettings(guildId: string): AchievementsSettingsDto {
   const row = getAchievementSettingsRow(guildId);
   if (!row) return normalizeAchievementsSettings(defaultAchievementsSettings);
-  const overrides = new Map(achievementOverrideRows(guildId).map(entry => [entry.series_key, Boolean(entry.enabled)]));
   return normalizeAchievementsSettings({
     enabled: Boolean(row.enabled),
     notifyEnabled: Boolean(row.notify_enabled),
     notifyChannelId: row.notify_channel_id,
-    series: ACHIEVEMENT_SERIES_KEYS.map(key => ({ key, enabled: overrides.get(key) ?? true })),
   });
 }
 
@@ -198,7 +195,6 @@ export const achievementsView = (state: AchievementsSettingsDto) => ({
   "Система достижений": state.enabled ? "включена" : "выключена",
   "Уведомления": state.notifyEnabled ? "включены" : "выключены",
   "Канал уведомлений": state.notifyChannelId ? channelRef(state.notifyChannelId) : null,
-  "Активные серии": state.series.filter(entry => entry.enabled).map(entry => achievementSeries(entry.key).title.ru),
 });
 
 const achievementsSection: SettingsSection<AchievementsSettingsDto> = {
@@ -211,7 +207,6 @@ const achievementsSection: SettingsSection<AchievementsSettingsDto> = {
   view: achievementsView,
   save: (guildId, state) => {
     saveAchievementSettingsRow(guildId, state.enabled, state.notifyEnabled, state.notifyChannelId);
-    replaceAchievementOverrides(guildId, state.series.map(entry => ({ series_key: entry.key, enabled: entry.enabled })));
   },
   section: AUDIT_SECTION.achievements,
   prefix: "Достижения: ",

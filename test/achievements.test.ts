@@ -4,8 +4,8 @@ import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-achievements-");
 const { db } = await import("../src/db/database.ts");
-const { saveAchievementSettingsRow, replaceAchievementOverrides, deleteGuildAchievementProgress } = await import("../src/db/achievements.ts");
-const { normalizeAchievementsSettings, parseAchievementsInput, defaultAchievementsSettings, ACHIEVEMENT_SERIES_KEYS } = await import("../src/contracts/achievements.ts");
+const { saveAchievementSettingsRow, deleteGuildAchievementProgress } = await import("../src/db/achievements.ts");
+const { normalizeAchievementsSettings, parseAchievementsInput, defaultAchievementsSettings } = await import("../src/contracts/achievements.ts");
 const {
   evaluateAchievements, evaluateActivityAchievements, memberAchievementProgress, profileAchievements,
   recordAchievementMetric, unlockedCardIds, isRankCardUnlocked,
@@ -17,7 +17,6 @@ await seedGuilds(["g1", "g2"]);
 
 function enableGuild(guildId: string): void {
   saveAchievementSettingsRow(guildId, true, false, null);
-  replaceAchievementOverrides(guildId, ACHIEVEMENT_SERIES_KEYS.map(key => ({ series_key: key, enabled: true })));
   bumpSettingsVersion(guildId);
 }
 
@@ -91,22 +90,19 @@ test("achievements: профиль показывает прогресс тол�
 
 test("achievements settings: парсинг и валидация", () => {
   const defaults = normalizeAchievementsSettings(defaultAchievementsSettings);
-  assert.equal(defaults.series.length, ACHIEVEMENT_SERIES.length);
+  assert.deepEqual(defaults, { enabled: false, notifyEnabled: false, notifyChannelId: null });
   assert.equal(parseAchievementsInput({ ...defaults, notifyEnabled: true, notifyChannelId: null }).ok, false);
   const parsed = parseAchievementsInput({ ...defaults, enabled: true, notifyEnabled: true, notifyChannelId: "123456789012345678", series: [{ key: "music", enabled: false }] });
   assert.equal(parsed.ok, true);
   if (parsed.ok) {
-    assert.equal(parsed.value.series.find(entry => entry.key === "music")?.enabled, false);
-    assert.equal(parsed.value.series.find(entry => entry.key === "messages")?.enabled, true);
+    assert.deepEqual(parsed.value, { enabled: true, notifyEnabled: true, notifyChannelId: "123456789012345678" });
   }
 });
 
-test("achievements: отключённая серия не разблокируется", () => {
+test("achievements: при включённой системе все серии разблокируются", () => {
   enableGuild("g2");
-  replaceAchievementOverrides("g2", ACHIEVEMENT_SERIES_KEYS.map(key => ({ series_key: key, enabled: key !== "messages" })));
-  bumpSettingsVersion("g2");
   setLevelMetrics("g2", "u4", { xp: 0, level: 0, messages: 10, voiceSeconds: 0 });
   evaluateActivityAchievements("g2", ["u4"]);
-  assert.equal(memberAchievementProgress("g2", "u4").find(entry => entry.key === "messages")?.tier, 0);
+  assert.equal(memberAchievementProgress("g2", "u4").find(entry => entry.key === "messages")?.tier, 1);
 });
 

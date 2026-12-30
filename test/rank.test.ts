@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { seedGuilds, useTempDb } from "./helpers.ts";
 
@@ -32,8 +33,21 @@ test("rank: данные карточки, fallback недоступного с�
 test("rank: каталог дизайнов содержит базовые и открываемые стили", () => {
   assert.equal(RANK_CARD_DESIGNS.length >= 7, true);
   assert.equal(rankCardDesign("classic")?.requiredSeries, null);
+  assert.equal(rankCardDesign("classic")?.kind, "base");
   assert.equal(rankCardDesign("neon")?.requiredSeries, "music");
+  assert.equal(rankCardDesign("neon")?.kind, "achievement");
   assert.equal(rankCardDesign("legend")?.requiresAllSeries, true);
+  assert.equal(rankCardDesign("legend")?.kind, "legend");
+  assert.ok(rankCardDesign("legend")?.spectrum?.length);
+});
+
+test("rank: каждый стиль карточки имеет уникальный фон", () => {
+  const hashes = new Set<string>();
+  for (const design of RANK_CARD_DESIGNS) {
+    const hash = createHash("sha256").update(renderRankCardBackground(design, 0.5)).digest("hex");
+    hashes.add(hash);
+  }
+  assert.equal(hashes.size, RANK_CARD_DESIGNS.length);
 });
 
 test("rank: PNG-фон и карточка рендерятся в заданном размере", async () => {
