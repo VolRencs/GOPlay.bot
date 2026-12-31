@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { useTempDb } from "./helpers.ts";
+import { useTempDb, withToken } from "./helpers.ts";
 
 useTempDb("goplay-settings-cache-");
 
@@ -160,7 +160,7 @@ test("embeds service: сохранение шаблона, обновление,
   assert.deepEqual(removed, { ok: true });
   assert.equal(getEmbeds("g-embed").embeds.length, 0);
 
-  await assert.rejects(verifyEmbedSendings("g-embed"), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 503);
+  await withToken("", () => assert.rejects(verifyEmbedSendings("g-embed"), (error: unknown) => error instanceof Error && error.name === "ApiError" && "status" in error && error.status === 503));
 });
 
 test("roles service: список, валидация сохранения и удаления панели", async () => {
