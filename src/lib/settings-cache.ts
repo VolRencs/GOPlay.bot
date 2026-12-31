@@ -1,6 +1,7 @@
 import { inTransaction } from "../db/database.ts";
 import { stmt } from "../db/statements.ts";
 import { logger } from "./logger.ts";
+import { trimMap } from "./cache.ts";
 
 const REFRESH_INTERVAL_MS = 1_000;
 
@@ -72,11 +73,7 @@ export function createVersionedCache<K, V>({ load, guildOf }: VersionedCacheOpti
       if (hit && hit.version === version && hit.expiresAt > now) return hit.value;
       const value = load(key);
       entries.set(key, { value, version, expiresAt: now + CACHE_TTL_MS });
-      while (entries.size > MAX_ENTRIES) {
-        const oldest = entries.keys().next().value;
-        if (oldest === undefined) break;
-        entries.delete(oldest);
-      }
+      trimMap(entries, MAX_ENTRIES);
       return value;
     },
     delete(key: K): void {

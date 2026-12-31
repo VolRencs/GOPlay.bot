@@ -133,8 +133,13 @@ export const RANK_CARD_DESIGNS: readonly RankCardDesign[] = [
   },
 ];
 
-export const BASE_RANK_CARD_IDS: readonly RankCardId[] = ["classic", "light"];
+export const BASE_RANK_CARD_IDS: readonly RankCardId[] = RANK_CARD_DESIGNS.filter(design => design.kind === "base").map(design => design.id);
 export const DEFAULT_RANK_CARD: RankCardId = "classic";
+
+export const rankCardSpectrum = (design: RankCardDesign): readonly string[] =>
+  design.spectrum ?? [design.palette.accent, design.palette.accent2];
+
+export const isLightRankCard = (design: RankCardDesign): boolean => design.id === "light";
 
 const DESIGN_MAP = new Map(RANK_CARD_DESIGNS.map(design => [design.id, design]));
 

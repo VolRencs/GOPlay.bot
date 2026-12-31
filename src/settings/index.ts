@@ -1,17 +1,15 @@
-import { langQueries, loggingQueries, musicQueries, stmt, tempchannelQueries, welcomeQueries } from "../db/statements.ts";
+import { langQueries, loggingQueries, musicQueries, stmt, tempchannelQueries, welcomeQueries, type LevelSettingsRow, type MusicSettingsRow } from "../db/statements.ts";
 import { createGuildSettingsCache } from "../lib/settings-cache.ts";
 import { ApiError, parseStringArray, safeJson, stableJson } from "../lib/json.ts";
 import { clampNumber, clampMusicSeconds, DEFAULT_MUSIC_LEAVE_SECONDS } from "../lib/constants.ts";
 import { levelDefaults, levelRanges, notifyModes, type LevelReward, type LevelSettings, type NotifyMode } from "../lib/levels.ts";
 import { toDto as toLevelsDto, fromDto as fromLevelsDto, parseLevelsInput, type LevelsDto } from "../contracts/levels.ts";
 import { toDto, fromDto as fromWelcomeDto, parseWelcomeInput, welcomeDefaults, type WelcomeDto } from "../contracts/welcome.ts";
-import { LOG_DEFS, LOG_TYPES } from "../contracts/logging.ts";
-import { fromDto as fromLoggingDto, parseLoggingInput, type LoggingDto } from "../contracts/logging.ts";
+import { LOG_DEFS, LOG_TYPES, fromDto as fromLoggingDto, parseLoggingInput, type LoggingDto } from "../contracts/logging.ts";
 import { channelRef, formatLeaveAfter, roleRef } from "../lib/format.ts";
 import { toDto as toMusicDto, fromDto as fromMusicDto, parseMusicInput, type MusicDomain, type MusicDto } from "../contracts/music.ts";
 import { toDto as toTempPresetDto, parseTempchannelsInput, type TempPutBody } from "../contracts/tempchannels.ts";
 import { toAutoroleDto, fromAutoroleDto, parseAutoroleInput, type AutoroleDto } from "../contracts/roles.ts";
-import type { LevelSettingsRow, MusicSettingsRow } from "../db/statements.ts";
 import { parseLangInput } from "../contracts/dashboard.ts";
 import { defaultAchievementsSettings, normalizeAchievementsSettings, parseAchievementsInput, type AchievementsSettingsDto } from "../contracts/achievements.ts";
 import { getAchievementSettingsRow, saveAchievementSettingsRow } from "../db/achievements.ts";
@@ -66,7 +64,7 @@ function levelSettingsFromRow(row: LevelSettingsRow | undefined): LevelSettings 
     ignored_channel_ids: parseStringArray(row.ignored_channel_ids_json),
     ignored_role_ids: parseStringArray(row.ignored_role_ids_json),
     notify_mode: notifyModes.find(value => value === row.notify_mode) ?? levelDefaults.notify_mode,
-    notify_channel_id: typeof row.notify_channel_id === "string" ? row.notify_channel_id : null,
+    notify_channel_id: row.notify_channel_id,
   };
 }
 
@@ -156,7 +154,7 @@ export const tempchannelsView = (state: TempPutBody) => ({
       config.canManageAccess ? "доступ" : "",
       config.canClose ? "закрытие" : "",
     ].filter(Boolean).join(", ") || "нет";
-    return `${preset.name}: каналы [${[...preset.triggerChannelIds].sort().join(", ")}] · категория ${config.categoryId ? channelRef(config.categoryId) : "—"} · шаблон «${config.nameTemplate}» · лимит ${config.userLimit} · права: ${permissions}`;
+    return `${preset.name}: каналы [${preset.triggerChannelIds.toSorted().join(", ")}] · категория ${config.categoryId ? channelRef(config.categoryId) : "—"} · шаблон «${config.nameTemplate}» · лимит ${config.userLimit} · права: ${permissions}`;
   }),
 });
 
@@ -173,23 +171,25 @@ export const welcomeView = (state: WelcomeDto) => ({
   "Текст прощания": state.goodbyeMessage,
 });
 
-function loadAchievementsSettings(guildId: string): AchievementsSettingsDto {
+export function achievementsState(guildId: string): { state: AchievementsSettingsDto; exists: boolean } {
   const row = getAchievementSettingsRow(guildId);
-  if (!row) return normalizeAchievementsSettings(defaultAchievementsSettings);
-  return normalizeAchievementsSettings({
-    enabled: Boolean(row.enabled),
-    notifyEnabled: Boolean(row.notify_enabled),
-    notifyChannelId: row.notify_channel_id,
-  });
+  const state = row
+    ? normalizeAchievementsSettings({
+      enabled: Boolean(row.enabled),
+      notifyEnabled: Boolean(row.notify_enabled),
+      notifyChannelId: row.notify_channel_id,
+    })
+    : normalizeAchievementsSettings(defaultAchievementsSettings);
+  return { state, exists: Boolean(row) };
+}
+
+function loadAchievementsSettings(guildId: string): AchievementsSettingsDto {
+  return achievementsState(guildId).state;
 }
 
 const achievementsCache = createGuildSettingsCache<AchievementsSettingsDto>(loadAchievementsSettings);
 
 export const achievementsSettingsFor = achievementsCache.get;
-
-export function achievementsState(guildId: string): { state: AchievementsSettingsDto; exists: boolean } {
-  return { state: loadAchievementsSettings(guildId), exists: Boolean(getAchievementSettingsRow(guildId)) };
-}
 
 export const achievementsView = (state: AchievementsSettingsDto) => ({
   "Система достижений": state.enabled ? "включена" : "выключена",

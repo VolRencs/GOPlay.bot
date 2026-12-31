@@ -35,7 +35,7 @@ export async function uploadWelcomeBackground(guildId: string, user: Actor, file
   }
   let normalized;
   try {
-    normalized = await normalizeWelcomeImage(Buffer.from(await file.arrayBuffer()), {
+    normalized = await normalizeWelcomeImage(await file.bytes(), {
       maxDimension: MAX_IMAGE_DIMENSION,
       maxPixels: MAX_IMAGE_PIXELS,
       format: "jpeg",

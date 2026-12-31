@@ -11,7 +11,7 @@ const { isSnowflake } = await import("../src/lib/ids.ts");
 const { safeJson, stableJson } = await import("../src/lib/json.ts");
 const { extractFilenames, embedUploadPrefix } = await import("../src/lib/uploads.ts");
 const { clampNumber } = await import("../src/lib/constants.ts");
-const { parsePagination } = await import("../src/lib/format.ts");
+const { displayReason, parsePagination, storedReason } = await import("../src/lib/format.ts");
 const { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue } = await import("../src/contracts/tempchannels.ts");
 const { db, withTransaction } = await import("../src/db/database.ts");
 
@@ -205,4 +205,13 @@ test("replyEphemeral отвечает и глотает ошибки Discord", a
   assert.deepEqual(received, { content: "Готово", flags: 64 });
   const failing = { reply: async () => { throw new Error("expired"); } };
   await assert.doesNotReject(() => replyEphemeral(failing as never, "Готово"));
+});
+
+test("reason helpers не сохраняют и не показывают пустую заглушку", () => {
+  assert.equal(storedReason(null), null);
+  assert.equal(storedReason("   "), null);
+  assert.equal(storedReason("—"), null);
+  assert.equal(storedReason("  причина  "), "причина");
+  assert.equal(displayReason("—", "причина не указана"), "причина не указана");
+  assert.equal(displayReason("  причина  "), "причина");
 });

@@ -6,9 +6,7 @@ import { runtime } from "../runtime/registry.ts";
 import { achievementsSettingsFor } from "../../settings/index.ts";
 import { achievementTier, ACHIEVEMENT_SERIES_MAP, maxTierOf } from "../../lib/achievements/catalog.ts";
 import { rankCardDesign } from "../../lib/rank/designs.ts";
-import { achievementsTr } from "../../lib/i18n.ts";
-import { guildLang } from "../../lib/i18n.ts";
-import { trFor } from "../../lib/i18n.ts";
+import { achievementsTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { userRef } from "../../lib/format.ts";
 
 type PendingRow = ReturnType<typeof pendingAchievementRows>[number];

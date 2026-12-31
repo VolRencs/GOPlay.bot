@@ -26,8 +26,9 @@ type ImageType = "png" | "jpeg" | "webp" | "gif";
 export function sniffImageType(bytes: Uint8Array): ImageType | null {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "webp";
-  if (bytes.length >= 6 && (String.fromCharCode(...bytes.subarray(0, 6)) === "GIF87a" || String.fromCharCode(...bytes.subarray(0, 6)) === "GIF89a")) return "gif";
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toHex() === "52494646" && bytes.subarray(8, 12).toHex() === "57454250") return "webp";
+  const gif = bytes.length >= 6 ? bytes.subarray(0, 6).toHex() : "";
+  if (gif === "474946383761" || gif === "474946383961") return "gif";
   return null;
 }
 

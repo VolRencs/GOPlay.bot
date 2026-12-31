@@ -16,7 +16,7 @@ function clampUserLimit(value: unknown): number {
 export function tempConfigFromValue(value: unknown): TempConfig {
   const config = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   return {
-    category_id: typeof config.category_id === "string" && isSnowflake(config.category_id) ? config.category_id : null,
+    category_id: isSnowflake(config.category_id) ? config.category_id : null,
     name_template: typeof config.name_template === "string" && config.name_template.trim() ? config.name_template.trim().slice(0, 100) : DEFAULT_SETTINGS.name_template,
     user_limit: clampUserLimit(config.user_limit),
     can_rename: parseFlag(config.can_rename, true) ? 1 : 0,

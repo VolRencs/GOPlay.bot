@@ -1,21 +1,17 @@
 import { type SQLInputValue } from "node:sqlite";
 import { read, withTransaction, type ReadStatement } from "../db/database.ts";
-import { dmAllowed, stmt } from "../db/statements.ts";
-import { discordFetch, sendDiscordDM } from "./discord-api.ts";
+import { dmAllowed, stmt, type AppealPunishmentRow, type AppealRow } from "../db/statements.ts";
+import { discordFetch, sendDiscordDM, assertBotToken } from "./discord-api.ts";
 import { AUDIT_SECTION, appealStatusMeta, punishmentLabel } from "./labels.ts";
 import { withKeyLock } from "./cache.ts";
 import { logger } from "./logger.ts";
-import type { Locale } from "./i18n.ts";
-import { guildLang, trAppeals } from "./i18n.ts";
+import { type Locale, guildLang, trAppeals } from "./i18n.ts";
 import { ApiError, type ParseResult } from "./json.ts";
-import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppealDto, type AppealReviewDto, type AppealsListDto } from "../contracts/appeals.ts";
-import { assertBotToken } from "./discord-api.ts";
+import { parseAppealListQuery, parseAppealReviewInput, toDto as toAppealDto, type AppealReviewDto, type AppealsListDto, type AppealListQuery, type AppealSource, type AppealStatus, type ReviewAction } from "../contracts/appeals.ts";
 import { guildMemberNamesFor } from "./discord-members.ts";
 import { recordDashboardChange } from "./dashboard-audit.ts";
 import { recordAchievementMetric } from "./achievements/service.ts";
 
-import type { AppealListQuery, AppealSource, AppealStatus, ReviewAction } from "../contracts/appeals.ts";
-import type { AppealPunishmentRow, AppealRow } from "../db/statements.ts";
 
 export const appealPunishmentTypes = ["warn", "timeout", "ban"] as const;
 export type AppealPunishmentType = (typeof appealPunishmentTypes)[number];

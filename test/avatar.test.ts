@@ -16,7 +16,7 @@ test("avatarCache превращает анимированный GIF в PNG п�
     const { avatarCache } = await import("../src/lib/discord-avatar.ts");
     const result = await avatarCache.get("https://cdn.discordapp.com/avatars/1/a_animated.gif?size=256");
     assert.ok(result);
-    assert.equal(result.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(result.subarray(0, 8).toHex(), "89504e470d0a1a0a");
   } finally {
     globalThis.fetch = originalFetch;
   }

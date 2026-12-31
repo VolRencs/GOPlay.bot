@@ -1,7 +1,6 @@
 import { guildRoute } from "#lib/guild-access.ts";
-import { json } from "#lib/json.ts";
+import { json, ApiError } from "#lib/json.ts";
 import { readJsonOrThrow } from "#lib/http.ts";
-import { ApiError } from "#lib/json.ts";
 import { reviewGuildAppeal } from "#lib/appeals.ts";
 
 export const POST = guildRoute<{ guildId: string; appealId: string }>(async (request, { guildId, user, discordAccount, params }) => {

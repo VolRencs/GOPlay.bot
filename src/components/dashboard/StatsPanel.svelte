@@ -1,16 +1,17 @@
 <script lang="ts">
-  import type { StatsGet } from "#contracts/dashboard.ts";
+  import { type StatsGet, guildEndpoint } from "#contracts/dashboard.ts";
   import { apiGet } from "./api.ts";
-  import { createApiResource } from "./state.svelte.ts";
-  import { useDashboard } from "./state.svelte.ts";
+  import { createApiResource, useDashboard } from "./state.svelte.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import CardHeader from "./ui/CardHeader.svelte";
   import StatCard from "./ui/StatCard.svelte";
   import { formatDay, formatNumber } from "../../lib/format.ts";
-  import { guildEndpoint } from "#contracts/dashboard.ts";
 
-  const PERIODS = [["24h", "24 часа"], ["7d", "7 дней"], ["30d", "30 дней"]] as const;
-  const PERIOD_LABELS = { "24h": "за 24 часа", "7d": "за 7 дней", "30d": "за 30 дней" } as const;
+  const PERIODS = [
+    { key: "24h", label: "24 часа", long: "за 24 часа" },
+    { key: "7d", label: "7 дней", long: "за 7 дней" },
+    { key: "30d", label: "30 дней", long: "за 30 дней" },
+  ] as const;
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -28,7 +29,7 @@
   const peakHour = $derived(res.data?.peakHour ?? null);
   const max = $derived(Math.max(1, ...points.map(p => p.messages)));
   const avg = $derived(points.length ? Math.round(points.reduce((sum, p) => sum + p.messages, 0) / points.length) : 0);
-  const periodLabel = $derived(PERIOD_LABELS[period]);
+  const periodLabel = $derived(PERIODS.find(item => item.key === period)!.long);
   const balance = $derived(totals.joins - totals.leaves);
 </script>
 
@@ -53,8 +54,8 @@
 
 <section class="panel-stack">
   <div class="period-switch" role="group" aria-label="Период">
-    {#each PERIODS as [key, label] (key)}
-      <button type="button" class={period === key ? "active" : ""} aria-pressed={period === key} onclick={() => { period = key; }}>{label}</button>
+    {#each PERIODS as item (item.key)}
+      <button type="button" class={period === item.key ? "active" : ""} aria-pressed={period === item.key} onclick={() => { period = item.key; }}>{item.label}</button>
     {/each}
   </div>
   <SettingsGate error={res.error} loaded={!res.loading} onRetry={res.reload} empty={res.data === null} emptyText="Нет данных за период">

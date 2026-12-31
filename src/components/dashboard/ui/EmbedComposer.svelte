@@ -1,7 +1,6 @@
 <script lang="ts">
   import { ArrowDown, ArrowRight, Image, User } from "@lucide/svelte";
-  import { EMBED_LIMITS } from "#contracts/embeds.ts";
-  import type { EmbedFieldsValue } from "#contracts/embeds.ts";
+  import { EMBED_LIMITS, type EmbedFieldsValue } from "#contracts/embeds.ts";
   import ColorRow from "./ColorRow.svelte";
   import ToggleRow from "./ToggleRow.svelte";
   import MediaField from "./MediaField.svelte";

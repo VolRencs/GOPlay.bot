@@ -1,13 +1,12 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, type ButtonInteraction, type Client, type Guild, type GuildChannelCreateOptions, type GuildMember, type Interaction, type ModalSubmitInteraction, type VoiceChannel, type VoiceState } from "discord.js";
 import { BRAND_COLOR } from "../../lib/colors.ts";
-import { isUniqueConstraintError, stmt } from "../../db/statements.ts";
+import { isUniqueConstraintError, stmt, type TempChannelRow } from "../../db/statements.ts";
 import { logger } from "../../lib/logger.ts";
 import { failInteraction, hasDiscordError, isMissingDiscordResource } from "../../lib/errors.ts";
 import { count } from "../../lib/perf.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { parseStringArray } from "../../lib/json.ts";
 import { isSnowflake } from "../../lib/ids.ts";
-import type { TempChannelRow } from "../../db/statements.ts";
 import { DEFAULT_SETTINGS, tempConfigFromJson, tempConfigFromValue, type TempConfig } from "../../contracts/tempchannels.ts";
 import { stopAndLeave } from "../../lib/player/session.ts";
 import { tempTr, guildTr } from "../../lib/i18n.ts";

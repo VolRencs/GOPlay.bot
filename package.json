@@ -26,17 +26,17 @@
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
-    "@lucide/svelte": "^1.96.0",
-    "@sveltejs/kit": "^3.7.0",
+    "@lucide/svelte": "^1.98.0",
+    "@sveltejs/kit": "^3.7.1",
     "better-auth": "^1.7.32",
     "discord.js": "^14.29.0",
     "goemoji": "https://github.com/VolRencs/goemoji/releases/download/v2.0.0/goemoji-2.0.0.tgz",
-    "svelte": "^5.63.0",
+    "svelte": "^5.64.0",
     "welcome-render": "https://github.com/VolRencs/welcome-render/releases/download/v2.0.1/welcome-render-2.0.1.tgz",
     "ytrust": "https://github.com/VolRencs/ytrust/releases/download/v1.7.2/ytrust-1.7.2.tgz"
   },
   "devDependencies": {
-    "@sveltejs/adapter-node": "^6.0.8",
+    "@sveltejs/adapter-node": "^6.0.9",
     "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",

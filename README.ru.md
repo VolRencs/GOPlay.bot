@@ -10,7 +10,7 @@
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (SvelteKit + бот) с одной SQLite-базой. Стек
 (версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
-pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
+pnpm **12.31.0**, Svelte **5.64**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
 Браузерный baseline веб-панели: только актуальные Chrome/Edge, Firefox и Safari

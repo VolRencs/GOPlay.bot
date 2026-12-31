@@ -2,7 +2,7 @@
   import CardHeader from "./ui/CardHeader.svelte";
   import StatCard from "./ui/StatCard.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { formatNumber, formatTime } from "../../lib/format.ts";
+  import { displayReason, formatNumber, formatTime } from "../../lib/format.ts";
   import { appealStatusMeta, eventStatusMeta, punishmentLabel } from "../../lib/labels.ts";
   import type { ProfileData } from "#contracts/dashboard.ts";
   import type { AchievementSeriesKey, AchievementSeriesProgressDto, RankCardId } from "#contracts/achievements.ts";
@@ -59,34 +59,26 @@
     }
     return best;
   });
-  function cardUnlockProgress(design: RankCardDesign): number | null {
+  const bestMaxed = $derived(achievementGuilds.length ? Math.max(...achievementGuilds.map(guild => guild.maxedCount)) : 0);
+  function cardUnlock(design: RankCardDesign): { progress: number | null; label: string } {
     if (design.requiresAllSeries) {
-      if (!achievements.length) return 0;
-      const best = Math.max(...achievementGuilds.map(guild => guild.maxedCount));
-      return Math.round(best / ACHIEVEMENT_SERIES.length * 100);
+      return {
+        progress: Math.round(bestMaxed / ACHIEVEMENT_SERIES.length * 100),
+        label: `${bestMaxed}/${ACHIEVEMENT_SERIES.length} серий`,
+      };
     }
-    if (!design.requiredSeries) return null;
-    const entry = seriesBest.get(design.requiredSeries);
-    return entry ? progressPercent(entry) : 0;
-  }
-  function cardUnlockCaption(design: RankCardDesign): string {
-    if (design.requiresAllSeries) {
-      const best = achievementGuilds.length ? Math.max(...achievementGuilds.map(guild => guild.maxedCount)) : 0;
-      return `${best}/${ACHIEVEMENT_SERIES.length} серий`;
-    }
-    if (!design.requiredSeries) return "";
+    if (!design.requiredSeries) return { progress: null, label: "" };
     const entry = seriesBest.get(design.requiredSeries);
     const maxTier = achievementSeries(design.requiredSeries).tiers.at(-1)?.tier ?? 0;
-    return entry ? `Серия ${entry.tier}/${entry.maxTier}` : `Серия 0/${maxTier}`;
+    return {
+      progress: entry ? progressPercent(entry) : 0,
+      label: entry ? `Серия ${entry.tier}/${entry.maxTier}` : `Серия 0/${maxTier}`,
+    };
   }
   const cardOptions = $derived(RANK_CARD_DESIGNS.map(design => {
     const unlocked = unlockedSet.has(design.id);
-    return {
-      design,
-      unlocked,
-      progress: unlocked ? null : cardUnlockProgress(design),
-      progressLabel: unlocked ? "" : cardUnlockCaption(design),
-    };
+    const unlock = unlocked ? null : cardUnlock(design);
+    return { design, unlocked, progress: unlock?.progress ?? null, progressLabel: unlock?.label ?? "" };
   }));
   const cardGroups = $derived([
     { title: "Базовые", items: cardOptions.filter(option => option.design.kind === "base") },
@@ -194,7 +186,7 @@
           <div class="profile-row">
             <div class="profile-row-main">
               <strong>{punishmentLabel("ru", row.type)} · {row.guildName}</strong>
-              <small>{row.reason ?? "Без причины"} · {formatTime(row.createdAt)}</small>
+              <small>{displayReason(row.reason, "Без причины")} · {formatTime(row.createdAt)}</small>
             </div>
           </div>
         {/each}

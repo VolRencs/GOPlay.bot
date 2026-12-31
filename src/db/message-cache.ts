@@ -1,6 +1,7 @@
 import { withTransaction } from "./database.ts";
 import { logger } from "../lib/logger.ts";
 import { aliveGuildIds, stmt } from "./statements.ts";
+import { deleteOldest } from "../lib/cache.ts";
 
 export const MESSAGE_CACHE_PER_GUILD = 1000;
 
@@ -11,11 +12,7 @@ let flushTimer: ReturnType<typeof setInterval> | null = null;
 let stopped = false;
 
 function rememberPending(messageId: string, entry: PendingEntry): void {
-  while (pending.size >= PENDING_CAP) {
-    const oldest = pending.keys().next().value;
-    if (oldest === undefined) break;
-    pending.delete(oldest);
-  }
+  while (pending.size >= PENDING_CAP) deleteOldest(pending);
   pending.set(messageId, entry);
 }
 

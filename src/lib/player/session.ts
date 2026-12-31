@@ -511,13 +511,10 @@ function startAudioStream(opts: StartOptions): StreamHandle {
   };
 
   void (async () => {
-    let guard: NodeJS.Timeout | null = null;
-    const timeout = new Promise<null>(resolve => {
-      guard = setTimeout(() => resolve(null), RESOLVE_TIMEOUT_MS);
-      guard.unref();
-    });
-    const resolved = await Promise.race([ensureFreshMediaUrl(track, opts.forceRefresh === true), timeout]).catch(() => null);
-    if (guard) clearTimeout(guard);
+    const resolved = await Promise.race([
+      ensureFreshMediaUrl(track, opts.forceRefresh === true),
+      delay(RESOLVE_TIMEOUT_MS, null, { ref: false }),
+    ]).catch(() => null);
     if (finished) return;
     if (!resolved) {
       fail(`резолв медиа-URL не уложился в ${Math.round(RESOLVE_TIMEOUT_MS / 1000)} c`, "RESOLVE_TIMEOUT");

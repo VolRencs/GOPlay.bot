@@ -93,26 +93,13 @@ function musicSchema(current: MusicDto) {
     commandChannelId: field.custom<string | null>(value => {
       const raw = value === undefined ? current.commandChannelId : value;
       if (raw === undefined || raw === null || raw === "") return { ok: true, value: null };
-      return typeof raw === "string" && isSnowflake(raw) ? { ok: true, value: raw } : { ok: false, error: "Некорректный ID канала." };
+      return isSnowflake(raw) ? { ok: true, value: raw } : { ok: false, error: "Некорректный ID канала." };
     }),
   };
 }
 
 export function parseMusicInput(body: unknown, current: MusicDto): ParseResult<MusicDto> {
-  const parsed = parseSchema(body, musicSchema(current), "Некорректное тело запроса.");
-  if (!parsed.ok) return parsed;
-  const value = parsed.value;
-  return {
-    ok: true,
-    value: {
-      commandChannelId: value.commandChannelId,
-      voiceChannelIds: value.voiceChannelIds,
-      allowedRoleIds: value.allowedRoleIds,
-      leaveAfterSeconds: value.leaveAfterSeconds,
-      playlistsEnabled: value.playlistsEnabled,
-      playlistRoleIds: value.playlistRoleIds,
-    },
-  };
+  return parseSchema(body, musicSchema(current), "Некорректное тело запроса.");
 }
 
 export function fromDto(dto: MusicDto): MusicDomain {

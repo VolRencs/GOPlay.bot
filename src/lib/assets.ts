@@ -24,7 +24,7 @@ export function setEmbedAsset(embed: { thumbnail?: { url?: string }; image?: { u
 
 export class AssetError extends Error {}
 
-export type StoredAsset<T extends string> = { target: T; filename: string; file: File; bytes: Buffer };
+export type StoredAsset<T extends string> = { target: T; filename: string; file: File; bytes: Uint8Array };
 type OriginalAsset<T extends string> = { target: T; url: string };
 
 // Discord accepts files either as JSON or as multipart with payload_json.
@@ -49,7 +49,7 @@ async function collectNewUploads<T extends string>(form: FormData | null, specs:
     if (!(file instanceof File)) continue;
     if (!imageMimeTypes.includes(file.type) || file.size > MAX_UPLOAD_BYTES) throw new AssetError("Изображения: PNG, JPG, WEBP или GIF до 8 МБ");
     if (!extMatchesMime(file.name, file.type)) throw new AssetError("Расширение файла не соответствует его типу");
-    const bytes = Buffer.from(await file.arrayBuffer());
+    const bytes = await file.bytes();
     if (sniffImageType(bytes) !== IMAGE_TYPE_BY_MIME[file.type]) throw new AssetError("Содержимое файла не соответствует заявленному типу изображения");
     const filename = `${target}-${Date.now()}-${randomUUID().slice(0, 8)}-${safeName(file.name)}`;
     setAsset(target, `attachment://${filename}`);
@@ -75,7 +75,7 @@ export async function reattachStoredAssets<T extends string>(opts: {
     if (!currentUrl?.startsWith(opts.prefix)) continue;
     const filename = filenameFromUrl(opts.prefix, currentUrl);
     if (!filename) { if (opts.optional) continue; throw new AssetError("Не удалось найти сохранённое изображение."); }
-    let bytes: Buffer;
+    let bytes: Uint8Array;
     try {
       bytes = await readFile(join(opts.dir, filename));
     } catch {

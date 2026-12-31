@@ -11,10 +11,8 @@
   import ToggleRow from "./ui/ToggleRow.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { channelOptions } from "#contracts/dashboard.ts";
-  import { confirmAction } from "./state.svelte.ts";
+  import { confirmAction, useDashboard, createSettingsTab } from "./state.svelte.ts";
   import { formatNumber } from "../../lib/format.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
 
   const notifyOptions: { value: NotifyMode; label: string }[] = [
     { value: "channel", label: "В выбранный канал" },
@@ -23,10 +21,11 @@
   ];
   const curveLevels = [1, 2, 3, 5, 10] as const;
 
-  function nextRewardLevel(rewards: LevelRewardDto[]): number | null {
+  function nextRewardLevel(rewards: LevelRewardDto[]): number {
     const used = new Set(rewards.map(reward => reward.level));
-    for (let level = 1; level <= MAX_LEVEL; level++) if (!used.has(level)) return level;
-    return null;
+    let level = 1;
+    while (used.has(level)) level++;
+    return level;
   }
   const sortRewards = (rewards: LevelRewardDto[]): LevelRewardDto[] => rewards.toSorted((a, b) => a.level - b.level);
 
@@ -52,11 +51,6 @@
     return { level, total, step: total - previous };
   }));
 
-  const setRewardLevel = (reward: LevelRewardDto, level: number): boolean => {
-    if (level !== reward.level && rewards.some(entry => entry.level === level)) return false;
-    onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, level } : entry));
-    return true;
-  };
 </script>
 
 <SettingsGate error={loadError} loaded={saved !== null} onRetry={tab.reload}>
@@ -169,7 +163,7 @@
         <div class="reward-rows">
           {#each rewards as reward (reward.level)}
             <div class="reward-row">
-              <NumberField label="Уровень" min={1} max={MAX_LEVEL} value={reward.level} validate={level => setRewardLevel(reward, level)} invalidMessage="Уровень уже занят или вне диапазона." />
+              <NumberField label="Уровень" min={1} max={MAX_LEVEL} value={reward.level} validate={level => level === reward.level || !rewards.some(entry => entry.level === level)} onChange={level => onRewardsChange(rewards.map(entry => entry === reward ? { ...entry, level } : entry))} invalidMessage="Уровень уже занят или вне диапазона." />
               <label>Роль
                 <Select
                   value={reward.roleId}
@@ -189,7 +183,7 @@
         <p class="hint">Награды не настроены. Добавьте роль, которую бот будет выдавать за достижение уровня.</p>
       {/if}
       <div class="row-actions">
-        {#if rewards.length < MAX_REWARDS && addLevel !== null}
+        {#if rewards.length < MAX_REWARDS}
           <button type="button" class="btn secondary" disabled={!roles.length} onclick={() => onRewardsChange([...rewards, { level: addLevel, roleId: addRole?.id ?? "" }])}>Добавить награду</button>
         {/if}
         {#if !roles.length}<p class="hint">Нет ролей, которые бот может выдавать: поднимите его роль выше нужных в Discord.</p>{/if}

@@ -1,4 +1,4 @@
-import { parsePagination } from "../lib/format.ts";
+import { parsePagination, storedReason } from "../lib/format.ts";
 import { isSnowflake } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
 
@@ -93,7 +93,7 @@ export function toDto(row: AppealSource, names?: ReadonlyMap<string, string>): A
     reviewedBy: row.reviewed_by,
     reviewerName: row.reviewed_by ? names?.get(row.reviewed_by) ?? null : null,
     reviewedAt: row.reviewed_at,
-    punishmentReason: row.punishment_reason,
+    punishmentReason: storedReason(row.punishment_reason),
     punishmentCreatedAt: row.punishment_created_at,
   };
 }

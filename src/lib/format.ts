@@ -17,7 +17,13 @@ export const formatTime = (timestamp: number): string =>
 export const isoDayOf = (date: Date): string => date.toISOString().slice(0, 10);
 export const isoDay = (at = Date.now()): string => isoDayOf(new Date(at));
 
-export const normalizeReason = (reason: string | null | undefined): string => reason?.trim() || "—";
+export const storedReason = (reason: string | null | undefined): string | null => {
+  const value = reason?.trim();
+  return value && value !== "—" ? value : null;
+};
+
+export const displayReason = (reason: string | null | undefined, fallback = "Без причины"): string =>
+  storedReason(reason) ?? fallback;
 
 export const formatDay = (isoDay: string): string => day.format(new Date(`${isoDay}T00:00:00Z`));
 

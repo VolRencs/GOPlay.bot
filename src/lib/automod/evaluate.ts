@@ -219,8 +219,7 @@ function similarityCanonical(leftText: string, rightText: string): number {
   };
   const left = grams(leftText);
   const right = grams(rightText);
-  let shared = 0;
-  for (const gram of left) if (right.has(gram)) shared++;
+  const shared = left.intersection(right).size;
   return shared / (left.size + right.size - shared);
 }
 

@@ -1,6 +1,5 @@
 import { Events, MessageFlags, type Client, type Interaction } from "discord.js";
-import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsByChannel, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, reminderContent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage } from "../../lib/events/store.ts";
-import { eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/store.ts";
+import { applyEventRole, claimReminder, detachEventMessage, dueReminders, eventCounts, eventParticipants, eventsByChannel, eventsMissingMessage, eventsWithMessage, getEvent, getEventInGuild, guildNameFor, joinEvent, leaveEvent, reminderContent, removeParticipantFromGuild, sendReminderDm, transitionDueEvents, updateEventMessage, eventButtonPayloads, parseEventButtons, parseEventEmbed, renderEventButtons, renderEventEmbed, renderableOf } from "../../lib/events/store.ts";
 import type { EventEmbedPayload, EventRow } from "../../contracts/events.ts";
 import { resolveChannel } from "../logging/index.ts";
 import { logger } from "../../lib/logger.ts";
@@ -17,7 +16,7 @@ const publishRetryAt = new Map<string, number>();
 
 async function attachLocalImages(guildId: string, embed: EventEmbedPayload) {
   const { assets } = await reattachEventImages(guildId, embed);
-  return assets.map(asset => ({ attachment: asset.bytes, name: asset.filename }));
+  return assets.map(asset => ({ attachment: Buffer.from(asset.bytes), name: asset.filename }));
 }
 
 export function registerEvents(client: Client) {

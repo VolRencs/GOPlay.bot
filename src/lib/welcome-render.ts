@@ -69,14 +69,14 @@ export function isWelcomeRenderUnavailable(error: unknown): boolean {
 }
 
 export async function normalizeWelcomeImage(
-  data: Buffer,
+  data: Uint8Array,
   options: NormalizeImageOptions,
 ): Promise<NormalizedImage> {
   const { normalizeImage } = await welcomeRenderModule();
   return normalizeImage(data, options);
 }
 
-export async function probeWelcomeImage(data: Buffer): Promise<ImageInfo> {
+export async function probeWelcomeImage(data: Uint8Array): Promise<ImageInfo> {
   const { probeImage } = await welcomeRenderModule();
   return probeImage(data);
 }

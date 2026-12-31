@@ -3,18 +3,15 @@
   import { punishmentLabelsM } from "#lib/labels.ts";
   import { stableJson } from "#lib/json.ts";
   import { apiJson, apiSend } from "./api.ts";
-  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
-  import { createApiLoad, createConfigDraft } from "./state.svelte.ts";
-  import { trackSave } from "./state.svelte.ts";
+  import { useDashboard, useRegisterChanges, createApiLoad, createConfigDraft, trackSave } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import CheckList from "./ui/CheckList.svelte";
   import Select from "./ui/Select.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { channelOptions } from "#contracts/dashboard.ts";
+  import { channelOptions, guildEndpoint } from "#contracts/dashboard.ts";
   import AutomodRuleEditor from "./AutomodRuleEditor.svelte";
-  import { guildEndpoint } from "#contracts/dashboard.ts";
 
   type AutomodDraft = { settings: AutomodSettings; rules: Record<string, Rule> };
   const emptyAutomodDraft = (): AutomodDraft => ({ settings: defaultSettings(), rules: {} });

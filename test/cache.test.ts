@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 
-const { ttlCacheAsync, createLimiter, createKeyedLock, memoProbe, withKeyLock } = await import("../src/lib/cache.ts");
+const { ttlCacheAsync, createLimiter, createKeyedLock, deleteOldest, memoProbe, trimMap, withKeyLock } = await import("../src/lib/cache.ts");
 
 test("ttlCacheAsync не отдаёт устаревшее значение при ошибке", async () => {
   let calls = 0;
@@ -127,4 +127,12 @@ test("withKeyLock сериализует операции по общему кл
   release();
   await Promise.all([first, second]);
   assert.deepEqual(order, ["first:start", "first:end", "second"]);
+});
+
+test("trimMap и deleteOldest сохраняют порядок вставки", () => {
+  const map = new Map([["a", 1], ["b", 2], ["c", 3]]);
+  trimMap(map, 2);
+  assert.deepEqual([...map.keys()], ["b", "c"]);
+  deleteOldest(map);
+  assert.deepEqual([...map.keys()], ["c"]);
 });

@@ -1,8 +1,7 @@
 import { after } from "../errors.ts";
 import { logger } from "../logger.ts";
-import { assertBotToken, hasBotToken } from "../discord-api.ts";
+import { assertBotToken, hasBotToken, deleteDiscordMessage, discordFetch } from "../discord-api.ts";
 import { guildMemberNamesFor } from "../discord-members.ts";
-import { deleteDiscordMessage, discordFetch } from "../discord-api.ts";
 import { isSnowflake } from "../ids.ts";
 import { ApiError, stableJson } from "../json.ts";
 import { recordDashboardChange, recordDashboardDiff } from "../dashboard-audit.ts";
@@ -11,10 +10,8 @@ import { channelRef, formatTime, roleRef, userRef } from "../format.ts";
 import { guildLang } from "../i18n.ts";
 import { eventUploadPrefix, eventUploadsDir } from "../uploads.ts";
 import { AssetError, cleanupUnusedEventImages, collectFormAssets, deleteUnusedEventImages, discordMessageBody, eventImageNames, persistUploadedAssets, reattachEventImages, removeUploadedAssets, setEmbedAsset, type StoredAsset, type UploadAssetSet } from "../assets.ts";
-import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, nextScheduledEvent, removeParticipant, updateEvent, updateEventMessage } from "./store.ts";
-import { eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "./store.ts";
-import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton } from "../../contracts/events.ts";
-import type { EventInputDto, EventListDto } from "../../contracts/events.ts";
+import { applyEventRole, clampEventInput, deleteEvent, eventCounts, eventParticipants, getEventInGuild, insertEvent, listEventsPage, nextScheduledEvent, removeParticipant, updateEvent, updateEventMessage, eventButtonPayloads, parseEventButtons, parseEventEmbed, parseEventRecurrence, parseEventReminders, renderEventButtons, renderEventEmbed, renderableOf } from "./store.ts";
+import type { EventEmbedPayload, EventRow, RenderableEvent, RenderedEventButton, EventInputDto, EventListDto } from "../../contracts/events.ts";
 import { CHANNEL_TYPES, ensureResources } from "../guild-resources.ts";
 
 type EventImageTarget = "thumbnail" | "image";
@@ -123,11 +120,9 @@ async function syncDiscord(current: EventRow, channelId: string, embed: EventEmb
     };
   }
   const messageId = current.message_id;
-  if (!messageId) return { messageId: null, warning: null };
   const patched = await sendOrEdit(channelId, messageId, embed, buttons, current.id, files);
   if ("id" in patched) return { messageId: patched.id, warning: null };
   if (patched.status !== 404) return { messageId, warning: "Не удалось обновить сообщение события — попробуйте ещё раз.", patchFailed: true };
-  if (!active) return { messageId: null, warning: null };
   const resent = await sendOrEdit(channelId, null, embed, buttons, current.id, files);
   if ("id" in resent) return { messageId: resent.id, warning: null };
   return { messageId: null, warning: "Не удалось восстановить сообщение события." };

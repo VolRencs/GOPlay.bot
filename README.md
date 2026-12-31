@@ -10,7 +10,7 @@
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (SvelteKit + bot) sharing one SQLite database. Stack
 (versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
-pnpm **12.31.0**, Svelte **5.63**, SvelteKit **3.7**, TypeScript **7.1.2**,
+pnpm **12.31.0**, Svelte **5.64**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
 

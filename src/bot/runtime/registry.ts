@@ -37,8 +37,7 @@ export class BotRuntime {
       order: options.order ?? 0,
       once: options.once ?? false,
     });
-    bindings.sort((left, right) => left.order - right.order);
-    this.handlers.set(event, bindings);
+    this.handlers.set(event, bindings.toSorted((left, right) => left.order - right.order));
     if (this.attached) this.ensureListener(event);
   }
 

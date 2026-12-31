@@ -4,10 +4,7 @@
   import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { createPanelAction } from "./state.svelte.ts";
-  import { confirmAction } from "./state.svelte.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
+  import { createPanelAction, confirmAction, useDashboard, createSettingsTab } from "./state.svelte.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();

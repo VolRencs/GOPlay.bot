@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Send, Trash2 } from "@lucide/svelte";
-  import { confirmAction } from "./state.svelte.ts";
+  import { confirmAction, clearSessionDraft, createApiResource, createConfigDraft, createDraftEditor, createPanelAction, MediaField as MediaFieldState, mediaPreview, useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import SaveButton from "./ui/SaveButton.svelte";
   import Select from "./ui/Select.svelte";
@@ -8,18 +8,11 @@
   import Workbench from "./ui/Workbench.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import TextField from "./ui/TextField.svelte";
-  import { clearSessionDraft } from "./state.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson, apiSend, apiUpload } from "./api.ts";
-  import { createApiResource, createConfigDraft, createDraftEditor, createPanelAction } from "./state.svelte.ts";
-  import { MediaField as MediaFieldState, mediaPreview } from "./state.svelte.ts";
-  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
-  import { channelOptions } from "#contracts/dashboard.ts";
-  import { emptyEmbedForm, embedFormFromDraft, embedFormFromItem, embedFormPayload, embedPayloadAssets } from "#contracts/embeds.ts";
-  import type { EmbedDto, EmbedForm, EmbedPayload, EmbedsGetDto } from "#contracts/embeds.ts";
-  import type { EmbedSendingDto } from "#contracts/embeds.ts";
-  import { guildEndpoint } from "#contracts/dashboard.ts";
+  import { channelOptions, guildEndpoint } from "#contracts/dashboard.ts";
+  import { emptyEmbedForm, embedFormFromDraft, embedFormFromItem, embedFormPayload, embedPayloadAssets, type EmbedDto, type EmbedForm, type EmbedPayload, type EmbedsGetDto, type EmbedSendingDto } from "#contracts/embeds.ts";
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);

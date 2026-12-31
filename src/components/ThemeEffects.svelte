@@ -3,7 +3,6 @@
   import { DEFAULT_THEME, isThemeId, type ThemeId } from "../lib/themes.ts";
 
   let back: HTMLCanvasElement | undefined = $state();
-  let front: HTMLCanvasElement | undefined = $state();
 
   function readDocumentTheme(): ThemeId {
     const value = document.documentElement.dataset.theme ?? "";
@@ -12,18 +11,17 @@
 
   $effect(() => {
     const backCanvas = back;
-    const frontCanvas = front;
-    if (!backCanvas || !frontCanvas) return;
+    if (!backCanvas) return;
 
     let activeTheme = readDocumentTheme();
-    let stopEffects = mountThemeEffects(activeTheme, backCanvas, frontCanvas);
+    let stopEffects = mountThemeEffects(activeTheme, backCanvas);
 
     const observer = new MutationObserver(() => {
       const nextTheme = readDocumentTheme();
       if (nextTheme === activeTheme) return;
       stopEffects();
       activeTheme = nextTheme;
-      stopEffects = mountThemeEffects(activeTheme, backCanvas, frontCanvas);
+      stopEffects = mountThemeEffects(activeTheme, backCanvas);
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
@@ -39,6 +37,4 @@
   <span class="fx fx-fog fx-fog--b"></span>
   <canvas class="fx-canvas" bind:this={back}></canvas>
 </aside>
-<aside class="theme-fx theme-fx--front" aria-hidden="true">
-  <canvas class="fx-canvas" bind:this={front}></canvas>
-</aside>
+<aside class="theme-fx theme-fx--front" aria-hidden="true"></aside>

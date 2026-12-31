@@ -4,6 +4,7 @@ import { isRankCardId, type RankCardId } from "../contracts/achievements.ts";
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "./themes.ts";
 import { profileAchievements, isRankCardUnlocked, unlockedCardIds } from "./achievements/service.ts";
 import { DEFAULT_RANK_CARD } from "./rank/designs.ts";
+import { storedReason } from "./format.ts";
 
 export function readPreferences(discordId: string): UserPreferencesDto {
   const row = discordId ? userPreferencesQueries.get.get(discordId) : undefined;
@@ -69,7 +70,7 @@ export function loadProfile(discordId: string): ProfileData {
   return {
     levels: profileQueries.levels.all(discordId),
     activity: profileQueries.activity.all(discordId),
-    moderation: profileQueries.moderation.all(discordId),
+    moderation: profileQueries.moderation.all(discordId).map(row => ({ ...row, reason: storedReason(row.reason) })),
     appeals: profileQueries.appeals.all(discordId),
     events: profileQueries.events.all(discordId).map(row => ({
       id: row.id,

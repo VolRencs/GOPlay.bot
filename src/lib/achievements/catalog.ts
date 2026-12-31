@@ -1,5 +1,5 @@
 import type { Bi } from "../../contracts/locales.ts";
-import { ACHIEVEMENT_SERIES_KEYS, type AchievementSeriesKey, type RankCardId } from "../../contracts/achievements.ts";
+import type { AchievementSeriesKey, RankCardId } from "../../contracts/achievements.ts";
 
 export type AchievementMetric = "messages" | "voice_seconds" | "level" | "events_joined" | "appeals_approved" | "music_tracks";
 export type AchievementUnit = "count" | "seconds" | "level";
@@ -124,14 +124,6 @@ export function maxTierOf(series: AchievementSeriesDefinition): number {
   return series.tiers.at(-1)?.tier ?? 0;
 }
 
-export function seriesByMetric(metric: AchievementMetric): AchievementSeriesDefinition | undefined {
-  return ACHIEVEMENT_SERIES.find(series => series.metric === metric);
-}
-
 export function achievementTier(series: AchievementSeriesDefinition, tier: number): AchievementTierDefinition | undefined {
   return series.tiers.find(entry => entry.tier === tier);
-}
-
-export function allSeriesKeysInOrder(): readonly AchievementSeriesKey[] {
-  return ACHIEVEMENT_SERIES_KEYS;
 }

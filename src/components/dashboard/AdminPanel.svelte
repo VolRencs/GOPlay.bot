@@ -1,14 +1,12 @@
 <script lang="ts">
   import { LogOut } from "@lucide/svelte";
   import { apiGet, apiJson } from "./api.ts";
-  import { createApiResource } from "./state.svelte.ts";
+  import { createApiResource, confirmAction, createAsyncAction } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import ModalShell from "./ui/ModalShell.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import StatCard from "./ui/StatCard.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
-  import { confirmAction } from "./state.svelte.ts";
-  import { createAsyncAction } from "./state.svelte.ts";
   import { formatNumber } from "../../lib/format.ts";
   import type { AdminDataDto, AdminGuildDto } from "#contracts/dashboard.ts";
 

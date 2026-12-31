@@ -1,7 +1,6 @@
-import type { DiscordEmbed, EmbedContent, EmbedField } from "./embeds.ts";
-import { asEmbedFields } from "./embeds.ts";
+import { asEmbedFields, type DiscordEmbed, type EmbedContent, type EmbedField } from "./embeds.ts";
 import { asBoolean, asNumber, asString } from "../lib/json.ts";
-import { BRAND_ACCENT, colorNumberToHex, hexToColorNumber } from "../lib/colors.ts";
+import { BRAND_ACCENT, colorNumberToHex, hexToColorNumber, isHexColor } from "../lib/colors.ts";
 import { BUTTON_STYLE_IDS, type ButtonStyleName } from "../lib/constants.ts";
 
 export const eventStatuses = ["scheduled", "live", "completed", "cancelled"] as const;
@@ -112,7 +111,6 @@ const [JOIN_DEFAULT, LEAVE_DEFAULT] = DEFAULT_EVENT_BUTTONS;
 const isEventStatus = (value: string): value is EventStatus => (eventStatuses as readonly string[]).includes(value);
 const isRecurrenceFrequency = (value: string): value is RecurrenceFrequency => (recurrenceFrequencies as readonly string[]).includes(value);
 const isButtonStyle = (value: string): value is EventButtonStyle => (eventButtonStyles as readonly string[]).includes(value);
-const isHexColor = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(value);
 
 export const parseReminderInput = (value: string): number[] =>
   value.split(",").map(part => Number(part.trim())).filter(part => Number.isInteger(part) && part > 0).slice(0, 10);

@@ -2,6 +2,7 @@ import type { RequestEvent, RequestHandler } from "@sveltejs/kit";
 import { MAX_JSON_BYTES, parseContentLength } from "./http.ts";
 import { ApiError, jsonError } from "./json.ts";
 import { logger } from "./logger.ts";
+import { trimMap } from "./cache.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
@@ -47,6 +48,7 @@ export function guardMutation(request: Request): Response | null {
 const rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
 const RATE_LIMIT = 120;
 const RATE_WINDOW_MS = 60_000;
+export const RATE_LIMIT_ERROR = { message: "Слишком много запросов. Подождите минуту.", retryAfter: 60 } as const;
 
 /** Token-bucket limiter shared by guild and admin routes. */
 export function takeRateLimit(key: string): Response | null {
@@ -56,17 +58,13 @@ export function takeRateLimit(key: string): Response | null {
   bucket.updatedAt = now;
   if (bucket.tokens < 1) {
     rateBuckets.set(key, bucket);
-    return jsonError("Слишком много запросов. Подождите минуту.", 429, "rate_limited", { "retry-after": "60" });
+    return jsonError(RATE_LIMIT_ERROR.message, 429, undefined, { "retry-after": String(RATE_LIMIT_ERROR.retryAfter) });
   }
   bucket.tokens -= 1;
   rateBuckets.set(key, bucket);
   if (rateBuckets.size > 10_000) {
     for (const [id, entry] of rateBuckets) if (now - entry.updatedAt > 10 * 60_000) rateBuckets.delete(id);
-    while (rateBuckets.size > 10_000) {
-      const oldest = rateBuckets.keys().next().value;
-      if (oldest === undefined) break;
-      rateBuckets.delete(oldest);
-    }
+    trimMap(rateBuckets, 10_000);
   }
   return null;
 }

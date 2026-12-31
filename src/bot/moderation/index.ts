@@ -14,6 +14,7 @@ import { appealPunishmentTypes } from "../../lib/appeals.ts";
 import { clearWarns } from "../../lib/server-cleanup.ts";
 import { DAY_MS } from "../../lib/constants.ts";
 import { guildTr, trModeration } from "../../lib/i18n.ts";
+import { displayReason } from "../../lib/format.ts";
 import type { LogType } from "../../contracts/logging.ts";
 function canTarget(actor: GuildMember, target: GuildMember) {
   const above = actor.guild.ownerId === actor.id || actor.roles.highest.position > target.roles.highest.position;
@@ -26,7 +27,7 @@ async function fetchModerationTarget(guild: Guild, userId: string): Promise<Guil
     throw error;
   }
 }
-type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string };
+type PunishmentInput = { guildId: string; guildName: string; userId: string; type: string; reason: string | null };
 function insertPunishment(input: PunishmentInput): number {
   const result = stmt.moderationInsert.run(input.guildId, input.userId, input.type, input.reason, Date.now());
   addMetric(input.guildId, "moderation");
@@ -118,7 +119,7 @@ export async function moderate(i: ChatInputCommandInteraction, spec: ModerationS
     const reason = i.options.getString("reason") ?? t("noReason");
     if (command === "warnings") {
       const rows = stmt.warns.all(i.guildId, user.id);
-      const lines = rows.slice(0, 20).map((x, n) => `${n + 1}. ${(x.reason ?? "").slice(0, 180)} — <t:${Math.floor(x.created_at / 1000)}:d>`);
+      const lines = rows.slice(0, 20).map((x, n) => `${n + 1}. ${displayReason(x.reason, t("noReason")).slice(0, 180)} — <t:${Math.floor(x.created_at / 1000)}:d>`);
       const content = rows.length
         ? `${lines.join("\n")}${rows.length > lines.length ? `\n… +${rows.length - lines.length}` : ""}`
         : t("warnListEmpty");

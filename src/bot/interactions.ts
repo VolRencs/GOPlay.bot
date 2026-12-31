@@ -7,8 +7,7 @@ import { guildLang, trModeration } from "../lib/i18n.ts";
 import { failInteraction, parseCustomId, replyEphemeral } from "../lib/errors.ts";
 import { applyPanelRoleSafe, panelNotifies } from "./self-roles.ts";
 import { count } from "../lib/perf.ts";
-import { onInteraction } from "./runtime/registry.ts";
-import { runtime } from "./runtime/registry.ts";
+import { onInteraction, runtime } from "./runtime/registry.ts";
 
 export function registerInteractions(client: Client): void {
   runtime.attach(client);

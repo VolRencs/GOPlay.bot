@@ -20,7 +20,7 @@ for (const suffix of ["-wal", "-shm"]) { try { chmodSync(path + suffix, 0o600); 
 db.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
 const migrations = existsSync(join(moduleDir, "migrations")) ? join(moduleDir, "migrations") : join(projectRoot, "src", "db", "migrations");
 let txDepth = 0;
-for (const name of readdirSync(migrations).filter((file) => /^\d+_.+\.sql$/.test(file)).sort()) {
+for (const name of readdirSync(migrations).filter((file) => /^\d+_.+\.sql$/.test(file)).toSorted()) {
   for (let attempt = 0; attempt < 4; attempt++) {
     if (db.prepare("SELECT 1 FROM _migrations WHERE name = ?").get(name)) break;
     try {

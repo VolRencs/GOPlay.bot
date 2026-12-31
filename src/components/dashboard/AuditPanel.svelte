@@ -1,12 +1,11 @@
 <script lang="ts">
   import { AUDIT_SECTIONS } from "#lib/labels.ts";
   import { apiGet } from "./api.ts";
-  import { createPagedResource } from "./state.svelte.ts";
+  import { createPagedResource, useDashboard } from "./state.svelte.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
   import Select from "./ui/Select.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
   import { formatTime } from "../../lib/format.ts";
-  import { useDashboard } from "./state.svelte.ts";
   import { guildEndpoint, type AuditListDto } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();

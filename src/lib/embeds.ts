@@ -1,6 +1,5 @@
 import { after } from "./errors.ts";
-import { assertBotToken } from "./discord-api.ts";
-import { DiscordRateLimitError, deleteDiscordMessage, discordFetch } from "./discord-api.ts";
+import { assertBotToken, DiscordRateLimitError, deleteDiscordMessage, discordFetch } from "./discord-api.ts";
 import { isSnowflake } from "./ids.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { deleteEmbedSendings, embedsQueries, stmt } from "../db/statements.ts";
@@ -75,8 +74,7 @@ export async function verifyEmbedSendings(guildId: string): Promise<EmbedsGetDto
   return { embeds: embedsQueries.list.all(guildId).map(toEmbedDto), sendings: sendings.map(sendingToDto) };
 }
 
-async function restorePublishedEmbedMessage(guildId: string, current: { channel_id: string | null; message_id: string | null; mode: string; payload_json: string }): Promise<void> {
-  if (!current.channel_id || !current.message_id) return;
+async function restorePublishedEmbedMessage(guildId: string, current: { channel_id: string; message_id: string; mode: string; payload_json: string }): Promise<void> {
   const payload = safeJson<EmbedContent | null>(current.payload_json, null);
   if (!payload) return;
   const targets = ["author", "thumbnail", "image"] as const;
@@ -219,8 +217,8 @@ export async function saveEmbed(
       else recordDashboardChange(guildId,user,AUDIT_SECTION.embeds,`Опубликован шаблон «${data.name.trim()}» в канале ${channelRef(channelId)}`, true);
     });
   } catch (error) {
-    if (data.updateMessage && current) {
-      await restorePublishedEmbedMessage(guildId, current).catch(restoreError => logger.warn("[EMBEDS] Не удалось восстановить сообщение после ошибки сохранения", guildId, restoreError));
+    if (data.updateMessage && current?.channel_id && current.message_id) {
+      await restorePublishedEmbedMessage(guildId, { ...current, channel_id: current.channel_id, message_id: current.message_id }).catch(restoreError => logger.warn("[EMBEDS] Не удалось восстановить сообщение после ошибки сохранения", guildId, restoreError));
     } else {
       await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }).catch(() => null);
     }

@@ -44,11 +44,7 @@ async function prepareBackground(path: string): Promise<PreparedBackground> {
   const info = await probeWelcomeImage(data);
   const background = { data, width: info.width, height: info.height };
   preparedCache.set(file, background);
-  while (preparedCache.size > PREPARED_CACHE_MAX) {
-    const oldest = preparedCache.keys().next().value;
-    if (oldest === undefined) break;
-    preparedCache.delete(oldest);
-  }
+  while (preparedCache.size > PREPARED_CACHE_MAX) preparedCache.delete(preparedCache.keys().next().value!);
   return background;
 }
 

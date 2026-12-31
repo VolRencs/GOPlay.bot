@@ -1,10 +1,9 @@
 import { read, upsert, write, type ReadStatement } from "./database.ts";
 import type { AuditEntrySource } from "../contracts/dashboard.ts";
 import type { EmbedSendingSource, EmbedSource } from "../contracts/embeds.ts";
-import type { RolePanelRowSource } from "../contracts/roles.ts";
+import type { RolePanelRowSource, AutoroleDomain } from "../contracts/roles.ts";
 import type { WelcomeDomain } from "../contracts/welcome.ts";
 import type { AppealFields, AppealStatus } from "../contracts/appeals.ts";
-import type { AutoroleDomain } from "../contracts/roles.ts";
 import type { TempPresetRow } from "../contracts/tempchannels.ts";
 import type { LevelReward } from "../lib/levels.ts";
 import type { EventCounts, EventRow, ParticipantRow } from "../contracts/events.ts";
@@ -308,12 +307,19 @@ export const stmt = {
   cleanupGuild: write("DELETE FROM guilds WHERE id=?"),
 };
 
+function sqliteErrcode(error: unknown): number | undefined {
+  if (!Error.isError(error)) return undefined;
+  const code = (error as { errcode?: unknown }).errcode;
+  return typeof code === "number" ? code : undefined;
+}
+
 export function isForeignKeyError(error: unknown): boolean {
-  return Error.isError(error) && /FOREIGN KEY/i.test(error.message);
+  return sqliteErrcode(error) === 787;
 }
 
 export function isUniqueConstraintError(error: unknown): boolean {
-  return Error.isError(error) && /UNIQUE constraint failed/i.test(error.message);
+  const code = sqliteErrcode(error);
+  return code === 1555 || code === 2067 || code === 2579;
 }
 
 export function aliveGuildIds(): Set<string> {

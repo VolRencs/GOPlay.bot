@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  let { label, hint, value, min, max, onChange, validate, invalidMessage = "Некорректное значение." }: {
+  let { label, hint, value, min, max, onChange, validate, live = false, invalidMessage = "Некорректное значение." }: {
     label: string;
     hint?: string;
     value: number;
@@ -9,6 +9,7 @@
     max?: number;
     onChange?: (value: number) => void;
     validate?: (value: number) => boolean;
+    live?: boolean;
     invalidMessage?: string;
   } = $props();
 
@@ -46,6 +47,18 @@
     if (next !== value) onChange?.(next);
   };
 
+  const onInput = (raw: string) => {
+    text = raw;
+    invalid = false;
+    if (!live || !raw.trim()) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return;
+    const rounded = Math.round(parsed);
+    if (rounded < min || (max !== undefined && rounded > max)) return;
+    if (validate && !validate(rounded)) return;
+    if (rounded !== value) onChange?.(rounded);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -54,7 +67,6 @@
       event.preventDefault();
       cancel = true;
       invalid = false;
-      text = String(value);
       (event.currentTarget as HTMLInputElement).blur();
     }
   };
@@ -71,7 +83,7 @@
     value={text}
     aria-invalid={invalid || undefined}
     aria-describedby={invalid ? errorId : undefined}
-    oninput={event => { text = event.currentTarget.value; invalid = false; }}
+    oninput={event => onInput(event.currentTarget.value)}
     onblur={commit}
     onkeydown={onKeyDown}
   />

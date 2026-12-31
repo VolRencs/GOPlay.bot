@@ -5,7 +5,7 @@ import {
   parseRuleInput, parseSettingsInput, ruleChannelIds, ruleInput, type BotConfigs, type Rule,
 } from "../src/lib/automod/rules.ts";
 import { escalatedTimeoutMs, evaluateEmoji, evaluateFlood, extractFeatures, matchDomain, normalizeText, similarity, strongest } from "../src/lib/automod/evaluate.ts";
-import { NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
+import { NATIVE_ACTION, NATIVE_SYNC_ERROR, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, isPermanentNativeSyncError, nativeKindFromName, sameNativePayload } from "../src/lib/automod/native.ts";
 import { escalationFactor, punishmentRank } from "../src/lib/automod/evaluate.ts";
 import { claimEnforcement, claimNative, claimPunishment, pruneAutomodState, recordWindow, releasePunishment, resetAutomodState, windowKey } from "../src/lib/automod/evaluate.ts";
 
@@ -195,4 +195,13 @@ test("native sync: detects the per-type rule limit from Discord errors", () => {
   assert.equal(isMaxRulesOfTypeError({ rawError: { code: "AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED" } }), true);
   assert.equal(isMaxRulesOfTypeError({ status: 404, message: "Unknown Auto Moderation Rule" }), false);
   assert.equal(isMaxRulesOfTypeError(null), false);
+});
+
+test("native sync: название правила и постоянные ошибки классифицируются единообразно", () => {
+  assert.equal(nativeKindFromName("GoPlay AutoMod: keywords"), "keywords");
+  assert.equal(nativeKindFromName("GoPlay AutoMod: unknown"), null);
+  assert.equal(isPermanentNativeSyncError(NATIVE_SYNC_ERROR.maxRules), true);
+  assert.equal(isPermanentNativeSyncError(NATIVE_SYNC_ERROR.noPermission), true);
+  assert.equal(isPermanentNativeSyncError("boom"), false);
+  assert.equal(isPermanentNativeSyncError(null), false);
 });

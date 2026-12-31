@@ -1,7 +1,6 @@
 <script lang="ts">
   import { LOG_DEFS, LOG_GROUPS, logGroupEvents, type LogGroupKey, type LogType } from "#contracts/logging.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
+  import { useDashboard, createSettingsTab } from "./state.svelte.ts";
   import CardHeader from "./ui/CardHeader.svelte";
   import Select from "./ui/Select.svelte";
   import ToggleList from "./ui/ToggleList.svelte";
@@ -19,14 +18,16 @@
   const loadError = $derived(tab.loadError);
   const channels = $derived(resources?.channels ?? []);
   const categories = $derived(value.categories);
-  const groupEvents = $derived(logGroupEvents(selectedGroup));
-  const groupEnabled = $derived(groupEvents.filter(type => categories[type]).length);
-  const group = $derived(LOG_GROUPS.find(item => item.key === selectedGroup)!);
+  const groups = $derived(LOG_GROUPS.map(item => {
+    const events = logGroupEvents(item.key);
+    return { ...item, events, enabled: events.filter(type => categories[type]).length };
+  }));
+  const group = $derived(groups.find(item => item.key === selectedGroup)!);
 
   const setCategory = (type: LogType, enabled: boolean) => tab.setValue({ ...value, categories: { ...categories, [type]: enabled } });
   const toggleGroup = (enabled: boolean) => {
     const next = { ...categories };
-    for (const type of groupEvents) next[type] = enabled;
+    for (const type of group.events) next[type] = enabled;
     tab.setValue({ ...value, categories: next });
   };
 </script>
@@ -43,14 +44,12 @@
 
     <Workbench>
       {#snippet list()}
-        {#each LOG_GROUPS as item (item.key)}
-          {const events = $derived(logGroupEvents(item.key))}
-          {const enabled = $derived(events.filter(type => categories[type]).length)}
+        {#each groups as item (item.key)}
           <button type="button" class={`workbench-item${selectedGroup === item.key ? " active" : ""}`} aria-pressed={selectedGroup === item.key} onclick={() => { selectedGroup = item.key; }}>
-            <span class={`workbench-dot${enabled ? " on" : ""}`}></span>
+            <span class={`workbench-dot${item.enabled ? " on" : ""}`}></span>
             <span class="workbench-item-main">
               <strong>{item.title.ru}</strong>
-              <small>{enabled} из {events.length}</small>
+              <small>{item.enabled} из {item.events.length}</small>
             </span>
           </button>
         {/each}
@@ -59,12 +58,12 @@
         <div class="workbench-editor-head">
           <div>
             <h2>{group.title.ru}</h2>
-            <p class="muted">{groupEnabled} из {groupEvents.length}</p>
+            <p class="muted">{group.enabled} из {group.events.length}</p>
           </div>
-          <ToggleRow label={`Включить группу «${group.title.ru}»`} checked={groupEnabled === groupEvents.length} onChange={toggleGroup} hideLabel />
+          <ToggleRow label={`Включить группу «${group.title.ru}»`} checked={group.enabled === group.events.length} onChange={toggleGroup} hideLabel />
         </div>
         <ToggleList label={group.title.ru}>
-          {#each groupEvents as type (type)}
+          {#each group.events as type (type)}
             <ToggleRow label={LOG_DEFS[type].title.ru} checked={categories[type]} onChange={checked => setCategory(type, checked)} />
           {/each}
         </ToggleList>

@@ -66,7 +66,6 @@
             onChange={notifyChannelId => set({ notifyChannelId: notifyChannelId || null })}
             ariaLabel="Канал уведомлений о достижениях"
             options={channelChoices}
-            placeholder="Выберите канал"
           />
         </label>
       {/if}

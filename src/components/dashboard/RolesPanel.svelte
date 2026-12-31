@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash2 } from "@lucide/svelte";
-  import { buttonColorOptionsList } from "#contracts/dashboard.ts";
+  import { buttonColorOptionsList, guildEndpoint } from "#contracts/dashboard.ts";
   import type { EmbedDto, EmbedSendingDto, EmbedsGetDto } from "#contracts/embeds.ts";
   import { defaultPanelOption, emptyRolePanelForm, groupRolePanels, rolePanelFormFromDraft, rolePanelFormFromSaved, type PanelOptionInput, type RolePanelForm, type RolePanelRowDto, type SavedRolePanel } from "#contracts/roles.ts";
   import { roleStyleLabels } from "../../lib/labels.ts";
@@ -16,14 +16,10 @@
   import EmojiPicker from "./ui/EmojiPicker.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
-  import { confirmAction } from "./state.svelte.ts";
+  import { confirmAction, createApiResource, createConfigDraft, createDraftEditor, createPanelAction, createSettingsTab, useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson, apiSend } from "./api.ts";
-  import { createApiResource, createConfigDraft, createDraftEditor, createPanelAction } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
-  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
-  import { guildEndpoint } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);
@@ -165,7 +161,6 @@
             value={autoroleValue.roleId ?? ""}
             onChange={roleId => autoroleTab.setValue({ ...autoroleValue, roleId: roleId || null })}
             ariaLabel="Роль при входе"
-            placeholder="Выберите роль"
             options={[{ value: "", label: "Не выбрана" }, ...roles.map(role => ({ value: role.id, label: role.name }))]}
           />
         </label>
@@ -204,7 +199,6 @@
             value={sendingId}
             onChange={sendingId => set({ sendingId })}
             ariaLabel="Отправленное сообщение"
-            placeholder="Выберите сообщение"
             options={sendingOptions}
           /></label>
           <label>Тип<Select

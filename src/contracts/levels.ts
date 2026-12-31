@@ -95,12 +95,12 @@ function parseRewards(value: unknown): ParseResult<LevelRewardDto[]> {
     const reward = entry as Partial<LevelRewardDto>;
     const level = reward.level;
     if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return fieldError("Некорректный уровень награды.");
-    if (typeof reward.roleId !== "string" || !isSnowflake(reward.roleId)) return fieldError("Некорректная роль награды.");
+    if (!isSnowflake(reward.roleId)) return fieldError("Некорректная роль награды.");
     if (levels.has(level)) return fieldError("На один уровень можно назначить только одну роль.");
     levels.add(level);
     rewards.push({ level, roleId: reward.roleId });
   }
-  return { ok: true, value: rewards.sort((a, b) => a.level - b.level) };
+  return { ok: true, value: rewards.toSorted((a, b) => a.level - b.level) };
 }
 
 const levelsSchema = {
@@ -115,25 +115,7 @@ export function parseLevelsInput(body: unknown): ParseResult<LevelsDto> {
   if (settings.enabled && settings.notifyMode === "channel" && !settings.notifyChannelId) {
     return fieldError("Выберите канал для уведомлений о новом уровне.");
   }
-  return {
-    ok: true,
-    value: {
-      settings: {
-        enabled: settings.enabled,
-        xpPerMessage: settings.xpPerMessage,
-        messageCooldownSeconds: settings.messageCooldownSeconds,
-        minMessageLength: settings.minMessageLength,
-        xpPerVoiceMinute: settings.xpPerVoiceMinute,
-        baseXp: settings.baseXp,
-        growthPercent: settings.growthPercent,
-        ignoredChannelIds: settings.ignoredChannelIds,
-        ignoredRoleIds: settings.ignoredRoleIds,
-        notifyMode: settings.notifyMode,
-        notifyChannelId: settings.notifyChannelId,
-      },
-      rewards,
-    },
-  };
+  return { ok: true, value: { settings, rewards } };
 }
 
 export function fromDto(dto: LevelsDto): LevelsDomain {

@@ -262,3 +262,14 @@ test("adminRoute: проверка админа, CSRF и rate limit", async () =
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal(limited.headers.get("cache-control"), "no-store");
 });
+
+test("dashboard api: не падает на JSON-ошибке-примитиве", async () => {
+  const { apiSend } = await import("../src/components/dashboard/api.ts");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("null", { status: 400, headers: { "content-type": "application/json" } });
+  try {
+    assert.deepEqual(await apiSend("/api/test", { method: "POST" }, "Запасная ошибка"), { ok: false, error: "Запасная ошибка" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

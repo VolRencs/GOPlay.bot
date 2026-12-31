@@ -62,13 +62,6 @@ export type RuleInput = {
   escalation: boolean;
 };
 
-export type AutomodEvent = {
-  engine: Engine;
-  ruleKind: string;
-  userId: string;
-  action: string;
-  createdAt: number;
-};
 export type AutomodGet = { settings: AutomodSettings; rules: Rule[] };
 
 export type FieldSpec =

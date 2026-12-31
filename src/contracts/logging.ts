@@ -1,4 +1,6 @@
+import type { ParseResult } from "../lib/json.ts";
 import type { Bi } from "./locales.ts";
+import { field, parseSchema } from "./fields.ts";
 
 export type LogType =
   | "member_join" | "member_leave" | "member_roles" | "member_ban" | "member_unban"
@@ -86,9 +88,6 @@ export function logGroupEvents(group: LogGroupKey): LogType[] {
   return LOG_TYPES.filter(type => LOG_DEFS[type].group === group);
 }
 
-import type { ParseResult } from "../lib/json.ts";
-import { field, parseSchema } from "./fields.ts";
-
 export type LoggingDto = {
   channelId: string | null;
   categories: Record<LogType, boolean>;
@@ -110,8 +109,7 @@ const loggingSchema = {
   channelId: field.snowflakeOrNull("Некорректный канал"),
   categories: field.custom<LoggingDto["categories"]>(value => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return { ok: false, error: "Некорректные категории" };
-    const raw = value as Record<string, unknown>;
-    const categories = Object.fromEntries(LOG_TYPES.flatMap(type => typeof raw[type] === "boolean" ? [[type, raw[type]]] : []));
+    const categories = value as Partial<Record<LogType, boolean>>;
     return { ok: true, value: fromDto({ categories }).categories };
   }),
 };

@@ -9,7 +9,9 @@ const { insertUnlockedCard } = await import("../src/db/achievements.ts");
 const { userPreferencesQueries } = await import("../src/db/statements.ts");
 const { rankCardData } = await import("../src/lib/rank/service.ts");
 const { renderRankCard, renderRankCardBackground, RANK_CARD_WIDTH, RANK_CARD_HEIGHT } = await import("../src/lib/rank/render.ts");
-const { RANK_CARD_DESIGNS, rankCardDesign, DEFAULT_RANK_CARD } = await import("../src/lib/rank/designs.ts");
+const { RANK_CARD_DESIGNS, rankCardDesign, rankCardSpectrum, isLightRankCard, DEFAULT_RANK_CARD } = await import("../src/lib/rank/designs.ts");
+const { RANK_CARD_IDS } = await import("../src/contracts/achievements.ts");
+const { paintRankArt } = await import("../src/lib/rank/art.ts");
 
 await seedGuilds(["g1"]);
 db.prepare("INSERT INTO member_levels(guild_id,user_id,xp,level,messages,voice_seconds) VALUES(?,?,?,?,?,?)")
@@ -31,7 +33,10 @@ test("rank: данные карточки, fallback недоступного с�
 });
 
 test("rank: каталог дизайнов содержит базовые и открываемые стили", () => {
-  assert.equal(RANK_CARD_DESIGNS.length >= 7, true);
+  assert.deepEqual(RANK_CARD_DESIGNS.map(design => design.id), RANK_CARD_IDS);
+  assert.equal(new Set(RANK_CARD_DESIGNS.map(design => design.id)).size, RANK_CARD_DESIGNS.length);
+  assert.ok(rankCardSpectrum(rankCardDesign("legend")!).length >= 5);
+  assert.equal(isLightRankCard(rankCardDesign("light")!), true);
   assert.equal(rankCardDesign("classic")?.requiredSeries, null);
   assert.equal(rankCardDesign("classic")?.kind, "base");
   assert.equal(rankCardDesign("neon")?.requiredSeries, "music");
@@ -48,6 +53,18 @@ test("rank: каждый стиль карточки имеет уникальн
     hashes.add(hash);
   }
   assert.equal(hashes.size, RANK_CARD_DESIGNS.length);
+});
+
+test("rank: превью и серверный рендер используют общий художник фона", () => {
+  const design = rankCardDesign("justice")!;
+  const first = paintRankArt(design, 0.5, 2);
+  const second = paintRankArt(design, 0.5, 2);
+  assert.equal(first.pixelWidth, 500);
+  assert.equal(first.pixelHeight, 170);
+  assert.equal(first.pixels.length, 500 * 170 * 3);
+  assert.deepEqual(first.pixels, second.pixels);
+  assert.equal(first.toRgba().length, 500 * 170 * 4);
+  assert.notDeepEqual(first.pixels, paintRankArt(design, 0.5).pixels, "суперсэмплирование сглаживает края");
 });
 
 test("rank: PNG-фон и карточка рендерятся в заданном размере", async () => {

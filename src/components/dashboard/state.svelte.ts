@@ -2,7 +2,7 @@ import { createContext, getAbortSignal, untrack } from "svelte";
 import { beforeNavigate, goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import { safeJson, stableJson } from "../../lib/json.ts";
-import { guildEndpoint, settingsEndpoint, type LangCode, type SettingsKey } from "#contracts/dashboard.ts";
+import { guildEndpoint, settingsEndpoint, type LangCode, type SettingsKey, type ResourcesGet } from "#contracts/dashboard.ts";
 import { welcomeDefaults, type WelcomeDto } from "#contracts/welcome.ts";
 import { parseImageConfig } from "../../lib/welcome.ts";
 import { levelDefaultsDto, normalize as normalizeLevels, type LevelsDto } from "#contracts/levels.ts";
@@ -12,7 +12,6 @@ import { defaultAchievementsSettings, normalizeAchievementsSettings, type Achiev
 import type { TempchannelsDto } from "#contracts/tempchannels.ts";
 import type { AutoroleDto } from "#contracts/roles.ts";
 import { apiJson, apiSend, type ApiResult } from "./api.ts";
-import type { ResourcesGet } from "#contracts/dashboard.ts";
 
 type PanelNotify = (message: string, tone?: "ok" | "warn") => void;
 type PanelFail = (message: string) => void;
@@ -35,20 +34,6 @@ export function createAsyncAction() {
       busy = true;
       try { return await action(); } finally { pending = false; busy = false; }
     },
-  };
-}
-
-export function createObjectUrl(source: () => File | null) {
-  let url = $state("");
-  $effect(() => {
-    const file = source();
-    if (!file) { url = ""; return; }
-    const next = URL.createObjectURL(file);
-    url = next;
-    return () => URL.revokeObjectURL(next);
-  });
-  return {
-    get url() { return url; },
   };
 }
 
@@ -505,10 +490,9 @@ function createSettingsTabWith<TGet, TValue>(options: SettingsTabOptions<TGet, T
   const load = createApiLoad<TGet>({
     request: signal => apiSend<TGet>(endpoint, { signal }, options.loadError),
     onData: data => draft.commit(options.fromGet(data)),
-  }, () => [endpoint, options.loadError]);
+  }, () => [endpoint]);
 
   const save = async (report = true): Promise<boolean> => {
-    if (draft.saved === null) return false;
     return trackSave((async () => {
       const currentValue = draft.value;
       const sent = await apiJson<{ unchanged?: boolean } & Record<string, unknown>>(endpoint, "PUT", options.toBody(currentValue), options.saveError);
@@ -548,7 +532,6 @@ const SETTINGS_CLIENT: SettingsClientConfig = {
     initial: normalizeAchievementsSettings(defaultAchievementsSettings),
     fromGet: data => normalizeAchievementsSettings(data as AchievementsSettingsDto),
     toBody: value => normalizeAchievementsSettings(value),
-    afterSave: value => normalizeAchievementsSettings(value),
     loadError: "Не удалось загрузить настройки достижений.",
     saveError: "Не удалось сохранить настройки достижений.",
     savedMessage: "Настройки достижений сохранены.",
@@ -576,7 +559,6 @@ const SETTINGS_CLIENT: SettingsClientConfig = {
     initial: { settings: { ...levelDefaultsDto, ignoredChannelIds: [], ignoredRoleIds: [] }, rewards: [] },
     fromGet: data => normalizeLevels(data as LevelsDto),
     toBody: normalizeLevels,
-    afterSave: value => normalizeLevels(value),
     loadError: "Не удалось загрузить настройки уровней.",
     saveError: "Не удалось сохранить настройки уровней.",
     savedMessage: "Настройки уровней сохранены.",
@@ -642,7 +624,7 @@ export function createDashboardState(guildId: string) {
   const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let toastSeq = 0;
   const changes = new SvelteMap<string, () => ChangeEntry>();
-  let savingAll = false;
+  let savingAll = $state(false);
   let saveAllWarned = false;
 
   $effect(() => () => {
@@ -737,6 +719,7 @@ export function createDashboardState(guildId: string) {
     reloadResources: resourceLoad.reload,
     notify, fail,
     get isDirty() { return isDirty; },
+    get savingAll() { return savingAll; },
     saveAll, discardAll, registerChanges,
     get toasts() { return toasts; },
     dismissToast,

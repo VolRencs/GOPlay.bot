@@ -1,7 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
-import { accessFrom } from "#lib/guild-access.ts";
-import { configuredGuilds, isAllowedAccount, type DashboardGuild } from "#lib/guild-access.ts";
+import { accessFrom, configuredGuilds, isAllowedAccount, type DashboardGuild } from "#lib/guild-access.ts";
 import { DiscordRateLimitError } from "#lib/discord-api.ts";
 import { discordInviteUrl } from "#lib/constants.ts";
 import { loadProfile, readPreferences, setNotificationPreferences, setThemePreference } from "#lib/user-preferences.ts";

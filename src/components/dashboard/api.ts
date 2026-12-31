@@ -3,8 +3,8 @@ type ApiError = { error?: unknown };
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 async function apiErrorMessage(response: Response, fallback: string): Promise<string> {
-  const data = await response.json().catch(() => ({}) as ApiError);
-  const error = (data as ApiError).error;
+  const data: unknown = await response.json().catch(() => null);
+  const error = data && typeof data === "object" && "error" in data ? (data as ApiError).error : undefined;
   return typeof error === "string" && error ? error : fallback;
 }
 

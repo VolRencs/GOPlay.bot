@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { logger } from "../logger.ts";
 import { count, time } from "../perf.ts";
-import { createLimiter, memoProbe } from "../cache.ts";
+import { createLimiter, deleteOldest, memoProbe } from "../cache.ts";
 import { MAX_DURATION_SECONDS, MAX_PLAYLIST, type Track } from "./types.ts";
 import type { AudioResult, ResolveOptions, ResolveResult, VideoResult } from "ytrust";
 
@@ -165,7 +165,13 @@ async function probeBinary(command: string, args: string[], capture: boolean, ve
 export const probeFfmpeg = memoProbe(() => probeBinary(FFMPEG, ["-version"], false, code => code === 0));
 export const probeOpus = memoProbe(() => probeBinary(FFMPEG, ["-hide_banner", "-encoders"], true, (code, out) => code === 0 && /libopus/i.test(out)));
 
-type RawFormat = Record<string, unknown>;
+type RawFormat = {
+  playable?: unknown;
+  url?: unknown;
+  protocol?: unknown;
+  http_headers?: unknown;
+  expires_at?: unknown;
+} & Record<string, unknown>;
 type MetaLike = {
   duration?: unknown;
   thumbnail?: unknown;
@@ -191,10 +197,7 @@ const RESOLVE_TIMEOUT_MS = 45_000;
 const META_CACHE_CAP = 500;
 
 function evictOldest<K, V>(map: Map<K, V>): void {
-  if (map.size >= META_CACHE_CAP) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
+  if (map.size >= META_CACHE_CAP) deleteOldest(map);
 }
 
 export function normalizeTrackKey(query: string): string {
@@ -221,7 +224,7 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function isUsableFormat(value: unknown): value is RawFormat {
+function isUsableFormat(value: unknown): value is RawFormat & { url: string } {
   if (!value || typeof value !== "object") return false;
   const format = value as RawFormat;
   return format.playable !== false
@@ -229,7 +232,7 @@ function isUsableFormat(value: unknown): value is RawFormat {
     && typeof format.protocol === "string" && /^(?:https?(?:\+cipher)?|m3u8_native)$/.test(format.protocol);
 }
 
-export function pickAudioFormat(meta: MetaLike): RawFormat | null {
+export function pickAudioFormat(meta: MetaLike): (RawFormat & { url: string }) | null {
   return isUsableFormat(meta.best_audio) ? meta.best_audio : null;
 }
 
@@ -282,7 +285,7 @@ function buildMetaFields(duration: number, fields: OptionalMetaFields): MetaFiel
 
 function metaFields(meta: MetaLike): MetaFields {
   const format = pickAudioFormat(meta);
-  const mediaUrl = format && typeof format.url === "string" && format.url ? format.url : undefined;
+  const mediaUrl = format?.url;
   return buildMetaFields(finiteNumber(meta.duration) ?? 0, {
     thumbnail: pickThumbnail(meta),
     mediaUrl,
@@ -420,7 +423,7 @@ const DROP_ON_HYDRATION = new Set([
 ]);
 
 /** Configuration problems (cookies, native addon) must not silently drain the queue. */
-export function shouldDropTrackOnHydration(code: string | undefined): boolean {
+export function shouldDropTrackOnHydration(code: string | undefined): code is string {
   return Boolean(code && DROP_ON_HYDRATION.has(code));
 }
 
@@ -498,7 +501,7 @@ export function hydrateTrackMeta(track: Track, guildId: string): void {
       }
       if (shouldDropTrackOnHydration(result.code)) {
         logger.warn("[MUSIC] Трек недоступен — убираю из очереди", guildId, track.title, result.code, redactMediaUrl(result.detail).slice(0, 200));
-        hydrateHooks?.onFailure(guildId, track, result.code ?? "UNKNOWN");
+        hydrateHooks?.onFailure(guildId, track, result.code);
       }
       return;
     }

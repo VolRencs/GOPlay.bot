@@ -6,7 +6,7 @@ import { logger } from "./logger.ts";
 import { ttlCacheAsync } from "./cache.ts";
 import { isSnowflake } from "./ids.ts";
 import { DiscordRateLimitError, discordFetch, withRateLimitRetry } from "./discord-api.ts";
-import { routeHandler, guardMutation, takeRateLimit } from "./api-route.ts";
+import { RATE_LIMIT_ERROR, routeHandler, guardMutation, takeRateLimit } from "./api-route.ts";
 import { ApiError, jsonError } from "./json.ts";
 import type { AccountAccess } from "../contracts/dashboard.ts";
 
@@ -135,7 +135,7 @@ export async function configuredGuilds(requestHeaders: Headers, accountId?: stri
   if (!visible.length) return [];
   const ids = visible.map(guild => guild.id);
   const configured = new Set(configuredGuildsStmt.all(JSON.stringify(ids)).map(row => row.id));
-  return visible.filter(guild => configured.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon }));
+  return visible.filter(guild => configured.has(guild.id)).toSorted((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon }));
 }
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSession>>>["user"];
@@ -233,7 +233,7 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   if (!isSnowflake(guildId)) return { ok: false as const, error: "Некорректный сервер.", status: 404 };
   const key = `${gate.user.id}:${guildId}`;
   const limited = takeRateLimit(key);
-  if (limited) return { ok: false as const, error: "Слишком много запросов. Подождите минуту.", status: 429, retryAfter: 60 };
+  if (limited) return { ok: false as const, error: RATE_LIMIT_ERROR.message, status: 429, retryAfter: RATE_LIMIT_ERROR.retryAfter };
   const running = authorizePending.get(key);
   if (running) return running;
   const request: Promise<AuthorizeResult> = (async () => {

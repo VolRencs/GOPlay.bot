@@ -69,14 +69,14 @@ export async function removeGuildFromBot(guildId: string, body: Record<string, u
   }
 
   let leftOnDiscord = true;
+  let response: Response;
   try {
-    const response = await discordFetch(`/users/@me/guilds/${guildId}`, { method: "DELETE" });
-    if (response.status === 404) leftOnDiscord = false;
-    else if (!response.ok) throw new ApiError(502, `Discord ответил ${response.status}.`);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
+    response = await discordFetch(`/users/@me/guilds/${guildId}`, { method: "DELETE" });
+  } catch {
     throw new ApiError(502, "Не удалось связаться с Discord.");
   }
+  if (response.status === 404) leftOnDiscord = false;
+  else if (!response.ok) throw new ApiError(502, `Discord ответил ${response.status}.`);
 
   if (wipe) wipeGuildData(guildId);
   invalidateAdminCache();

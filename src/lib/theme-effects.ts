@@ -2,7 +2,6 @@ import type { ThemeId } from "./themes.ts";
 
 type Rgb = readonly [number, number, number];
 type Cleanup = () => void;
-type Point = { x: number; y: number };
 type CanvasMetrics = { width: number; height: number; dpr: number };
 
 const MAX_DPR = 2;
@@ -69,15 +68,6 @@ function prepare(canvas: HTMLCanvasElement, metrics: CanvasMetrics): CanvasRende
 
 const sameMetrics = (a: CanvasMetrics | null, b: CanvasMetrics): boolean =>
   a !== null && a.width === b.width && a.height === b.height && a.dpr === b.dpr;
-
-function clearCanvas(canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.restore();
-}
 
 function releaseCanvas(canvas: HTMLCanvasElement): void {
   canvas.width = 0;
@@ -294,7 +284,7 @@ function createFlakeSprite(color: Rgb, highlight: Rgb): HTMLCanvasElement {
 
 function snowCounts(width: number, height: number): Record<SnowDepth, number> {
   const total = Math.round(clamp((width * height) / SNOW_DENSITY, SNOW_MIN, SNOW_MAX));
-  const near = Math.max(1, Math.round(total * 0.16));
+  const near = Math.round(total * 0.16);
   const mid = Math.round(total * 0.29);
   return { far: total - near - mid, mid, near };
 }
@@ -340,9 +330,7 @@ function mountSnow(canvas: HTMLCanvasElement): Cleanup {
 
   return runCanvas(canvas, {
     resize: (_ctx, next, previous) => {
-      if (!previous || particles.length === 0) {
-        particles = [];
-      } else {
+      if (previous && particles.length) {
         const scaleX = next.width / previous.width;
         const scaleY = next.height / previous.height;
         for (const particle of particles) { particle.x *= scaleX; particle.y *= scaleY; }
@@ -378,87 +366,6 @@ function mountSnow(canvas: HTMLCanvasElement): Cleanup {
       ctx.globalAlpha = 1;
     },
   });
-}
-
-/* ---------- Frost ---------- */
-
-function createFrostCracks(size: number, frost: Rgb, pink: Rgb): HTMLCanvasElement {
-  const scale = 2;
-  return sprite(Math.round(size * scale), ctx => {
-    ctx.scale(scale, scale);
-    const rng = createRng(0x0f057);
-    const lineScale = clamp(size / 260, 0.6, 1.25);
-    const wash = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.62);
-    wash.addColorStop(0, rgba(frost, 0.12));
-    wash.addColorStop(0.45, rgba(frost, 0.04));
-    wash.addColorStop(1, rgba(frost, 0));
-    ctx.fillStyle = wash;
-    ctx.fillRect(0, 0, size, size);
-    const stroke = ctx.createLinearGradient(0, 0, size * 0.82, size * 0.82);
-    stroke.addColorStop(0, rgba(frost, 0.82));
-    stroke.addColorStop(0.45, rgba(frost, 0.46));
-    stroke.addColorStop(0.75, rgba(pink, 0.22));
-    stroke.addColorStop(1, rgba(pink, 0));
-    ctx.strokeStyle = stroke;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    const crack = (start: Point, angle: number, length: number, width: number, alpha: number, branch: boolean): void => {
-      const steps = Math.max(3, Math.round(length / (size * 0.1)));
-      const segment = length / steps;
-      const dirX = Math.cos(angle);
-      const dirY = Math.sin(angle);
-      let previous = start;
-      for (let index = 1; index <= steps; index++) {
-        const t = index / steps;
-        const wobble = (rng() - 0.5) * length * 0.09 * (1 - t * 0.25);
-        const next = { x: start.x + dirX * segment * index - dirY * wobble, y: start.y + dirY * segment * index + dirX * wobble };
-        ctx.globalAlpha = alpha * (1 - t * 0.55);
-        ctx.lineWidth = Math.max(0.5, width * (1 - t * 0.7));
-        ctx.beginPath();
-        ctx.moveTo(previous.x, previous.y);
-        ctx.lineTo(next.x, next.y);
-        ctx.stroke();
-        if (branch && index > 1 && index < steps && rng() < 0.32) {
-          const branchAngle = angle + (rng() < 0.5 ? -1 : 1) * (0.35 + rng() * 0.45);
-          crack(next, branchAngle, length * (0.22 + rng() * 0.2) * (1 - t * 0.4), width * 0.6, alpha * 0.5, false);
-        }
-        previous = next;
-      }
-    };
-
-    for (const [angle, length] of [[0.18, 0.62], [0.44, 0.78], [0.72, 0.68], [1.02, 0.8], [1.3, 0.58]] as const) {
-      crack({ x: 0, y: 0 }, angle + (rng() - 0.5) * 0.06, size * length * (0.92 + rng() * 0.12), 1.35 * lineScale, 0.72, true);
-    }
-    ctx.globalAlpha = 1;
-  });
-}
-
-function mountFrost(canvas: HTMLCanvasElement): Cleanup {
-  const colors = readColors({ frost: "--fx-frost", pink: "--pink" });
-  let metrics: CanvasMetrics | null = null;
-  let disposed = false;
-  let cachedSize = 0;
-  let cracks: HTMLCanvasElement | null = null;
-
-  const draw = (): void => {
-    if (disposed) return;
-    const next = measure(canvas);
-    if (sameMetrics(metrics, next)) return;
-    const ctx = prepare(canvas, next);
-    if (!ctx) return;
-    metrics = next;
-    const mobile = next.width <= 768;
-    const size = mobile
-      ? clamp(Math.max(next.width, next.height) * 0.3, 104, 160)
-      : clamp(Math.max(next.width, next.height) * 0.26, 170, 330);
-    if (!cracks || cachedSize !== size) { cracks = createFrostCracks(size, colors.frost, colors.pink); cachedSize = size; }
-    drawInCorners(ctx, cracks, next.width, next.height, size, mobile ? 0.32 : 0.42);
-  };
-
-  draw();
-  const stopResize = observeResize(canvas, draw, 140);
-  return () => { disposed = true; stopResize(); releaseCanvas(canvas); };
 }
 
 /* ---------- Halloween ---------- */
@@ -614,9 +521,7 @@ function mountHalloween(canvas: HTMLCanvasElement): Cleanup {
           redraw();
         }, 140);
       }
-      if (!previous || embers.length === 0) {
-        embers = [];
-      } else {
+      if (previous && embers.length) {
         const scaleX = next.width / previous.width;
         const scaleY = next.height / previous.height;
         for (const ember of embers) { ember.x *= scaleX; ember.y *= scaleY; }
@@ -645,17 +550,9 @@ function mountHalloween(canvas: HTMLCanvasElement): Cleanup {
   });
 }
 
-export function mountThemeEffects(theme: ThemeId, back: HTMLCanvasElement, front: HTMLCanvasElement): Cleanup {
-  clearCanvas(back);
-  clearCanvas(front);
-  if (theme === "newyear") {
-    const stopSnow = mountSnow(back);
-    const stopFrost = mountFrost(front);
-    return () => { stopSnow(); stopFrost(); };
-  }
-  if (theme === "halloween") {
-    const stopHalloween = mountHalloween(back);
-    return () => { stopHalloween(); releaseCanvas(front); };
-  }
-  return () => { releaseCanvas(back); releaseCanvas(front); };
+export function mountThemeEffects(theme: ThemeId, back: HTMLCanvasElement): Cleanup {
+  if (theme === "newyear") return mountSnow(back);
+  if (theme === "halloween") return mountHalloween(back);
+  releaseCanvas(back);
+  return () => {};
 }

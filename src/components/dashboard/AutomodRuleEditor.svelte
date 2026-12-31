@@ -73,6 +73,7 @@
           min={1}
           max={Math.floor(MAX_TIMEOUT_SECONDS / 60)}
           value={Math.max(1, Math.round(rule.timeoutSeconds / 60))}
+          live
           onChange={minutes => onChange({ ...rule, timeoutSeconds: Math.min(MAX_TIMEOUT_SECONDS, Math.max(1, minutes) * 60) })}
         />
         <ToggleRow label="Усиливать при повторах" checked={rule.escalation} onChange={escalation => onChange({ ...rule, escalation })} />

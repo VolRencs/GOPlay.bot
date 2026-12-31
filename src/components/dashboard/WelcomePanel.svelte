@@ -3,11 +3,8 @@
   import { MAX_BACKGROUND_BYTES } from "#lib/constants.ts";
   import { formatBytes } from "#lib/format.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./state.svelte.ts";
-  import { createObjectUrl } from "./state.svelte.ts";
+  import { confirmAction, createSettingsTab, MediaField, useDashboard } from "./state.svelte.ts";
   import { apiSend, apiUpload } from "./api.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
   import WelcomeMemberEvent from "./WelcomeMemberEvent.svelte";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
@@ -27,8 +24,8 @@
   let bgTimestamp = $state(0);
   let uploading = $state(false);
   let removing = $state(false);
-  let localFile = $state<File | null>(null);
-  const localPreview = createObjectUrl(() => localFile);
+  const background = new MediaField();
+  $effect(() => () => background.dispose());
 
   const channels = $derived(resources?.channels ?? []);
   const endpoint = $derived(guildEndpoint(guildId, "welcome"));
@@ -42,13 +39,13 @@
       dash.fail(`Файл больше ${formatBytes(MAX_BACKGROUND_BYTES)}.`);
       return;
     }
-    localFile = file;
+    background.setFile(file);
     uploading = true;
     const body = new FormData();
     body.set("background", file);
     const sent = await apiUpload<{ backgroundPath: string; warning?: string }>(endpoint, body, "Не удалось загрузить фон.");
     uploading = false;
-    localFile = null;
+    background.clear();
     if (sent.ok) {
       tab.patch(current => ({ ...current, backgroundPath: sent.data.backgroundPath, imageEnabled: true }));
       bgTimestamp = Date.now();
@@ -65,7 +62,7 @@
     const sent = await apiSend<{ warning?: string }>(endpoint, { method: "DELETE" }, "Не удалось удалить фон.");
     removing = false;
     if (!sent.ok) { dash.fail(sent.error); return; }
-    localFile = null;
+    background.clear();
     tab.patch(current => ({ ...current, backgroundPath: null }));
     bgTimestamp = Date.now();
     dash.notify(sent.data.warning ?? "Фон удалён.", sent.data.warning ? "warn" : "ok");
@@ -86,7 +83,7 @@
             onUpload={upload}
             onRemove={removeBackground}
             {bgTimestamp}
-            previewBackground={localPreview.url || null}
+            previewBackground={background.url || null}
             {uploading}
             {removing}
           />

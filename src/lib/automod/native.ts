@@ -1,11 +1,27 @@
 import { MAX_TIMEOUT_SECONDS } from "../constants.ts";
 import { discordErrorText } from "../errors.ts";
 import { stableJson } from "../json.ts";
-import type { AutomodSettings, Preset, Rule, RuleKind } from "./rules.ts";
+import { NATIVE_RULES, type AutomodSettings, type Preset, type Rule, type RuleKind } from "./rules.ts";
 
 const MANAGED_PREFIX = "GoPlay AutoMod:";
 export const MENTION_SPAM_ERROR_PREFIX = "Встроенное правило Discord Mention Spam";
 export const NATIVE_TRIGGER = { keyword: 1, spam: 3, preset: 4, mentions: 5, profile: 6 } as const;
+const NATIVE_KINDS = new Set<string>(NATIVE_RULES.map(rule => rule.kind));
+const TRIGGER_BY_KIND = {
+  presets: NATIVE_TRIGGER.preset,
+  keywords: NATIVE_TRIGGER.keyword,
+  spam: NATIVE_TRIGGER.spam,
+  mentions: NATIVE_TRIGGER.mentions,
+  profiles: NATIVE_TRIGGER.profile,
+} satisfies Partial<Record<RuleKind, number>>;
+export const NATIVE_SYNC_ERROR = {
+  noPermission: "Нет прав Manage Server для управления AutoMod",
+  maxRules: "В Discord уже есть максимум правил этого типа. Отключите или удалите лишнее правило в Server Settings → AutoMod.",
+  alreadyExists: "В Discord уже есть правило этого типа. Отключите или удалите его в Server Settings → AutoMod.",
+  keywordLimit: "В Discord уже 6 правил со своими словами. Удалите лишнее правило в Server Settings → AutoMod.",
+  mentionSpam: `${MENTION_SPAM_ERROR_PREFIX} нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.`,
+} as const;
+const PERMANENT_SYNC_ERRORS = [MENTION_SPAM_ERROR_PREFIX, NATIVE_SYNC_ERROR.noPermission, NATIVE_SYNC_ERROR.maxRules, NATIVE_SYNC_ERROR.alreadyExists, NATIVE_SYNC_ERROR.keywordLimit];
 export const NATIVE_ACTION = { block: 1, alert: 2, timeout: 3, blockInteraction: 4 } as const;
 const NATIVE_PRESET: Record<Preset, number> = { profanity: 1, sexual: 2, slurs: 3 };
 
@@ -55,7 +71,7 @@ export function buildNativePayload(rule: Rule, settings: AutomodSettings, blockM
   return {
     name: `${MANAGED_PREFIX} ${rule.kind}`,
     event_type: rule.kind === "profiles" ? 2 : 1,
-    trigger_type: rule.kind === "presets" ? NATIVE_TRIGGER.preset : rule.kind === "keywords" ? NATIVE_TRIGGER.keyword : rule.kind === "spam" ? NATIVE_TRIGGER.spam : rule.kind === "mentions" ? NATIVE_TRIGGER.mentions : NATIVE_TRIGGER.profile,
+    trigger_type: TRIGGER_BY_KIND[rule.kind as keyof typeof TRIGGER_BY_KIND] ?? NATIVE_TRIGGER.profile,
     trigger_metadata: triggerMetadata,
     actions,
     enabled: rule.enabled,
@@ -71,11 +87,15 @@ export function sameNativePayload(left: NativePayload, right: NativePayload): bo
 export function nativeKindFromName(name: string): RuleKind | null {
   if (!name.startsWith(`${MANAGED_PREFIX} `)) return null;
   const kind = name.slice(MANAGED_PREFIX.length).trim();
-  return ["presets", "keywords", "spam", "mentions", "profiles"].includes(kind) ? kind as RuleKind : null;
+  return NATIVE_KINDS.has(kind) ? kind as RuleKind : null;
 }
 
 export function isMaxRulesOfTypeError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const text = discordErrorText(error, { includeNumbers: true });
   return /AUTO_MODERATION_MAX_RULES_OF_TYPE_EXCEEDED|maximum number of auto moderation rules of this type/i.test(text);
+}
+
+export function isPermanentNativeSyncError(error: string | null | undefined): boolean {
+  return Boolean(error && PERMANENT_SYNC_ERRORS.some(prefix => error.startsWith(prefix)));
 }

@@ -2546,18 +2546,28 @@ dialog.modal::backdrop {
   white-space: nowrap;
 }
 
-.achievement-progress {
-  height: 6px;
+.achievement-progress,
+.rank-card-unlock-track {
   overflow: hidden;
   background: var(--track, rgb(255 255 255 / .08));
   border-radius: 999px;
+}
+
+.achievement-progress {
+  height: 6px;
 }
 
 .achievement-chip .achievement-progress {
   height: 4px;
 }
 
-.achievement-progress > i {
+.rank-card-unlock-track {
+  display: block;
+  height: 4px;
+}
+
+.achievement-progress > i,
+.rank-card-unlock-track > i {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--pink), var(--violet, var(--pink)));
@@ -2670,21 +2680,6 @@ dialog.modal::backdrop {
   display: grid;
   gap: .22rem;
   margin-top: .15rem;
-}
-
-.rank-card-unlock-track {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  background: var(--track, rgb(255 255 255 / .08));
-  border-radius: 999px;
-}
-
-.rank-card-unlock-track > i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, var(--pink), var(--violet, var(--pink)));
-  border-radius: inherit;
 }
 
 .rank-card-unlock em {

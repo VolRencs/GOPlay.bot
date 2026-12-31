@@ -1,5 +1,5 @@
 import { DEFAULT_NOTIFY_TEMPLATE } from "../lib/constants.ts";
-import type { ParseResult } from "../lib/json.ts";
+import { asNumber, asString, type ParseResult } from "../lib/json.ts";
 import { field, parseSchema } from "./fields.ts";
 
 export const ROLE_STYLES = ["buttons", "select", "reaction"] as const;
@@ -189,7 +189,7 @@ export function groupRolePanels(rows: readonly RolePanelRowDto[]): SavedRolePane
 /** Restores a role panel form draft from sessionStorage, tolerating stale or malformed values. */
 export function rolePanelFormFromDraft(saved: Record<string, unknown>): RolePanelForm | null {
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
-  const raw = saved as Record<string, unknown>;
+  const raw = saved;
   const style = ROLE_STYLES.includes(raw.style as RoleStyle) ? raw.style as RoleStyle : "buttons";
   const mode = ROLE_MODES.includes(raw.mode as RoleMode) ? raw.mode as RoleMode : "toggle";
   const rawOptions = Array.isArray(raw.options) ? raw.options : [];
@@ -199,20 +199,20 @@ export function rolePanelFormFromDraft(saved: Record<string, unknown>): RolePane
     if (typeof option.roleId !== "string" || !option.roleId) return [];
     return [{
       roleId: option.roleId,
-      label: typeof option.label === "string" ? option.label : "",
-      emoji: typeof option.emoji === "string" ? option.emoji : "",
-      buttonColor: typeof option.buttonColor === "string" ? option.buttonColor : "primary",
+      label: asString(option.label),
+      emoji: asString(option.emoji),
+      buttonColor: asString(option.buttonColor, "primary"),
     }];
   });
-  const limit = typeof raw.limit === "number" && Number.isFinite(raw.limit) ? Math.max(0, Math.round(raw.limit)) : 0;
+  const limit = Math.max(0, Math.round(asNumber(raw.limit, 0)));
   return {
     ...(typeof raw.panelId === "number" && Number.isInteger(raw.panelId) && raw.panelId > 0 ? { panelId: raw.panelId } : {}),
-    sendingId: typeof raw.sendingId === "string" ? raw.sendingId : "",
+    sendingId: asString(raw.sendingId),
     options: options.length ? options : [defaultPanelOption()],
     style,
     limit,
     mode,
     notify: raw.notify !== false,
-    template: typeof raw.template === "string" ? raw.template : DEFAULT_NOTIFY_TEMPLATE,
+    template: asString(raw.template, DEFAULT_NOTIFY_TEMPLATE),
   };
 }

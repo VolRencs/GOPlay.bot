@@ -1,4 +1,4 @@
-import { read, write } from "./database.ts";
+import { read, upsert, write } from "./database.ts";
 
 export type AutomodRuleRow = {
   guild_id: string;
@@ -39,15 +39,7 @@ const rulesNative = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_ru
 const ruleGet = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND engine=? AND kind=?`);
 const ruleByExternal = read<AutomodRuleRow>(`SELECT ${RULE_COLUMNS} FROM automod_rules WHERE guild_id=? AND external_id=? LIMIT 1`);
 const settingsGet = read<AutomodSettingsRow>("SELECT * FROM guild_security_settings WHERE guild_id=? LIMIT 1");
-const settingsUpsert = write(`
-INSERT INTO guild_security_settings(guild_id,exempt_role_ids_json,exempt_channel_ids_json,trap_channel_id,alert_channel_id)
-VALUES(?,?,?,?,?)
-ON CONFLICT(guild_id) DO UPDATE SET
-  exempt_role_ids_json=excluded.exempt_role_ids_json,
-  exempt_channel_ids_json=excluded.exempt_channel_ids_json,
-  trap_channel_id=excluded.trap_channel_id,
-  alert_channel_id=excluded.alert_channel_id
-`);
+const settingsUpsert = upsert<AutomodSettingsRow>("guild_security_settings", ["guild_id", "exempt_role_ids_json", "exempt_channel_ids_json", "trap_channel_id", "alert_channel_id"], ["guild_id"]);
 const ruleUpsert = write(`
 INSERT INTO automod_rules(guild_id,engine,kind,enabled,config_json,punishment,timeout_seconds,escalation,external_id,sync_state,sync_error,updated_at)
 VALUES(?,?,?,?,?,?,?,?,NULL,?,NULL,?)
@@ -77,7 +69,7 @@ export function getAutomodSettingsRow(guildId: string): AutomodSettingsRow | und
 }
 
 export function saveAutomodSettingsRow(row: AutomodSettingsRow): void {
-  settingsUpsert.run(row.guild_id, row.exempt_role_ids_json, row.exempt_channel_ids_json, row.trap_channel_id, row.alert_channel_id);
+  settingsUpsert.run(row);
 }
 
 export function automodRuleRows(guildId: string): AutomodRuleRow[] {

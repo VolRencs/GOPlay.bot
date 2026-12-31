@@ -7,6 +7,7 @@ import { createCleanupGate, pruneOldEvents } from "../lib/server-cleanup.ts";
 import { isoDay, isoDayOf } from "../lib/format.ts";
 import { DAY_MS } from "../lib/constants.ts";
 import { runtime } from "./runtime/registry.ts";
+import { trimMap } from "../lib/cache.ts";
 
 type MetricKey = "joins" | "leaves" | "messages" | "moderation";
 type CounterMetric = Exclude<MetricKey, "messages">;
@@ -27,11 +28,7 @@ const CLEANUP_INTERVAL = 10 * 60_000;
 const MAP_CAP = 5_000;
 
 function capMap<K, V>(map: Map<K, V>): void {
-  while (map.size > MAP_CAP) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
+  trimMap(map, MAP_CAP);
 }
 
 function countsFor(guildId: string, day: string): Counts {

@@ -2,10 +2,9 @@
   import { Trash2 } from "@lucide/svelte";
   import { eventStatusMeta } from "#lib/labels.ts";
   import { userRef } from "#lib/format.ts";
-  import { MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventStatus, type RecurrenceFrequency } from "#contracts/events.ts";
-  import { emptyEventForm, eventDraftFromItem, eventFormFromDraft, eventPayloadFromDraft, nonEmptyFields, parseReminderInput, type EventDraft, type EventFormState, type EventListDto, type EventListItemDto } from "#contracts/events.ts";
-  import { buttonColorOptionsList, channelOptions } from "#contracts/dashboard.ts";
-  import { confirmAction } from "./state.svelte.ts";
+  import { MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, type EventStatus, type RecurrenceFrequency, emptyEventForm, eventDraftFromItem, eventFormFromDraft, eventPayloadFromDraft, nonEmptyFields, parseReminderInput, type EventDraft, type EventFormState, type EventListDto, type EventListItemDto } from "#contracts/events.ts";
+  import { buttonColorOptionsList, channelOptions, guildEndpoint } from "#contracts/dashboard.ts";
+  import { confirmAction, clearSessionDraft, createConfigDraft, createDraftEditor, createPagedResource, createPanelAction, MediaField, mediaPreview, useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import EmbedComposer from "./ui/EmbedComposer.svelte";
   import EmojiPicker from "./ui/EmojiPicker.svelte";
   import NumberField from "./ui/NumberField.svelte";
@@ -20,11 +19,7 @@
   import WorkbenchItem from "./ui/WorkbenchItem.svelte";
   import { formatTime } from "../../lib/format.ts";
   import { apiGet, apiSend, apiUpload } from "./api.ts";
-  import { clearSessionDraft, createConfigDraft, createDraftEditor, createPagedResource, createPanelAction } from "./state.svelte.ts";
-  import { MediaField, mediaPreview } from "./state.svelte.ts";
-  import { useDashboard, useRegisterChanges } from "./state.svelte.ts";
   import { stableJson } from "../../lib/json.ts";
-  import { guildEndpoint } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
   const guildId = $derived(dash.guildId);

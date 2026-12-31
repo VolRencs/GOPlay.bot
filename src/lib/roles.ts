@@ -1,8 +1,7 @@
-import { assertBotToken } from "./discord-api.ts";
-import { discordFetch } from "./discord-api.ts";
+import { assertBotToken, discordFetch } from "./discord-api.ts";
 import { isSnowflake } from "./ids.ts";
 import { ApiError } from "./json.ts";
-import { embedsQueries, rolesQueries, stmt } from "../db/statements.ts";
+import { embedsQueries, isUniqueConstraintError, rolesQueries, stmt } from "../db/statements.ts";
 import { commitGuildChange, recordDashboardChange, recordDashboardDiff } from "./dashboard-audit.ts";
 import { AUDIT_SECTION, roleModeLabels, roleStyleLabels } from "./labels.ts";
 import { logger } from "./logger.ts";
@@ -112,8 +111,8 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
     const occupied = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
     if (occupied && occupied.id !== value.panelId) throw new ApiError(409, "На этом сообщении уже есть другая панель самовыдачи.");
     panelId = value.panelId;
-    beforeRoleIds = stmt.panelOptionEmoji.all(panelId).map(row => row.role_id);
     beforeOptions = storedOptions(panelId);
+    beforeRoleIds = beforeOptions.map(option => option.roleId);
   } else {
     const existing = rolesQueries.panelByMessage.get(guildId, embed.channel_id, embed.message_id);
     if (existing) throw new ApiError(409, "На этом сообщении уже есть панель самовыдачи. Откройте её в списке и сохраните изменения.");
@@ -126,13 +125,14 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
         return id;
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) throw new ApiError(409, "На этом сообщении уже есть панель самовыдачи.");
+      if (isUniqueConstraintError(error)) throw new ApiError(409, "На этом сообщении уже есть панель самовыдачи.");
       throw error;
     }
     created = true;
   }
   const persistOptions = () => {
     if (created) return;
+    const previous = beforePanel!;
     commitGuildChange(guildId, () => {
       if (rolesQueries.update.run(embed.channel_id, embed.message_id, embed.name, style, roleLimit, roleMode, +notifyEnabled, template, Date.now(), panelId, guildId).changes === 0)
         throw new Error("panel deleted concurrently");
@@ -141,9 +141,8 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
         rolesQueries.optionInsert.run(panelId, option.roleId, (option.label || embed.name).slice(0, 80), option.emoji || null, option.buttonColor);
       }
     }, () => {
-      if (!beforePanel) return;
       recordDashboardDiff(guildId, user, AUDIT_SECTION.roles, `Панель «${embed.name}»: `,
-        panelAuditView(beforePanel.title, beforeRoleIds, beforePanel.style, beforePanel.role_limit, beforePanel.role_mode, Boolean(beforePanel.notify_enabled), beforePanel.notify_template),
+        panelAuditView(previous.title, beforeRoleIds, previous.style, previous.role_limit, previous.role_mode, Boolean(previous.notify_enabled), previous.notify_template),
         panelAuditView(embed.name, options.map(o => o.roleId), style, roleLimit, roleMode, notifyEnabled, template),
         undefined, true);
     });
@@ -204,7 +203,6 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
     }
   };
   const rollbackCreatedPanel = async () => {
-    if (!created) return;
     commitGuildChange(guildId, () => rolesQueries.delete.run(panelId, guildId));
     try {
       if (style === "reaction") await clearReactions(embed.channel_id, embed.message_id);
@@ -212,9 +210,10 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
     } catch (cleanupError) { logger.warn("[ROLES] Не удалось очистить частичную привязку панели", guildId, panelId, cleanupError); }
   };
   const restoreBeforePanel = async () => {
-    if (!beforePanel?.channel_id || !beforePanel.message_id) return;
-    const oldChannel = beforePanel.channel_id;
-    const oldMessage = beforePanel.message_id;
+    const previous = beforePanel!;
+    if (!previous.channel_id || !previous.message_id) return;
+    const oldChannel = previous.channel_id;
+    const oldMessage = previous.message_id;
     const sameTarget = oldChannel === embed.channel_id && oldMessage === embed.message_id;
     try {
       if (!sameTarget) {
@@ -222,13 +221,13 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
         else await patchMessage(embed.channel_id, embed.message_id, []);
         return;
       }
-      if (beforePanel.style === "reaction") {
+      if (previous.style === "reaction") {
         await clearReactions(oldChannel, oldMessage);
         await patchMessage(oldChannel, oldMessage, []);
         await addReactions(oldChannel, oldMessage, beforeOptions);
       } else {
         if (style === "reaction") await clearReactions(oldChannel, oldMessage);
-        await applyDiscordState(beforePanel.style, panelId, oldChannel, oldMessage, beforePanel.title, beforePanel.role_limit, beforeOptions);
+        await applyDiscordState(previous.style, panelId, oldChannel, oldMessage, previous.title, previous.role_limit, beforeOptions);
       }
     } catch (rollbackError) {
       logger.warn("[ROLES] Не удалось восстановить старые элементы панели", guildId, panelId, rollbackError);
@@ -250,7 +249,7 @@ async function savePanel(guildId: string, user: { id: string; name: string }, va
   } catch (error) {
     const concurrent = error instanceof Error && error.message === "panel deleted concurrently";
     logger.warn(concurrent ? "[ROLES] Панель удалена параллельно во время сохранения" : "[ROLES] Не удалось сохранить панель", guildId, error);
-    if (!created) await restoreBeforePanel();
+    await restoreBeforePanel();
     throw concurrent
       ? new ApiError(409, "Панель была удалена другим модератором во время сохранения.")
       : new ApiError(500, "Не удалось сохранить панель.");

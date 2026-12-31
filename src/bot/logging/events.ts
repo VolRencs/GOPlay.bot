@@ -1,6 +1,6 @@
 import { AuditLogEvent, Events, type Client, type Guild, type GuildAuditLogsEntry, type GuildBasedChannel } from "discord.js";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createKeyedLock } from "../../lib/cache.ts";
+import { createKeyedLock, trimMap } from "../../lib/cache.ts";
 import { stmt } from "../../db/statements.ts";
 import { withTransaction } from "../../db/database.ts";
 import { detachEventMessage } from "../../lib/events/store.ts";
@@ -14,7 +14,7 @@ import { count } from "../../lib/perf.ts";
 import { addMetric } from "../metrics.ts";
 import { sendMemberEvent } from "../welcome.ts";
 import { cachedMemberRoles, memberRoleDiff, memberRoleIds, roleDiffFromAudit } from "../utils/members.ts";
-import { normalizeReason } from "../../lib/format.ts";
+import { storedReason } from "../../lib/format.ts";
 import { on, runtime } from "../runtime/registry.ts";
 import type { RoleSnapshot } from "../../contracts/logging.ts";
 
@@ -31,11 +31,7 @@ function key(guildId: string, type: number, targetId: string): string {
 function remember(entry: Entry, guild: Guild): void {
   if (!entry.targetId) return;
   cache.set(key(guild.id, entry.action, entry.targetId), { entry, at: Date.now() });
-  while (cache.size > 500) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
+  trimMap(cache, 500);
 }
 
 function registerAuditCache(client: Client): void {
@@ -225,7 +221,7 @@ export function registerLoggingEvents(client: Client): void {
     });
     const logTimeout = (entry: AuditChangeEntry | undefined) => {
       emitLog({ type: "member_timeout", guildId: guild.id, targetId: fullNew.id, targetName: fullNew.user.username, targetAvatar: avatarOf(fullNew.user), actorId: auditActor(entry), reason: entry?.reason ?? null, timeoutSeconds: timeoutExpiresAt ? Math.max(1, Math.round((timeoutExpiresAt - Date.now()) / 1000)) : 0, expiresAt: timeoutExpiresAt, at: Date.now() });
-      if (timeoutExpiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: normalizeReason(entry?.reason) });
+      if (timeoutExpiresAt) recordPunishmentOnceAndOffer(client, { guildId: guild.id, guildName: guild.name, userId: fullNew.id, type: "timeout", reason: storedReason(entry?.reason) });
     };
 
     if (oldRoles) {
@@ -316,7 +312,7 @@ export function registerLoggingEvents(client: Client): void {
     if (isBotAction(ban.guild.id, "member_ban", ban.user.id)) return;
     void findAuditEntry(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id, 1, freshAudit(observedAt)).then(entry => {
       emitLog({ type: "member_ban", guildId: ban.guild.id, targetId: ban.user.id, targetName: ban.user.username, targetAvatar: avatarOf(ban.user), actorId: auditActor(entry), reason: entry?.reason ?? ban.reason ?? null, at: Date.now() });
-      recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: normalizeReason(entry?.reason ?? ban.reason) });
+      recordPunishmentAndOffer(client, { guildId: ban.guild.id, guildName: ban.guild.name, userId: ban.user.id, type: "ban", reason: storedReason(entry?.reason ?? ban.reason) });
     }).catch(error => logger.warn("[LOG] Не удалось обработать бан", ban.guild.id, ban.user.id, error));
   });
 

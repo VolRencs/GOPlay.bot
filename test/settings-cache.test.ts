@@ -209,3 +209,11 @@ test("admin service: валидация удаления гильдии", async 
   await assert.rejects(removeGuildFromBot("bad", { confirm: true }), /Некорректный идентификатор сервера/);
   await assert.rejects(removeGuildFromBot("123456789012345", {}), /Подтвердите действие/);
 });
+
+test("sqlite constraint helpers распознают структурированный errcode", async () => {
+  const { isForeignKeyError, isUniqueConstraintError } = await import("../src/db/statements.ts");
+  assert.equal(isUniqueConstraintError(Object.assign(new Error("constraint failed"), { errcode: 2067 })), true);
+  assert.equal(isForeignKeyError(Object.assign(new Error("constraint failed"), { errcode: 787 })), true);
+  assert.equal(isUniqueConstraintError(new Error("UNIQUE constraint failed: t.a")), false);
+  assert.equal(isForeignKeyError(new Error("boom")), false);
+});

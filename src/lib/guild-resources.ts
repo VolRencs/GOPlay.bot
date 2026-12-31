@@ -1,8 +1,7 @@
 import { ttlCacheAsync } from "./cache.ts";
 import { BOT_TOKEN_ERROR, SERVER_FALLBACK_NAME } from "./constants.ts";
-import { assignableRoles, discordFetch } from "./discord-api.ts";
+import { assignableRoles, discordFetch, assertBotToken } from "./discord-api.ts";
 import { ApiError } from "./json.ts";
-import { assertBotToken } from "./discord-api.ts";
 import { logger } from "./logger.ts";
 import type { ChannelKind, ResourcesGet } from "../contracts/dashboard.ts";
 
@@ -46,18 +45,19 @@ const CACHE_TTL = 60_000;
 
 type IdList = { ok: true; ids: string[] } | { ok: false };
 
+const isPresentId = (id: unknown): boolean => id !== null && id !== undefined && id !== "";
+
 function uniqueIds(ids: readonly unknown[]): IdList {
   const unique = new Set<string>();
   for (const id of ids) {
-    if (id === null || id === undefined || id === "") continue;
+    if (!isPresentId(id)) continue;
     if (typeof id !== "string") return { ok: false };
     unique.add(id);
   }
   return { ok: true, ids: [...unique] };
 }
 
-const hasAnyId = (ids: readonly unknown[] = []): boolean =>
-  ids.some(id => id !== null && id !== undefined && id !== "");
+const hasAnyId = (ids: readonly unknown[] = []): boolean => ids.some(isPresentId);
 
 function discordError(message: string): ResourceValidation {
   return { ok: false, error: message, status: 502 };
@@ -212,7 +212,7 @@ async function loadResourcesView(guildId: string): Promise<ResourcesGet> {
   const categories = listChannels(CHANNEL_TYPES.category, "category");
   const assignable = assignableGuildRoles(snapshot);
   if (!assignable) throw new Error("Не удалось определить роль бота на сервере");
-  const roles = assignable.filter(role => role.name !== "@everyone").sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name }));
+  const roles = assignable.filter(role => role.name !== "@everyone").toSorted((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name }));
   const emojis = emojiRows
     .filter(emoji => emoji.id && emoji.name)
     .map(emoji => ({ id: emoji.id!, name: emoji.name!, animated: emoji.animated, value: `<${emoji.animated ? "a" : ""}:${emoji.name!}:${emoji.id!}>` }));

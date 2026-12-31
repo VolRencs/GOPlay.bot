@@ -1,7 +1,7 @@
 import { hash } from "node:crypto";
 import { Events, PermissionFlagsBits, type AutoModerationActionExecution, type AutoModerationRule, type AutoModerationRuleCreateOptions, type AutoModerationRuleEditOptions, type AutoModerationRuleEventType, type AutoModerationRuleTriggerType, type AutoModerationActionType, type AutoModerationTriggerMetadataOptions, type Client, type Guild } from "discord.js";
 import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
-import { MENTION_SPAM_ERROR_PREFIX, NATIVE_ACTION, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
+import { NATIVE_ACTION, NATIVE_SYNC_ERROR, NATIVE_TRIGGER, buildNativePayload, isMaxRulesOfTypeError, nativeKindFromName, sameNativePayload, type NativePayload } from "../../lib/automod/native.ts";
 import { ruleTitle, type AutomodSettings, type Rule } from "../../lib/automod/rules.ts";
 import { getAutomodRule, getAutomodSettings, getNativeRuleByExternalId, getNativeRules, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds, retryNativeGuildIds } from "../../lib/automod/repository.ts";
 import { on, runtime } from "../runtime/registry.ts";
@@ -51,12 +51,8 @@ function toEditOptions(payload: NativePayload): AutoModerationRuleEditOptions {
   return options;
 }
 
-const DEFAULT_MENTION_ERROR = `${MENTION_SPAM_ERROR_PREFIX} нельзя изменить через API. Настройте его вручную в Server Settings → AutoMod.`;
-
 function syncErrorMessage(error: unknown): string {
-  if (isMaxRulesOfTypeError(error)) {
-    return "В Discord уже есть максимум правил этого типа. Отключите или удалите лишнее правило в Server Settings → AutoMod.";
-  }
+  if (isMaxRulesOfTypeError(error)) return NATIVE_SYNC_ERROR.maxRules;
   if (error instanceof Error) return error.message;
   return discordErrorText(error) || String(error);
 }
@@ -104,7 +100,7 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
   const rules = getNativeRules(guild.id);
   const me = guild.members.me;
   if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, "Нет прав Manage Server для управления AutoMod", rule.updatedAt);
+    for (const rule of rules) markNativeSyncError(guild.id, rule.kind, NATIVE_SYNC_ERROR.noPermission, rule.updatedAt);
     return;
   }
   syncing.add(guild.id);
@@ -137,14 +133,14 @@ async function syncGuild(client: Client, guild: Guild): Promise<void> {
               continue;
             } catch (error) {
               if (!isMaxRulesOfTypeError(error)) throw error;
-              markNativeSyncError(guild.id, rule.kind, DEFAULT_MENTION_ERROR, rule.updatedAt);
+              markNativeSyncError(guild.id, rule.kind, NATIVE_SYNC_ERROR.mentionSpam, rule.updatedAt);
               continue;
             }
           } else if (payload.trigger_type !== NATIVE_TRIGGER.keyword && sameTrigger.length > 0) {
-            markNativeSyncError(guild.id, rule.kind, "В Discord уже есть правило этого типа. Отключите или удалите его в Server Settings → AutoMod.", rule.updatedAt);
+            markNativeSyncError(guild.id, rule.kind, NATIVE_SYNC_ERROR.alreadyExists, rule.updatedAt);
             continue;
           } else if (payload.trigger_type === NATIVE_TRIGGER.keyword && sameTrigger.length >= 6) {
-            markNativeSyncError(guild.id, rule.kind, "В Discord уже 6 правил со своими словами. Удалите лишнее правило в Server Settings → AutoMod.", rule.updatedAt);
+            markNativeSyncError(guild.id, rule.kind, NATIVE_SYNC_ERROR.keywordLimit, rule.updatedAt);
             continue;
           }
         }
@@ -226,7 +222,7 @@ async function flushNative(entry: NonNullable<ReturnType<typeof pending.get>>): 
     keyword,
     content,
     failed,
-    countMetric: !result.applied || result.action === "none",
+    countMetric: !result.applied,
   });
 }
 
@@ -303,9 +299,9 @@ export function registerAutomodNative(client: Client): void {
 export async function flushPendingNativeEvents(): Promise<void> {
   const entries = [...pending.values()];
   pending.clear();
-  const tasks = entries.map(entry => {
+  for (const entry of entries) {
     clearTimeout(entry.timer);
-    return runNative(entry);
-  });
-  await Promise.allSettled([...inFlightNative, ...tasks]);
+    runNative(entry);
+  }
+  await Promise.allSettled([...inFlightNative]);
 }

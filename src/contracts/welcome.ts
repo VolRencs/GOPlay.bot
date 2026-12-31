@@ -57,7 +57,7 @@ export function toDto(domain: WelcomeDomain): WelcomeDto {
 
 const welcomeChannelField = field.custom<string | null>(value => {
   if (value === undefined || value === null || value === "") return { ok: true, value: null };
-  return typeof value === "string" && isSnowflake(value) ? { ok: true, value } : { ok: false, error: "Некорректный канал." };
+  return isSnowflake(value) ? { ok: true, value } : { ok: false, error: "Некорректный канал." };
 });
 
 const welcomeSchema = {
@@ -78,20 +78,7 @@ export function parseWelcomeInput(body: unknown): ParseResult<WelcomeDto> {
   if ((value.enabled && !value.channelId) || (value.goodbyeEnabled && !value.goodbyeChannelId)) {
     return { ok: false, error: "Для включённого события выберите канал." };
   }
-  return {
-    ok: true,
-    value: {
-      enabled: value.enabled,
-      channelId: value.channelId,
-      message: value.message,
-      imageEnabled: value.imageEnabled,
-      imageConfig: value.imageConfig,
-      goodbyeEnabled: value.goodbyeEnabled,
-      goodbyeChannelId: value.goodbyeChannelId,
-      goodbyeMessage: value.goodbyeMessage,
-      backgroundPath: null,
-    },
-  };
+  return { ok: true, value: { ...value, backgroundPath: null } };
 }
 
 export function fromDto(dto: WelcomeInput): Omit<WelcomeDomain, "background_path"> {

@@ -9,9 +9,7 @@
   import TextField from "./ui/TextField.svelte";
   import Workbench from "./ui/Workbench.svelte";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./state.svelte.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
+  import { confirmAction, useDashboard, createSettingsTab } from "./state.svelte.ts";
 
   const plural = new Intl.PluralRules("ru-RU");
   const pluralLabel = (count: number, one: string, few: string, many: string) => {

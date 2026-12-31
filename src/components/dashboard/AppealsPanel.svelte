@@ -2,14 +2,12 @@
   import { appealStatusMeta, punishmentLabel } from "#lib/labels.ts";
   import type { AppealsListDto, AppealDto } from "#contracts/appeals.ts";
   import SettingsGate from "./ui/SettingsGate.svelte";
-  import { confirmAction } from "./state.svelte.ts";
+  import { confirmAction, createPagedResource, createPanelAction, useDashboard } from "./state.svelte.ts";
   import Select from "./ui/Select.svelte";
   import StatusPill from "./ui/StatusPill.svelte";
   import TextField from "./ui/TextField.svelte";
-  import { formatTime } from "../../lib/format.ts";
+  import { displayReason, formatTime } from "../../lib/format.ts";
   import { apiGet, apiJson } from "./api.ts";
-  import { createPagedResource, createPanelAction } from "./state.svelte.ts";
-  import { useDashboard } from "./state.svelte.ts";
   import { guildEndpoint } from "#contracts/dashboard.ts";
 
   const dash = useDashboard();
@@ -30,7 +28,8 @@
 
   const panelAction = createPanelAction({ onDone: dash.notify, onError: dash.fail });
 
-  const query = (nextOffset: number, f: typeof debouncedFilters) => {
+  const query = (nextOffset: number) => {
+    const f = debouncedFilters;
     const params = new URLSearchParams({ status: f.status, limit: "100", offset: String(nextOffset) });
     if (f.userId.trim()) params.set("userId", f.userId.trim());
     if (f.moderatorId.trim()) params.set("moderatorId", f.moderatorId.trim());
@@ -38,8 +37,8 @@
     if (f.to) params.set("to", String(new Date(`${f.to}T23:59:59.999`).getTime()));
     return params;
   };
-  const loadPage = (nextOffset: number, signal?: AbortSignal, f = debouncedFilters) =>
-    apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset, f)}`), signal);
+  const loadPage = (nextOffset: number, signal?: AbortSignal) =>
+    apiGet<AppealsListDto>(guildEndpoint(guildId, `appeals?${query(nextOffset)}`), signal);
   const res = createPagedResource<AppealDto>({
     deps: () => [guildId, debouncedFilters],
     load: async (offset, signal) => {
@@ -128,7 +127,7 @@
               {#if row.userName}<strong title={row.userName}>{row.userName}</strong>{/if}
               <small title={row.userId}>{row.userId}</small>
             </span>
-            <span class="appeal-punishment">{punishmentLabel("ru", row.type)} · {(row.punishmentReason ?? row.reason).slice(0, 60)}</span>
+            <span class="appeal-punishment">{punishmentLabel("ru", row.type)} · {displayReason(row.punishmentReason, displayReason(row.reason, "Без причины")).slice(0, 60)}</span>
             <time datetime={new Date(row.createdAt).toISOString()}>{formatTime(row.createdAt)}</time>
             <span class="appeal-expand" aria-hidden="true">{expanded === row.id ? "▲" : "▼"}</span>
           </button>
@@ -145,7 +144,7 @@
                 </div>
                 <div>
                   <span class="field-label">Наказание</span>
-                  <p>{punishmentLabel("ru", row.type)} — {row.punishmentReason ?? "причина не указана"} · <time datetime={new Date(row.punishmentCreatedAt).toISOString()}>{formatTime(row.punishmentCreatedAt)}</time></p>
+                  <p>{punishmentLabel("ru", row.type)} — {displayReason(row.punishmentReason, "причина не указана")} · <time datetime={new Date(row.punishmentCreatedAt).toISOString()}>{formatTime(row.punishmentCreatedAt)}</time></p>
                 </div>
                 {#if row.reviewedBy}
                   <div>

@@ -1,5 +1,7 @@
-export const BRAND_COLOR = 0x8b3dff;
 export const BRAND_ACCENT = "#8b3dff";
+export const BRAND_COLOR = Number.parseInt(BRAND_ACCENT.slice(1), 16);
+
+export const isHexColor = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(value);
 
 export const COLOR_PRESETS = [
   BRAND_ACCENT,

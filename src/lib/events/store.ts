@@ -1,13 +1,12 @@
 import { withTransaction } from "../../db/database.ts";
 import { recordAchievementMetric } from "../achievements/service.ts";
 import { deliverDiscordDM, discordFetch, type DiscordDmResult } from "../discord-api.ts";
-import { dmAllowed, stmt } from "../../db/statements.ts";
-import type { EventGuildParticipantRow } from "../../db/statements.ts";
+import { dmAllowed, stmt, type EventGuildParticipantRow } from "../../db/statements.ts";
 import { logger } from "../logger.ts";
 import { eventsTr, guildLang, trFor, type Locale } from "../i18n.ts";
-import { DAY_MS, buttonStyleId, clampNumber } from "../constants.ts";
+import { DAY_MS, buttonStyleId } from "../constants.ts";
 import { isSnowflake } from "../ids.ts";
-import { parseFlag, safeJson } from "../json.ts";
+import { safeJson } from "../json.ts";
 import {
   DEFAULT_EVENT_BUTTONS, MAX_PARTICIPANTS_LIMIT, MAX_RECURRENCE_INTERVAL_DAYS, MAX_REMINDER_MINUTES,
   eventButtonStyles, eventStatuses, recurrenceFrequencies,
@@ -28,10 +27,10 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   if (!status) return { error: "Некорректный статус события." };
   if (input.maxParticipants !== undefined && (typeof input.maxParticipants !== "number" || !Number.isInteger(input.maxParticipants))) return { error: "Некорректный лимит участников." };
   if ((input.registrationEnabled !== undefined && typeof input.registrationEnabled !== "boolean") || (input.waitlistEnabled !== undefined && typeof input.waitlistEnabled !== "boolean")) return { error: "Некорректные настройки регистрации." };
-  const maxParticipants = clampNumber(input.maxParticipants, 0, 0, MAX_PARTICIPANTS_LIMIT, "integer");
+  const maxParticipants = Math.min(MAX_PARTICIPANTS_LIMIT, Math.max(0, typeof input.maxParticipants === "number" ? input.maxParticipants : 0));
   const eventRoleId = input.eventRoleId === undefined || input.eventRoleId === null || input.eventRoleId === ""
     ? null
-    : typeof input.eventRoleId === "string" && isSnowflake(input.eventRoleId) ? input.eventRoleId : undefined;
+    : isSnowflake(input.eventRoleId) ? input.eventRoleId : undefined;
   if (eventRoleId === undefined) return { error: "Некорректная роль события." };
   const reminders = sanitizeReminders(input.reminders);
   const recurrence: EventRecurrence = parseEventRecurrence(input.recurrence);
@@ -40,8 +39,8 @@ export function clampEventInput(input: Record<string, unknown>): EventInputDto |
   if (!embed.title && !embed.description && !embed.fields?.length) return { error: "Заполните сообщение события: заголовок, описание или хотя бы одно поле." };
   return {
     channelId, messageId: null, embed, buttons, scheduledAt, maxParticipants,
-    registrationEnabled: parseFlag(input.registrationEnabled, true),
-    waitlistEnabled: parseFlag(input.waitlistEnabled, true),
+    registrationEnabled: input.registrationEnabled !== false,
+    waitlistEnabled: input.waitlistEnabled !== false,
     status, eventRoleId, reminders, recurrence,
   };
 }

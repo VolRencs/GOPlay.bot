@@ -22,7 +22,7 @@
 </script>
 
 {#if field.type === "int"}
-  <NumberField label={field.label.ru} min={field.min} max={field.max} value={Number(value ?? field.default)} onChange={next => onChange(next)} />
+  <NumberField label={field.label.ru} min={field.min} max={field.max} value={Number(value ?? field.default)} live onChange={next => onChange(next)} />
 {:else if field.type === "toggle"}
   <ToggleRow label={field.label.ru} checked={Boolean(value ?? field.default)} onChange={next => onChange(next)} />
 {:else if field.type === "enum"}

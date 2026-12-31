@@ -21,7 +21,6 @@
   const isDirty = $derived(dash.isDirty);
 
   let tab = $state<TabKey>(untrack(() => initialTab));
-  let savingAll = $state(false);
   let nudgeActive = $state(false);
   let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
   let rootEl: HTMLElement;
@@ -104,17 +103,6 @@
     else void switchTab(next);
   }
 
-  async function saveAllFromBar() {
-    if (savingAll) return;
-    savingAll = true;
-    try { await dash.saveAll(); } finally { savingAll = false; }
-  }
-
-  function discardFromBar() {
-    if (savingAll) return;
-    dash.discardAll();
-  }
-
   createLeaveGuard({
     isDirty: () => isDirty,
     message: "Есть несохранённые изменения. Покинуть страницу?",
@@ -167,8 +155,8 @@
     <div bind:this={barEl} class={nudgeActive ? "unsaved-float is-nudge" : "unsaved-float"} role="status">
       <span class="warn-dot" aria-hidden="true"></span>
       <span>Есть несохранённые изменения</span>
-      <button type="button" class="btn success" disabled={savingAll} onclick={() => void saveAllFromBar()}>{savingAll ? "Сохраняем…" : "Сохранить"}</button>
-      <button type="button" class="btn secondary" disabled={savingAll} onclick={discardFromBar}>Сбросить</button>
+      <button type="button" class="btn success" disabled={dash.savingAll} onclick={() => void dash.saveAll()}>{dash.savingAll ? "Сохраняем…" : "Сохранить"}</button>
+      <button type="button" class="btn secondary" disabled={dash.savingAll} onclick={() => dash.discardAll()}>Сбросить</button>
     </div>
   {/if}
   <ConfirmHost />

@@ -56,7 +56,7 @@ export function stableJson(value: unknown, sortArrays = false): string {
     const items = value.map(item => stableJson(item, sortArrays));
     return `[${(sortArrays ? items.toSorted() : items).join(",")}]`;
   }
-  const entries = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const entries = Object.entries(value).filter(([, v]) => v !== undefined).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v, sortArrays)}`).join(",")}}`;
 }
 

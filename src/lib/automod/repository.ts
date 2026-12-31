@@ -6,7 +6,7 @@ import {
   markNativeSynced, pendingNativeGuildIds, saveAutomodRuleRow, saveAutomodSettingsRow,
   type AutomodRuleRow, type AutomodSettingsRow,
 } from "../../db/automod.ts";
-import { MENTION_SPAM_ERROR_PREFIX } from "./native.ts";
+import { isPermanentNativeSyncError } from "./native.ts";
 import { parseConfig, parseSettingsInput, RULES, defaultSettings } from "./rules.ts";
 import type { AutomodSettings, Engine, Rule, RuleInput, RuleKind, SyncState } from "./types.ts";
 
@@ -110,9 +110,8 @@ export function saveAutomodRule(guildId: string, input: RuleInput): void {
 export { markAllNativePending, markNativePending, markNativeSyncError, markNativeSynced, pendingNativeGuildIds };
 
 export function retryNativeGuildIds(): string[] {
-  const permanent = [MENTION_SPAM_ERROR_PREFIX, "В Discord уже есть правило", "В Discord уже 6 правил", "Нет прав Manage Server"];
   return [...new Set(errorNativeGuilds()
-    .filter(row => !row.sync_error || !permanent.some(prefix => row.sync_error!.startsWith(prefix)))
+    .filter(row => !isPermanentNativeSyncError(row.sync_error))
     .map(row => row.guild_id))];
 }
 

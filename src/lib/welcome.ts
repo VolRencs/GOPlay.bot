@@ -1,4 +1,5 @@
 import { clampNumber } from "./constants.ts";
+import { isHexColor } from "./colors.ts";
 import { safeJson } from "./json.ts";
 
 export type WelcomeImageConfig = {
@@ -61,7 +62,7 @@ const defaultImageConfig: WelcomeImageConfig = {
 const number = (value: unknown, fallback: number, min: number, max: number) => clampNumber(value, fallback, min, max, "round");
 
 const color = (value: unknown, fallback: string) => {
-  if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) return value;
+  if (typeof value === "string" && isHexColor(value)) return value;
   return fallback;
 };
 
@@ -134,7 +135,8 @@ export function welcomeValues(input: { name: string; username?: string; userId?:
   };
 }
 
-const escapeXml = (value: string) => value.replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c] ?? c);
+const XML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
+const escapeXml = (value: string) => value.replace(/[&<>"']/g, c => XML_ESCAPES[c]!);
 
 export const MAX_IMAGE_DIMENSION = 2560;
 export const MAX_IMAGE_PIXELS = 4_000_000;
@@ -142,7 +144,7 @@ export const MAX_IMAGE_PIXELS = 4_000_000;
 export function clampImageSize(width: number, height: number): { width: number; height: number } {
   const w = Math.max(1, Math.round(width));
   const h = Math.max(1, Math.round(height));
-  const pixelScale = Math.sqrt(MAX_IMAGE_PIXELS / Math.max(1, w * h));
+  const pixelScale = Math.sqrt(MAX_IMAGE_PIXELS / (w * h));
   const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(w, h), pixelScale);
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }

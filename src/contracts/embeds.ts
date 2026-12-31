@@ -1,5 +1,5 @@
 import { safeJson, asString } from "../lib/json.ts";
-import { BRAND_ACCENT, colorNumberToHex, hexToColorNumber } from "../lib/colors.ts";
+import { BRAND_ACCENT, colorNumberToHex, hexToColorNumber, isHexColor } from "../lib/colors.ts";
 
 // Shared embed model for message and event composers; Discord limits live here.
 export type EmbedField = { name: string; value: string; inline?: boolean };
@@ -26,8 +26,7 @@ function text(value: unknown): string | undefined {
 
 function innerText(value: unknown, key: "url" | "text"): string | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const field = (value as Record<string, unknown>)[key];
-  return typeof field === "string" ? field.trim() || undefined : undefined;
+  return text((value as Record<string, unknown>)[key]);
 }
 
 const mediaUrl = (value: unknown) => innerText(value, "url");
@@ -277,7 +276,7 @@ export function embedFormFromDraft(saved: Record<string, unknown>): { form: Embe
     author: asString(saved.author),
     authorUrl: asString(saved.authorUrl),
     authorIcon: asString(saved.authorIcon),
-    color: /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : BRAND_ACCENT,
+    color: isHexColor(savedColor) ? savedColor : BRAND_ACCENT,
     fields: asEmbedFields(saved.fields),
     image: asString(saved.image),
     thumbnail: asString(saved.thumbnail),

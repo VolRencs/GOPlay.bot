@@ -5,6 +5,16 @@ type Limiter = {
   acquire(): Promise<() => void>;
 };
 
+/** Deletes the oldest key from a non-empty Map. */
+export function deleteOldest<K, V>(map: Map<K, V>): void {
+  map.delete(map.keys().next().value!);
+}
+
+/** Trims insertion-ordered Map to at most `maxEntries` items. */
+export function trimMap<K, V>(map: Map<K, V>, maxEntries: number): void {
+  while (map.size > maxEntries) deleteOldest(map);
+}
+
 /** Runs at most `limit` async callbacks at once; queued callers wait for a free slot. */
 export function createLimiter(limit: number): Limiter {
   let active = 0;
@@ -93,11 +103,7 @@ export function ttlCacheAsync<K, V>(loader: (key: K) => Promise<V>, ttlMs: numbe
   const generations = new Map<K, number>();
   const sweptAt = { value: 0 };
   const enforceLimit = () => {
-    while (entries.size > maxEntries) {
-      const oldest = entries.keys().next().value;
-      if (oldest === undefined) break;
-      entries.delete(oldest);
-    }
+    trimMap(entries, maxEntries);
     if (generations.size > maxEntries * 2) {
       for (const key of generations.keys()) if (!entries.has(key) && !pending.has(key)) generations.delete(key);
     }

@@ -1,14 +1,13 @@
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message } from "discord.js";
 import { automodTr, guildLang, trFor } from "../../lib/i18n.ts";
 import { RULES, ruleTitle, type AutomodGet, type Punishment, type Rule, type RuleKind, type WindowEntry } from "../../lib/automod/rules.ts";
-import { evaluateEmoji, evaluateFlood, extractFeatures, strongest } from "../../lib/automod/evaluate.ts";
+import { evaluateEmoji, evaluateFlood, extractFeatures, strongest, claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "../../lib/automod/evaluate.ts";
 import { getAutomodSettings, getEnabledBotRules } from "../../lib/automod/repository.ts";
 import { markBotAction } from "../logging/index.ts";
 import { punish, purgeUserMessages } from "../moderation/index.ts";
 import { createKeyedLock } from "../../lib/cache.ts";
 import { createGuildSettingsCache } from "../../lib/settings-cache.ts";
 import { logger } from "../../lib/logger.ts";
-import { claimEnforcement, pruneAutomodState, recordWindow, windowKey } from "../../lib/automod/evaluate.ts";
 import { deleteMessages, enforcePunishment, isExemptChannel, isExemptMember, reportIncident } from "./execute.ts";
 import { registerAutomodNative } from "./sync.ts";
 import { on, runtime } from "../runtime/registry.ts";
@@ -106,7 +105,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
   }
   if (!matches.length) return;
   const punishment = matches.reduce<Punishment>((current, match) => strongest(current, match.rule.punishment), "none");
-  const primary = matches.find(match => match.rule.punishment === punishment)?.rule ?? matches[0]!.rule;
+  const primary = matches.find(match => match.rule.punishment === punishment)!.rule;
   const burst = new Map<string, { id: string; channelId: string }>();
   for (const match of matches) for (const entry of match.burst) burst.set(entry.id, { id: entry.id, channelId: entry.channelId });
   if (!burst.size) burst.set(message.id, { id: message.id, channelId: message.channelId });
@@ -130,7 +129,7 @@ async function handleMessage(client: Client, message: Message<true>, edited: boo
     content: message.content,
     deleted,
     failed: attemptPunishment && !result.applied,
-    countMetric: !result.applied || result.action === "none",
+    countMetric: !result.applied,
   });
 }
 

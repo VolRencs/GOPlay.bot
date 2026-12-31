@@ -4,9 +4,10 @@ import { seedGuilds, useTempDb } from "./helpers.ts";
 
 useTempDb("goplay-automod-db-");
 
-const { saveAutomodSettings, getAutomodSettings, saveAutomodRule, getAutomodRules, getNativeRules, markNativeSynced, markNativeSyncError, recordAutomodEvent, countRecentAutomodPunishments, pruneAutomodEvents } = await import("../src/lib/automod/repository.ts");
+const { saveAutomodSettings, getAutomodSettings, saveAutomodRule, getAutomodRules, getNativeRules, markNativeSynced, markNativeSyncError, retryNativeGuildIds, recordAutomodEvent, countRecentAutomodPunishments, pruneAutomodEvents } = await import("../src/lib/automod/repository.ts");
 const { db } = await import("../src/db/database.ts");
 const { defaultSettings, defaultRule, ruleInput } = await import("../src/lib/automod/rules.ts");
+const { NATIVE_SYNC_ERROR } = await import("../src/lib/automod/native.ts");
 
 await seedGuilds(["g1"]);
 
@@ -100,4 +101,17 @@ test("automod service: валидация, unchanged, запись правил�
   const native = await updateAutomod("g-svc", actor, { scope: "rule", rule: { ...caps, kind: "keywords", engine: "discord", config: { keywords: ["*bad*"], regex: [], allowList: [] } } });
   assert.deepEqual(native, { ok: true, syncState: "pending" });
   assert.equal(version(), 2);
+});
+
+test("automod sync: постоянная ошибка не попадает в повторную синхронизацию", async () => {
+  await seedGuilds(["g-retry-permanent", "g-retry-temporary"]);
+  const keywords = ruleInput(defaultRule("keywords"));
+  for (const guildId of ["g-retry-permanent", "g-retry-temporary"]) {
+    saveAutomodRule(guildId, { ...keywords, enabled: true, config: { keywords: ["*bad*"], regex: [], allowList: [] } });
+    const current = getNativeRules(guildId).find(rule => rule.kind === "keywords")!;
+    markNativeSyncError(guildId, "keywords", guildId === "g-retry-permanent" ? NATIVE_SYNC_ERROR.maxRules : "boom", current.updatedAt);
+  }
+  const retry = retryNativeGuildIds();
+  assert.equal(retry.includes("g-retry-permanent"), false);
+  assert.equal(retry.includes("g-retry-temporary"), true);
 });

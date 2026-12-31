@@ -6,26 +6,23 @@ import { MAX_UPLOAD_BYTES } from "./constants.ts";
 const AVATAR_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const AVATAR_CACHE_TTL_MS = 60_000;
 const FFMPEG = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
-const GIF_SIGNATURE = Buffer.from("GIF8", "ascii");
-const ANIMATED_WEBP_MARKER = Buffer.from("ANIM", "ascii");
-
-function isAnimatedImage(bytes: Buffer, contentType: string): boolean {
-  if (contentType.toLowerCase().includes("image/gif") || bytes.subarray(0, 4).equals(GIF_SIGNATURE)) return true;
-  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
-    return bytes.includes(ANIMATED_WEBP_MARKER);
+function isAnimatedImage(bytes: Uint8Array, contentType: string): boolean {
+  if (contentType.toLowerCase().includes("image/gif") || bytes.subarray(0, 4).toHex() === "47494638") return true;
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toHex() === "52494646" && bytes.subarray(8, 12).toHex() === "57454250") {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes("ANIM");
   }
   return false;
 }
 
-function firstFrameToPng(input: Buffer): Promise<Buffer> {
+function firstFrameToPng(input: Uint8Array): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const process = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"], {
+    const child = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"], {
       stdio: ["pipe", "pipe", "pipe"],
     });
     const chunks: Buffer[] = [];
     const errors: Buffer[] = [];
     const timer = setTimeout(() => {
-      process.kill("SIGKILL");
+      child.kill("SIGKILL");
       reject(new Error("ffmpeg avatar timeout"));
     }, 5000);
     timer.unref();
@@ -35,21 +32,21 @@ function firstFrameToPng(input: Buffer): Promise<Buffer> {
       else if (!chunks.length) reject(new Error("ffmpeg returned an empty avatar frame"));
       else resolve(Buffer.concat(chunks));
     };
-    process.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-    process.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
-    process.on("error", error => finish(error));
-    process.on("close", code => {
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+    child.on("error", error => finish(error));
+    child.on("close", code => {
       if (code === 0) finish();
       else finish(new Error(`ffmpeg avatar filter failed (${code}): ${Buffer.concat(errors).toString("utf8").trim().slice(-300)}`));
     });
-    process.stdin.on("error", () => undefined);
-    process.stdin.end(input);
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(input);
   });
 }
 
-export const avatarCache = ttlCacheAsync<string, Buffer | null>(async (url) => {
+export const avatarCache = ttlCacheAsync<string, Uint8Array | null>(async (url) => {
   const parsed = URL.parse(url);
-  if (!parsed || parsed.protocol !== "https:" || !AVATAR_HOSTS.has(parsed.hostname.toLowerCase())) {
+  if (!parsed || parsed.protocol !== "https:" || !AVATAR_HOSTS.has(parsed.hostname)) {
     logger.warn("[AVATAR] Недопустимый URL аватара", url);
     return null;
   }
@@ -73,7 +70,7 @@ export const avatarCache = ttlCacheAsync<string, Buffer | null>(async (url) => {
       logger.warn("[AVATAR] Аватар больше лимита", url, length);
       return null;
     }
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await response.bytes();
     if (bytes.length > MAX_UPLOAD_BYTES) {
       logger.warn("[AVATAR] Аватар больше лимита", url, bytes.length);
       return null;

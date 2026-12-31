@@ -195,3 +195,41 @@ test("field schema: общие правила полей собирают вал
   assert.equal(parseSchema({ count: 2, name: "test", mode: "a", ids: ["bad"] }, schema, "not an object").ok, false);
   assert.equal(parseSchema({ count: 2, name: "test", mode: "a", ids: [], nested: {} }, schema, "not an object").ok, false);
 });
+
+test("parseSchema contract outputs preserve all fields", () => {
+  const music = parseMusicInput({
+    commandChannelId: "123456789012345678",
+    voiceChannelIds: ["223456789012345678"],
+    allowedRoleIds: ["323456789012345678"],
+    leaveAfterSeconds: 0,
+    playlistsEnabled: false,
+    playlistRoleIds: ["423456789012345678"],
+  }, musicDefaults);
+  assert.equal(music.ok, true);
+  if (music.ok) assert.equal(Object.keys(music.value).length, 6);
+
+  const levels = parseLevelsInput({ settings: levelDefaultsDto, rewards: [{ level: 2, roleId: "523456789012345678" }] });
+  assert.equal(levels.ok, true);
+  if (levels.ok) {
+    assert.equal(levels.value.settings.enabled, levelDefaultsDto.enabled);
+    assert.equal(levels.value.rewards[0]?.level, 2);
+  }
+
+  const welcome = parseWelcomeInput({
+    ...welcomeDefaults,
+    channelId: "623456789012345678",
+    goodbyeChannelId: null,
+  });
+  assert.equal(welcome.ok, true);
+  if (welcome.ok) {
+    assert.equal(welcome.value.channelId, "623456789012345678");
+    assert.equal(welcome.value.backgroundPath, null);
+  }
+});
+
+test("appeal DTO нормализует старые пустые причины наказания", () => {
+  const base = { id: 1, number: 2, guild_id: "3", user_id: "4", punishment_id: 5, type: "timeout", reason: "r", moderator_comment: null, status: "pending" as const, created_at: 6, updated_at: 7, reviewed_by: null, reviewed_at: null, punishment_created_at: 8 };
+  assert.equal(toAppeal({ ...base, punishment_reason: "—" }).punishmentReason, null);
+  assert.equal(toAppeal({ ...base, punishment_reason: "  " }).punishmentReason, null);
+  assert.equal(toAppeal({ ...base, punishment_reason: "реальная причина" }).punishmentReason, "реальная причина");
+});

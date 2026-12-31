@@ -7,8 +7,7 @@
   import SettingsGate from "./ui/SettingsGate.svelte";
   import { channelOptions } from "#contracts/dashboard.ts";
   import { MAX_MUSIC_LEAVE_SECONDS, clampMusicSeconds } from "#lib/constants.ts";
-  import { useDashboard } from "./state.svelte.ts";
-  import { createSettingsTab } from "./state.svelte.ts";
+  import { useDashboard, createSettingsTab } from "./state.svelte.ts";
 
   const leavePresets = [
     { value: 0, label: "Выкл" },

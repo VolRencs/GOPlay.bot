@@ -18,8 +18,6 @@ export type RankCardData = {
   musicTracks: number;
   unlockedAchievements: number;
   totalAchievements: number;
-  maxedSeries: number;
-  totalSeries: number;
 };
 
 export function rankCardData(guildId: string, userId: string): RankCardData {
@@ -32,7 +30,6 @@ export function rankCardData(guildId: string, userId: string): RankCardData {
   const music = series.find(entry => entry.key === "music");
   const unlockedAchievements = series.reduce((sum, entry) => sum + entry.tiers.filter(tier => tier.unlockedAt !== null).length, 0);
   const totalAchievements = series.reduce((sum, entry) => sum + entry.tiers.length, 0);
-  const maxedSeries = series.filter(entry => entry.tier >= entry.maxTier).length;
   return {
     card: rankCardForUser(userId),
     level: row?.level ?? progress.level,
@@ -46,7 +43,5 @@ export function rankCardData(guildId: string, userId: string): RankCardData {
     musicTracks: music?.progress ?? 0,
     unlockedAchievements,
     totalAchievements,
-    maxedSeries,
-    totalSeries: series.length,
   };
 }

@@ -1,4 +1,4 @@
-import { read, write } from "./database.ts";
+import { read, upsert, write } from "./database.ts";
 
 export type AchievementSettingsRow = {
   guild_id: string;
@@ -15,23 +15,13 @@ type LevelMetricRow = { xp: number; level: number; messages: number; voice_secon
 type ProfileGuildRow = { guild_id: string; guild_name: string };
 
 const settingsGet = read<AchievementSettingsRow>("SELECT guild_id,enabled,notify_enabled,notify_channel_id FROM achievement_settings WHERE guild_id=?");
-const settingsUpsert = write(`
-INSERT INTO achievement_settings(guild_id,enabled,notify_enabled,notify_channel_id)
-VALUES(?,?,?,?)
-ON CONFLICT(guild_id) DO UPDATE SET
-  enabled=excluded.enabled,
-  notify_enabled=excluded.notify_enabled,
-  notify_channel_id=excluded.notify_channel_id
-`);
+const settingsUpsert = upsert<AchievementSettingsRow>("achievement_settings", ["guild_id", "enabled", "notify_enabled", "notify_channel_id"], ["guild_id"]);
 const memberInsert = write("INSERT OR IGNORE INTO member_achievements(guild_id,user_id,series_key,tier,unlocked_at) VALUES(?,?,?,?,?)");
 const memberAll = read<MemberAchievementRow>("SELECT series_key,tier,unlocked_at,announced_at FROM member_achievements WHERE guild_id=? AND user_id=? ORDER BY series_key,tier");
 const pendingList = read<PendingAchievementRow>("SELECT guild_id,user_id,series_key,tier,unlocked_at FROM member_achievements WHERE announced_at IS NULL ORDER BY unlocked_at LIMIT ?");
 const memberAnnounce = write("UPDATE member_achievements SET announced_at=? WHERE guild_id=? AND user_id=? AND series_key=? AND tier=? AND announced_at IS NULL");
-const counterIncrement = write(`
-INSERT INTO member_achievement_counters(guild_id,user_id,metric,value)
-VALUES(?,?,?,?)
-ON CONFLICT(guild_id,user_id,metric) DO UPDATE SET value=value+excluded.value
-`);
+type CounterUpsertRow = { guild_id: string; user_id: string; metric: string; value: number };
+const counterIncrement = upsert<CounterUpsertRow>("member_achievement_counters", ["guild_id", "user_id", "metric", "value"], ["guild_id", "user_id", "metric"], ["value=value+excluded.value"]);
 const countersAll = read<CounterRow>("SELECT metric,value FROM member_achievement_counters WHERE guild_id=? AND user_id=?");
 const cardsInsert = write("INSERT OR IGNORE INTO user_unlocked_cards(user_id,card_id,unlocked_at) VALUES(?,?,?)");
 const cardsHas = read<{ card_id: string }>("SELECT card_id FROM user_unlocked_cards WHERE user_id=? AND card_id=? LIMIT 1");
@@ -56,7 +46,7 @@ export function getAchievementSettingsRow(guildId: string): AchievementSettingsR
 }
 
 export function saveAchievementSettingsRow(guildId: string, enabled: boolean, notifyEnabled: boolean, notifyChannelId: string | null): void {
-  settingsUpsert.run(guildId, enabled ? 1 : 0, notifyEnabled ? 1 : 0, notifyChannelId);
+  settingsUpsert.run({ guild_id: guildId, enabled: enabled ? 1 : 0, notify_enabled: notifyEnabled ? 1 : 0, notify_channel_id: notifyChannelId });
 }
 
 export function insertMemberAchievement(guildId: string, userId: string, seriesKey: string, tier: number, unlockedAt: number): boolean {
@@ -76,7 +66,7 @@ export function markAchievementAnnounced(guildId: string, userId: string, series
 }
 
 export function incrementAchievementCounter(guildId: string, userId: string, metric: string, delta: number): void {
-  counterIncrement.run(guildId, userId, metric, delta);
+  counterIncrement.run({ guild_id: guildId, user_id: userId, metric, value: delta });
 }
 
 export function achievementCounterRows(guildId: string, userId: string): CounterRow[] {
