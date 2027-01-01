@@ -3,13 +3,13 @@
 **Язык: [English](README.md) | Русский**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26.15%20%3C27-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15.1%20%3C27-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord-бот и веб-панель управления сервером в одном репозитории, но в двух
 процессах (SvelteKit + бот) с одной SQLite-базой. Стек
-(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
+(версии в `package.json`, зафиксированы в `pnpm-lock.yaml`): Node **≥ 26.15.1, < 27**,
 pnpm **12.31.0**, Svelte **5.64**, SvelteKit **3.7**, TypeScript **7.1.2**,
 нативное снятие типов TypeScript в Node и `node:sqlite` (без отдельного драйвера БД).
 
@@ -56,7 +56,7 @@ SQLite-хранилище (`node:sqlite`, WAL), i18n бота RU/EN, тесты 
 
 ## Быстрый старт (локально)
 
-Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0, < 27**, **pnpm 12.31.0**,
+Требования: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.1, < 27**, **pnpm 12.31.0**,
 **ffmpeg с libopus**. Нативный модуль `ytrust 1.7.2` устанавливается через `pnpm`.
 
 ```bash

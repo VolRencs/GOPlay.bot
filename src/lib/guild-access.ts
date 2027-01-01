@@ -144,7 +144,17 @@ function accessErrorResponse(access: { error: string; status: number; retryAfter
   return jsonError(access.error, access.status, undefined, access.retryAfter ? { "retry-after": String(access.retryAfter) } : {});
 }
 
+function rateLimitIp(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return headers.get("x-real-ip") ?? forwarded ?? "local";
+}
+
+function guildRateLimit(headers: Headers): Response | null {
+  return takeRateLimit(`guild:${rateLimitIp(headers)}`);
+}
+
 export async function authorizeUpload(guildId: string, requestHeaders: Headers): Promise<void> {
+  if (guildRateLimit(requestHeaders)) throw new ApiError(429, RATE_LIMIT_ERROR.message);
   const access = await authorize(guildId, requestHeaders);
   if (!access.ok) throw new ApiError(access.status, access.error);
 }
@@ -161,6 +171,8 @@ export function guildRoute<P extends { guildId: string } = { guildId: string }>(
       const { guildId, ...rest } = event.params as unknown as P;
       const gate = guardMutation(event.request);
       if (gate) return gate;
+      const limited = guildRateLimit(event.request.headers);
+      if (limited) return limited;
       const access = await authorizeImpl(guildId, event.request.headers);
       if (!access.ok) return accessErrorResponse(access);
       return { guildId, user: access.user, discordAccount: access.discordAccount, params: rest };
@@ -182,11 +194,10 @@ export function adminRoute<P extends Record<string, string> = Record<string, nev
       const request = event.request;
       const mutation = guardMutation(request);
       if (mutation) return mutation;
+      const limited = takeRateLimit(`admin:${rateLimitIp(request.headers)}`);
+      if (limited) return limited;
       const gate = await adminCheck(request.headers);
       if (gate) return gate;
-      const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-      const limited = takeRateLimit(`admin:${request.headers.get("x-real-ip") ?? forwarded ?? "local"}`);
-      if (limited) return limited;
       return { params: event.params as unknown as P };
     },
     handler: (request, ctx) => handler(request, ctx.params),
@@ -232,8 +243,6 @@ async function authorize(guildId: string, requestHeaders: Headers): Promise<Auth
   if (!gate.ok) return gate;
   if (!isSnowflake(guildId)) return { ok: false as const, error: "Некорректный сервер.", status: 404 };
   const key = `${gate.user.id}:${guildId}`;
-  const limited = takeRateLimit(key);
-  if (limited) return { ok: false as const, error: RATE_LIMIT_ERROR.message, status: 429, retryAfter: RATE_LIMIT_ERROR.retryAfter };
   const running = authorizePending.get(key);
   if (running) return running;
   const request: Promise<AuthorizeResult> = (async () => {

@@ -2,7 +2,7 @@ import { isSnowflake, isSnowflakeOrNull } from "../lib/ids.ts";
 import type { ParseResult } from "../lib/json.ts";
 
 type FieldRule<T> = (value: unknown) => ParseResult<T>;
-type SchemaShape = Record<string, FieldRule<any>>;
+type SchemaShape = Record<string, FieldRule<unknown>>;
 type InferSchema<S extends SchemaShape> = {
   [K in keyof S]: S[K] extends FieldRule<infer T> ? T : never;
 };

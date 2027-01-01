@@ -224,6 +224,37 @@ test("guildRoute: CSRF до авторизации, ошибки ApiError и no-
   assert.equal(failed.headers.get("cache-control"), "no-store");
 });
 
+test("guildRoute: rate limit срабатывает до authorize", async () => {
+  let calls = 0;
+  const route = guildRoute(async () => json({ ok: true }), {
+    authorize: async () => { calls++; return { ok: false as const, error: "Требуется авторизация.", status: 401 } as never; },
+  });
+  const event = (request: Request) => ({ request, params: { guildId: "123456789012345" } }) as never;
+  for (let index = 0; index < 120; index++) {
+    const response = await route(event(new Request("https://app.test/api/guilds/123456789012345/stats", { headers: { "x-real-ip": "10.2.0.1" } })));
+    assert.equal(response.status, 401);
+  }
+  const limited = await route(event(new Request("https://app.test/api/guilds/123456789012345/stats", { headers: { "x-real-ip": "10.2.0.1" } })));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "60");
+  assert.equal(calls, 120, "заблокированный запрос не доходит до authorize");
+});
+
+test("adminRoute: rate limit срабатывает до проверки админа", async () => {
+  let checks = 0;
+  const route = adminRoute(async () => json({ ok: true }), {
+    requireAdmin: async () => { checks++; return jsonError("Требуется авторизация.", 401); },
+  });
+  const event = (request: Request) => ({ request, params: {} }) as never;
+  for (let index = 0; index < 120; index++) {
+    const response = await route(event(new Request("https://app.test/api/admin", { headers: { "x-real-ip": "10.2.0.2" } })));
+    assert.equal(response.status, 401);
+  }
+  const limited = await route(event(new Request("https://app.test/api/admin", { headers: { "x-real-ip": "10.2.0.2" } })));
+  assert.equal(limited.status, 429);
+  assert.equal(checks, 120, "заблокированный запрос не доходит до requireAdmin");
+});
+
 test("adminRoute: проверка админа, CSRF и rate limit", async () => {
   let calls = 0;
   const route = adminRoute<{ id: string }>(async (_request, params) => {

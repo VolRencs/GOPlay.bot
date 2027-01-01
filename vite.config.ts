@@ -15,6 +15,7 @@ export default defineConfig(({ command }) => {
     plugins: [
       sveltekit({
         adapter: adapter(),
+        compilerOptions: { runes: true },
         csp: {
           mode: "auto",
           directives: {

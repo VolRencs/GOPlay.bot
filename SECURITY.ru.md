@@ -29,6 +29,7 @@
   кто управляет этим сервером. Имена файлов санитизируются (`src/lib/uploads.ts`),
   есть лимиты тела запроса на маршрутах + `client_max_body_size 34m` в nginx.
 - Музыкальный резолвер ограничен allowlist YouTube-доменов.
+- OAuth access/refresh-токены шифруются в SQLite средствами better-auth (`encryptOAuthTokens`).
 - При удалении бота с сервера данные сохраняются; стереть их можно явно
   через раздел администрирования (`/dashboard?section=admin`) (`wipeGuildData` + `deleteGuildFiles`).
 
@@ -39,4 +40,4 @@
 - Утёк `DISCORD_TOKEN` → срочно Reset Token в Discord Developer Portal → Bot.
 - Утёк `DISCORD_CLIENT_SECRET` → OAuth2 → Reset Secret + обновить redirect URLs.
 - Утёк `BETTER_AUTH_SECRET` → сгенерировать новый (`openssl rand -base64 32`),
-  все сессии инвалидируются.
+  все сессии инвалидируются, а сохранённые OAuth-токены потребуют повторного входа.

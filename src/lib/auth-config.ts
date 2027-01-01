@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { authDb } from "../db/database.ts";
 
 type AuthPlugins = NonNullable<Parameters<typeof betterAuth>[0]>["plugins"];
@@ -16,10 +17,19 @@ export function authConfig(plugins: AuthPlugins = []) {
     database: authDb,
     secret,
     baseURL,
-    account: { storeAccountCookie: false },
+    account: { storeAccountCookie: false, encryptOAuthTokens: true },
     advanced: {
-      // Nginx overwrites X-Real-IP with the direct client address (deploy/nginx-ip-https.conf).
+      // Nginx overwrites X-Real-IP. If Cloudflare proxies the origin, configure nginx
+      // real_ip (or a trusted CF-Connecting-IP setup) so this is the client address, not an edge IP.
       ipAddress: { ipAddressHeaders: ["x-real-ip"] },
+    },
+    onAPIError: { errorURL: "/login" },
+    hooks: {
+      before: createAuthMiddleware(async ctx => {
+        if (ctx.path !== "/sign-in/social") return;
+        const body = ctx.body as Record<string, unknown> | null | undefined;
+        if (body && typeof body === "object") delete body.scopes;
+      }),
     },
     plugins,
     socialProviders: {

@@ -3,13 +3,13 @@
 **Language: English | [Русский](README.ru.md)**
 
 [![CI](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml/badge.svg)](https://github.com/VolRencs/GOPlay.bot/actions/workflows/ci.yml)
-![Node](https://img.shields.io/badge/node-%3E%3D26.15%20%3C27-green)
+![Node](https://img.shields.io/badge/node-%3E%3D26.15.1%20%3C27-green)
 ![pnpm](https://img.shields.io/badge/pnpm-12.31.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 Discord bot and server-management web dashboard in a single repository, run as
 two processes (SvelteKit + bot) sharing one SQLite database. Stack
-(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.0, < 27**,
+(versions in `package.json`, locked in `pnpm-lock.yaml`): Node **≥ 26.15.1, < 27**,
 pnpm **12.31.0**, Svelte **5.64**, SvelteKit **3.7**, TypeScript **7.1.2**,
 Node's native TypeScript type stripping and
 `node:sqlite` (no separate DB driver).
@@ -56,7 +56,7 @@ SQLite storage (`node:sqlite`, WAL), RU/EN bot i18n, `node --test` tests.
 
 ## Quickstart (local)
 
-Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.0, < 27**, **pnpm 12.31.0**,
+Requirements: **Linux x64 (glibc 2.35+)**, **Node ≥ 26.15.1, < 27**, **pnpm 12.31.0**,
 **ffmpeg with libopus**. The native `ytrust 1.7.2` module is installed by `pnpm`.
 
 ```bash

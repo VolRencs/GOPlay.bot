@@ -1,8 +1,1 @@
 autoInstallPeers: false
-# Exact fresh releases of this update; remove after they pass the default 24h release-age policy.
-minimumReleaseAgeExclude:
-  - svelte@5.64.0
-  - "@sveltejs/kit@3.7.1"
-  - "@sveltejs/adapter-node@6.0.9"
-  - "@sveltejs/adapter-server@0.3.0"
-  - "@lucide/svelte@1.98.0"

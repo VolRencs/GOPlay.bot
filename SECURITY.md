@@ -29,6 +29,7 @@ code; there are no separate LTS releases yet.
   to users who can manage that guild. Filenames are sanitized (`src/lib/uploads.ts`),
   with per-route request body limits + `client_max_body_size 34m` in nginx.
 - The music resolver is restricted to the YouTube domain allowlist.
+- OAuth access/refresh tokens are encrypted at rest in SQLite via better-auth (`encryptOAuthTokens`).
 - When the bot is removed from a server, its data is kept; an admin can wipe it
   explicitly with `wipeGuildData` + `deleteGuildFiles` from the admin section (`/dashboard?section=admin`).
 
@@ -39,4 +40,4 @@ code; there are no separate LTS releases yet.
 - Leaked `DISCORD_TOKEN` → urgent Reset Token in Discord Developer Portal → Bot.
 - Leaked `DISCORD_CLIENT_SECRET` → OAuth2 → Reset Secret + update redirect URLs.
 - Leaked `BETTER_AUTH_SECRET` → generate a new one (`openssl rand -base64 32`),
-  all sessions are invalidated.
+  all sessions are invalidated and stored OAuth tokens require a new login.
